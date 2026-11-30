@@ -1,6 +1,6 @@
 # vk-bridge multi-máquina: centro y agentes — diseño
 
-Fecha: 2026-11-30. Estado: borrador para aprobar.
+Fecha: 2026-11-30. Estado: listo para aprobar.
 
 ## Para qué
 
@@ -47,7 +47,7 @@ César eligió el 1, con el centro en el Linux y pensado para la nube.
 
 Un solo repo y un solo comando, `vk-bridge`, con dos roles:
 
-- **Agente** (en cada máquina, también en el Linux): escucha en `127.0.0.1:13302` solo para los hooks de su máquina, como hoy. Guarda su `state.json` con los sockets y tokens de mensajería. Abre y mantiene la conexión con el centro. Entrega mensajes por el socket local y responde a los hooks que esperan una decisión.
+- **Agente** (en cada máquina, también en el Linux): escucha en `127.0.0.1:13302` solo para los hooks de su máquina; ya no sirve un tablero propio (decisión de César: hay un solo tablero, el del centro). Guarda su `state.json` con los sockets y tokens de mensajería. Abre y mantiene la conexión con el centro. Entrega mensajes por el socket local y responde a los hooks que esperan una decisión.
 - **Centro** (en el Linux): guarda la foto de todas las sesiones de todas las máquinas, **sin tokens ni sockets**, sirve el tablero y reparte los pedidos al agente que corresponde. Escucha en `127.0.0.1:13303`; se publica en la red con `tailscale serve` (HTTPS, `https://<máquina>.<tailnet>.ts.net`).
 
 ```
@@ -94,11 +94,11 @@ Flujo: el hook le hace `POST` al agente local (`/decision`) y espera la respuest
 **Cuánto espera.** Mientras el hook espera, la sesión no muestra su diálogo local. Para no trabar a quien está frente a la terminal:
 
 - Cada máquina tiene un modo, que se cambia desde el tablero: **Presente** (default) o **Fuera**.
-- En **Presente**, el hook espera `VK_BRIDGE_WAIT_PRESENT` (default 15 s). Si nadie contesta en el tablero, sale **sin decisión** y aparece el diálogo de siempre en la terminal o la app. El pedido desaparece del tablero.
+- En **Presente**, el hook no espera: sale enseguida sin decisión, aparece el diálogo de siempre y el tablero solo muestra «pidió permiso» o «hizo una pregunta», sin botones (decisión de César).
 - En **Fuera**, espera `VK_BRIDGE_WAIT_AWAY` (default 540 s, debajo del timeout del hook, que se declara en 600). Si vence, sale sin decisión.
 - Si el agente o el centro no responden, el hook sale enseguida sin decisión. Nunca aprueba por defecto.
 
-**A verificar en la implementación (prueba en vivo antes de construir encima):** que `PermissionRequest` dispare también con el diálogo de la terminal y en la app de escritorio, y que «salir sin decisión» deje el diálogo local como siempre. Si no se cumple, el plan B es la permission relay de los channels (primera respuesta gana con el diálogo abierto), que hoy es research preview y solo para la terminal.
+**Prueba en vivo, antes de construir nada:** que `PermissionRequest` y `PreToolUse` de `AskUserQuestion` disparen con el diálogo de la terminal y en la app de escritorio, que un hook que espera minutos no rompa la sesión, y que «salir sin decisión» deje el diálogo local como siempre. **Si algo de eso falla, se frena y se vuelve a hablar con César** antes de construir (decisión de César). Alternativa conocida para esa charla: la permission relay de los channels (research preview, solo terminal).
 
 **Qué viaja del pedido** (decisión de quien diseña): el anti-objetivo se refiere a la capacidad de aprobar y a los tokens de mensajería, que nunca salen. El contenido del pedido sí viaja, porque sin él no se puede decidir: `tool`, `description` y `inputPreview` recortado a 2.000 caracteres, con un enmascarado simple en el agente de lo que parece secreto (`sk-…`, `ghp_…`, `gho_…`, `AKIA…`, `xox…-`, valores después de `password=`, `token=`, `secret=`, `Authorization:`). Para la nube se revisa.
 
