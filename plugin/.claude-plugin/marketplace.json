@@ -1,0 +1,5 @@
+{
+  "name": "vk-bridge-local",
+  "owner": { "name": "local" },
+  "plugins": [{ "name": "vk-bridge-hooks", "source": "./vk-bridge-hooks", "description": "Hooks de vk-bridge: el tablero de sesiones de Claude Code y Codex." }]
+}

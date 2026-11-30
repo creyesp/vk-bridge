@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sesiones · vk-bridge</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --col: #ecebe7; --card: #ffffff; --ink: #1c1c1a; --muted: #6b6a65; --line: #dcdad4;
+    --working: #b7791f; --yours: #6d4fd6; --done: #2f855a; --error: #c53030; --accent: #1c1c1a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --col: #1f1f1d; --card: #2a2a27; --ink: #ecebe7; --muted: #a09e97; --line: #3a3a36;
+            --working: #e0a447; --yours: #a08cf0; --done: #5fbf8a; --error: #f07171; --accent: #ecebe7; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  h1 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .filters { display: flex; gap: 8px; margin-left: auto; align-items: center; }
+  .filters label { color: var(--muted); font-size: 12px; }
+  select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  #status { color: var(--muted); font-size: 12px; min-width: 90px; text-align: right; }
+  main { display: grid; grid-template-columns: repeat(3, minmax(260px, 1fr)); gap: 14px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .col { background: var(--col); border-radius: 10px; padding: 10px; min-height: 120px; }
+  .col h2 { font-size: 13px; margin: 2px 4px 10px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .col h2 .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .col h2 .n { color: var(--muted); font-weight: 400; }
+  .col[data-key=working] .dot { background: var(--working); }
+  .col[data-key=yours] .dot { background: var(--yours); }
+  .col[data-key=done] .dot { background: var(--done); }
+  .empty { color: var(--muted); font-size: 12px; padding: 6px 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--muted); }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
+  .chip.agent { color: var(--ink); }
+  .title { font-weight: 600; margin: 6px 0 2px; word-break: break-word; }
+  .sub { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .err { color: var(--error); font-size: 12px; margin-top: 4px; }
+  details { margin-top: 6px; font-size: 12.5px; }
+  details summary { cursor: pointer; color: var(--muted); }
+  details pre { white-space: pre-wrap; word-break: break-word; font: inherit; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+  .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .msgbox { margin-top: 8px; display: flex; gap: 6px; }
+  .msgbox textarea { flex: 1; font: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; min-height: 34px; }
+  .sent { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+  .sent .ok { color: var(--done); } .sent .bad { color: var(--error); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sesiones <small>Claude Code y Codex</small></h1>
+  <div class="filters">
+    <label for="project">Proyecto</label>
+    <select id="project"><option value="">Todos</option></select>
+    <label for="agent">Agente</label>
+    <select id="agent"><option value="">Todos</option><option value="claude">Claude</option><option value="codex">Codex</option></select>
+  </div>
+  <span id="status">…</span>
+</header>
+<main id="board"></main>
+<script>
+"use strict";
+// Esta página solo dibuja: qué tarjeta va en qué columna lo decide boardView en el server.
+// Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
+const $ = (sel) => document.querySelector(sel);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const drafts = new Map();
+const openDetails = new Set();
+let typing = false;
+let lastBoard = "";
+let lastRender = 0;
+
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return "recién";
+  if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
+  return `hace ${Math.floor(s / 86400)} d`;
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  let data = {};
+  try { data = await r.json(); } catch {}
+  return { status: r.status, data };
+}
+
+function cardEl(c) {
+  const card = el("article", "card");
+  const meta = el("div", "meta");
+  meta.append(el("span", "chip agent", c.agent === "claude" ? "Claude" : "Codex"));
+  if (c.origin) meta.append(el("span", "chip", c.origin));
+  meta.append(el("span", "chip", c.project), el("span", null, ago(c.updatedAt)));
+  card.append(meta, el("div", "title", c.title.replace(/^\[(Claude|Codex)\] /, "")));
+  if (c.branch) card.append(el("div", "sub", `rama ${c.branch}`));
+  if (c.error) card.append(el("div", "err", `Error: ${c.error}`));
+  if (c.lastMessage) {
+    const d = el("details");
+    d.append(el("summary", null, "Última respuesta"), el("pre", null, c.lastMessage));
+    d.open = openDetails.has(c.sessionId);
+    d.addEventListener("toggle", () => (d.open ? openDetails.add(c.sessionId) : openDetails.delete(c.sessionId)));
+    card.append(d);
+  }
+
+  const actions = el("div", "actions");
+  const copy = el("button", null, "Copiar comando para retomar");
+  copy.title = c.resume;
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(c.resume); copy.textContent = "Copiado ✓"; }
+    catch { window.prompt("Copiá el comando:", c.resume); }
+    setTimeout(() => (copy.textContent = "Copiar comando para retomar"), 1500);
+  };
+  const arch = el("button", null, "Archivar");
+  arch.onclick = async () => { await post(`/api/sessions/${encodeURIComponent(c.sessionId)}/archive`, {}); refresh(true); };
+  actions.append(copy, arch);
+  card.append(actions);
+
+  if (c.canMessage) {
+    const box = el("div", "msgbox");
+    const ta = el("textarea");
+    ta.placeholder = "Escribirle a la sesión… (⌘↩ envía)";
+    ta.value = drafts.get(c.sessionId) ?? "";
+    ta.oninput = () => drafts.set(c.sessionId, ta.value);
+    ta.onfocus = () => (typing = true);
+    ta.onblur = () => (typing = false);
+    const btn = el("button", "primary", "Enviar");
+    const sendIt = async () => {
+      const text = ta.value.trim();
+      if (!text || btn.disabled) return; // un envío por vez: ni doble clic ni ⌘↩ repetido
+      btn.disabled = true;
+      const r = await post(`/api/sessions/${encodeURIComponent(c.sessionId)}/message`, { text });
+      btn.disabled = false;
+      if (r.data.ok && ta.value.trim() === text) { drafts.delete(c.sessionId); ta.value = ""; }
+      else alert(`No se pudo entregar: ${r.data.reason ?? r.status}`);
+      typing = false;
+      refresh(true);
+    };
+    btn.onclick = sendIt;
+    ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendIt(); } };
+    box.append(ta, btn);
+    card.append(box);
+  }
+  if (c.messages && c.messages.length) {
+    const last = c.messages[c.messages.length - 1];
+    const s = el("div", "sent");
+    s.append(el("span", last.ok ? "ok" : "bad", last.ok ? "✓ entregado" : `✗ ${last.reason ?? "no entregado"}`));
+    s.append(document.createTextNode(` · «${last.text.length > 60 ? last.text.slice(0, 59) + "…" : last.text}» · ${ago(last.at)}`));
+    card.append(s);
+  }
+  return card;
+}
+
+function render(view) {
+  const proj = $("#project");
+  const cur = proj.value;
+  const all = el("option", null, "Todos");
+  all.value = "";
+  proj.replaceChildren(all, ...view.projects.map((p) => { const o = el("option", null, p); o.value = p; return o; }));
+  proj.value = view.projects.includes(cur) ? cur : "";
+
+  $("#board").replaceChildren(...view.columns.map((col) => {
+    const sec = el("section", "col");
+    sec.dataset.key = col.key;
+    const h = el("h2");
+    h.append(el("span", "dot"), el("span", null, col.label), el("span", "n", String(col.cards.length)));
+    sec.append(h);
+    if (!col.cards.length) sec.append(el("div", "empty", "Nada por acá"));
+    sec.append(...col.cards.map(cardEl));
+    return sec;
+  }));
+}
+
+async function refresh(force = false) {
+  if (typing && !force) return; // no se redibuja mientras escribís
+  const q = new URLSearchParams();
+  if ($("#project").value) q.set("project", $("#project").value);
+  if ($("#agent").value) q.set("agent", $("#agent").value);
+  try {
+    const r = await fetch(`/api/board?${q}`);
+    const text = await r.text();
+    // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»): así un clic no se pierde en un redibujo.
+    if (force || text !== lastBoard || Date.now() - lastRender > 60_000) {
+      render(JSON.parse(text));
+      lastBoard = text;
+      lastRender = Date.now();
+    }
+    $("#status").textContent = `actualizado ${new Date().toLocaleTimeString("es-UY")}`;
+  } catch {
+    $("#status").textContent = "sin conexión con vk-bridge";
+  }
+}
+
+$("#project").onchange = () => refresh(true);
+$("#agent").onchange = () => refresh(true);
+refresh(true);
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

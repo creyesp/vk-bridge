@@ -1,0 +1,50 @@
+#!/bin/zsh
+# vk-bridge: start | stop | status | install-codex-hooks | uninstall-codex-hooks
+HOME_DIR="${0:A:h:h}"  # la carpeta del repo, esté donde esté
+HOOK="$HOME_DIR/plugin/vk-bridge-hooks/hooks/vk-hook.sh"
+CODEX_HOOKS="$HOME/.codex/hooks.json"
+JQ=/opt/homebrew/bin/jq; [ -x "$JQ" ] || JQ=jq
+health() { curl -s --max-time 1 http://127.0.0.1:13302/health 2>/dev/null; }
+mkdir -p "$HOME_DIR/logs"
+
+case "$1" in
+  start)
+    if [ -n "$(health)" ]; then echo "vk-bridge ya corre en 127.0.0.1:13302"; exit 0; fi
+    cd "$HOME_DIR" && nohup node src/server.ts >> logs/bridge.out 2>&1 &
+    echo $! > "$HOME_DIR/logs/bridge.pid"
+    for i in {1..20}; do [ -n "$(health)" ] && break; perl -e 'select(undef,undef,undef,0.25)'; done
+    [ -n "$(health)" ] && echo "vk-bridge corriendo en 127.0.0.1:13302" || { echo "vk-bridge no arrancó; mirá $HOME_DIR/logs/bridge.out"; exit 1; }
+    ;;
+  stop)
+    pids=$(lsof -nP -tiTCP:13302 -sTCP:LISTEN 2>/dev/null)
+    [ -n "$pids" ] && kill $pids && echo "vk-bridge parado" || echo "vk-bridge no estaba corriendo"
+    rm -f "$HOME_DIR/logs/bridge.pid"
+    ;;
+  status)
+    h=$(health); [ -n "$h" ] && echo "corriendo: $h" || { echo "parado"; exit 1; }
+    ;;
+  install-codex-hooks)
+    mkdir -p "$HOME/.codex"
+    if [ -f "$CODEX_HOOKS" ]; then
+      [ -f "$CODEX_HOOKS.bak-vk-bridge" ] || cp "$CODEX_HOOKS" "$CODEX_HOOKS.bak-vk-bridge" || { echo "no pude hacer backup de $CODEX_HOOKS"; exit 1; }
+    else
+      echo '{}' > "$CODEX_HOOKS"
+    fi
+    entry=$("$JQ" -nc --arg c "\"$HOOK\" codex" '{hooks: [{type: "command", command: $c, timeout: 3}]}')
+    "$JQ" --argjson e "$entry" --arg c "\"$HOOK\" codex" '
+      .hooks //= {} |
+      reduce ("SessionStart","UserPromptSubmit","Stop","SessionEnd") as $ev (.;
+        .hooks[$ev] = ((.hooks[$ev] // []) | map(select((.hooks // []) | all(.command != $c))) + [$e]))
+    ' "$CODEX_HOOKS" > "$CODEX_HOOKS.tmp" && mv "$CODEX_HOOKS.tmp" "$CODEX_HOOKS" || { rm -f "$CODEX_HOOKS.tmp"; echo "no pude actualizar $CODEX_HOOKS (¿JSON inválido?)"; exit 1; }
+    echo "Hooks de Codex instalados en $CODEX_HOOKS"
+    echo "Importante: Codex no corre hooks nuevos hasta que los apruebes. Abrí codex y usá /hooks para revisarlos y confiar en ellos."
+    ;;
+  uninstall-codex-hooks)
+    [ -f "$CODEX_HOOKS" ] || { echo "no hay $CODEX_HOOKS"; exit 0; }
+    "$JQ" --arg c "\"$HOOK\" codex" '
+      if .hooks then .hooks |= (with_entries(.value |= map(select((.hooks // []) | all(.command != $c)))) | with_entries(select(.value | length > 0))) else . end
+    ' "$CODEX_HOOKS" > "$CODEX_HOOKS.tmp" && mv "$CODEX_HOOKS.tmp" "$CODEX_HOOKS"
+    echo "Hooks de vk-bridge sacados de $CODEX_HOOKS"
+    ;;
+  *) echo "uso: vk-bridge start|stop|status|install-codex-hooks|uninstall-codex-hooks"; exit 2;;
+esac
