@@ -1,57 +1,64 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardView } from "../src/board-view.ts";
-import type { SessionRecord } from "../src/state.ts";
+import { boardView, resumeCommand } from "../src/board-view.ts";
+import type { HubSession } from "../src/hub/store.ts";
+import type { Machine } from "../src/hub/machines.ts";
 
 const now = new Date("2026-11-30T12:00:00Z");
-const r = (id: string, over: Partial<SessionRecord> = {}): SessionRecord => ({
-  sessionId: id, agent: "claude", cwd: "/Users/x/Projects/a", project: "a", title: `[Claude] ${id}`, titleGeneric: false,
+const r = (id: string, over: Partial<HubSession> = {}): HubSession => ({
+  sessionId: id, machine: "mac", agent: "claude", cwd: "/Users/x/Projects/a", project: "a", title: `[Claude] ${id}`, titleGeneric: false,
   status: "In progress", ended: false, updatedAt: "2026-11-30T11:00:00Z", createdAt: "2026-11-30T10:00:00Z",
-  archived: false, messages: [], socket: "/tmp/s.sock", token: "secret", origin: "app", engaged: true, ...over,
+  archived: false, messages: [], origin: "app", engaged: true, canMessage: true, ...over,
 });
+const M = (name: string, over: Partial<Machine> = {}): Machine => ({ name, tokenHash: "h", revoked: false, mode: "present", ...over });
+const all = (name: string) => true;
 
 test("tres columnas con sus nombres y orden por updatedAt", () => {
   const v = boardView([
     r("A", { updatedAt: "2026-11-30T10:00:00Z" }), r("B", { updatedAt: "2026-11-30T11:30:00Z" }),
     r("C", { status: "In review" }), r("D", { status: "Done", ended: true, updatedAt: "2026-11-30T09:00:00Z" }),
-  ], now, {});
+  ], [M("mac")], all, now, {});
   assert.deepEqual(v.columns.map((c) => [c.key, c.label]), [["working", "Trabajando"], ["yours", "Te toca"], ["done", "Terminadas"]]);
   assert.deepEqual(v.columns[0].cards.map((c) => c.sessionId), ["B", "A"]);
   assert.deepEqual(v.columns[1].cards.map((c) => c.sessionId), ["C"]);
   assert.deepEqual(v.columns[2].cards.map((c) => c.sessionId), ["D"]);
 });
 
-test("Done de más de 24 h y archivadas no aparecen", () => {
-  const v = boardView([r("OLD", { status: "Done", updatedAt: "2026-11-29T11:59:00Z" }), r("ARCH", { archived: true })], now, {});
+test("Done de más de 24 h, archivadas y no engaged no aparecen", () => {
+  const v = boardView([r("OLD", { status: "Done", updatedAt: "2026-11-29T11:59:00Z" }), r("ARCH", { archived: true }), r("Q", { engaged: false })], [M("mac")], all, now, {});
   assert.equal(v.columns.flatMap((c) => c.cards).length, 0);
 });
 
-test("filtros y lista de proyectos", () => {
-  const recs = [r("A", { project: "zeta" }), r("B", { project: "alfa", agent: "codex" }), r("C", { project: "alfa" }), r("X", { project: "oculto", archived: true })];
-  const v = boardView(recs, now, { project: "alfa" });
-  assert.deepEqual(v.columns[0].cards.map((c) => c.sessionId).sort(), ["B", "C"]);
-  assert.deepEqual(v.projects, ["alfa", "zeta"]);
-  assert.deepEqual(boardView(recs, now, { agent: "codex" }).columns[0].cards.map((c) => c.sessionId), ["B"]);
+test("filtros por proyecto, agente y máquina", () => {
+  const recs = [r("A", { project: "zeta" }), r("B", { project: "alfa", agent: "codex" }), r("C", { project: "alfa", machine: "linux" })];
+  const ms = [M("mac"), M("linux")];
+  assert.deepEqual(boardView(recs, ms, all, now, {}).projects, ["alfa", "zeta"]);
+  assert.deepEqual(boardView(recs, ms, all, now, { project: "alfa" }).columns[0].cards.map((c) => c.sessionId).sort(), ["B", "C"]);
+  assert.deepEqual(boardView(recs, ms, all, now, { agent: "codex" }).columns[0].cards.map((c) => c.sessionId), ["B"]);
+  assert.deepEqual(boardView(recs, ms, all, now, { machine: "linux" }).columns[0].cards.map((c) => c.sessionId), ["C"]);
 });
 
-test("canMessage", () => {
-  const v = boardView([r("OK"), r("CX", { agent: "codex" }), r("END", { ended: true, status: "In review" }), r("NOSOCK", { socket: undefined })], now, {});
-  const by = Object.fromEntries(v.columns.flatMap((c) => c.cards).map((c) => [c.sessionId, c.canMessage]));
-  assert.deepEqual(by, { OK: true, CX: false, END: false, NOSOCK: false });
+test("un pedido accionable va a Te toca aunque la sesión esté trabajando", () => {
+  const p = { requestId: "r", kind: "permission" as const, actionable: true, tool: "Bash", createdAt: now.toISOString() };
+  const v = boardView([r("A", { pending: p })], [M("mac")], all, now, {});
+  assert.equal(v.columns[1].cards[0].sessionId, "A");
+  assert.equal(v.columns[1].cards[0].pending?.requestId, "r");
 });
 
-test("resume con comillas y sin secretos", () => {
-  const v = boardView([r("S1", { cwd: "/Users/x/it's dir" }), r("C1", { agent: "codex", cwd: "/a" })], now, {});
-  const cards = v.columns.flatMap((c) => c.cards);
-  assert.equal(cards.find((c) => c.sessionId === "S1")!.resume, `cd '/Users/x/it'\\''s dir' && claude --resume S1`);
-  assert.equal(cards.find((c) => c.sessionId === "C1")!.resume, `cd '/a' && codex resume C1`);
-  const json = JSON.stringify(v);
-  assert.ok(!json.includes("secret"));
-  assert.ok(!json.includes("/tmp/s.sock"));
+test("máquina desconectada: tarjeta marcada y sin mensajes", () => {
+  const v = boardView([r("A")], [M("mac", { mode: "away" })], () => false, now, {});
+  const c = v.columns[0].cards[0];
+  assert.equal(c.machine, "mac");
+  assert.equal(c.machineConnected, false);
+  assert.equal(c.canMessage, false);
+  assert.deepEqual(v.machines, [{ name: "mac", connected: false, mode: "away" }]);
 });
 
-test("una sesión sin prompt ni respuesta no aparece", () => {
-  const v = boardView([r("IDLE", { engaged: false }), r("REAL", { engaged: true })], now, {});
-  assert.deepEqual(v.columns.flatMap((c) => c.cards).map((c) => c.sessionId), ["REAL"]);
-  assert.deepEqual(boardView([r("IDLE", { engaged: false, project: "solo-ruido" })], now, {}).projects, []);
+test("las máquinas revocadas no se listan", () => {
+  const v = boardView([], [M("mac"), M("old", { revoked: true })], all, now, {});
+  assert.deepEqual(v.machines.map((m) => m.name), ["mac"]);
+});
+
+test("resumeCommand escapa comillas", () => {
+  assert.equal(resumeCommand({ agent: "claude", cwd: "/a/it's", sessionId: "S" }), `cd '/a/it'\\''s' && claude --resume S`);
 });

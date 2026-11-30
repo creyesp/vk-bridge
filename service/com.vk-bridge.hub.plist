@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.vk-bridge.hub</string>
+    <key>ProgramArguments</key><array><string>__NODE__</string><string>src/hub/main.ts</string></array>
+    <key>WorkingDirectory</key><string>__DIR__</string>
+    <key>EnvironmentVariables</key><dict><key>VK_BRIDGE_ALLOWED_USERS</key><string>__USERS__</string><key>VK_BRIDGE_HUB_HOSTS</key><string>__HOSTS__</string></dict>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+    <key>StandardOutPath</key><string>__DIR__/logs/hub.out</string>
+    <key>StandardErrorPath</key><string>__DIR__/logs/hub.out</string>
+</dict>
+</plist>

@@ -91,11 +91,12 @@ Flujo: el hook le hace `POST` al agente local (`/decision`) y espera la respuest
 
 **Dónde vive el modo** (decisión de quien diseña): en el agente, guardado en su disco, porque lo necesita aunque el centro esté caído. El tablero lo cambia con el pedido `set-mode` y el agente lo informa en su snapshot. Si el agente nunca habló con el centro, o lo perdió, usa el último guardado; el de fábrica es Presente.
 
-**Cuánto espera.** Mientras el hook espera, la sesión no muestra su diálogo local. Para no trabar a quien está frente a la terminal:
+**Cuánto espera.** Mientras el hook espera, la sesión no muestra su diálogo local. 
 
 - Cada máquina tiene un modo, que se cambia desde el tablero: **Presente** (default) o **Fuera**.
-- En **Presente**, el hook no espera: sale enseguida sin decisión, aparece el diálogo de siempre y el tablero solo muestra «pidió permiso» o «hizo una pregunta», sin botones (decisión de César).
-- En **Fuera**, espera `VK_BRIDGE_WAIT_AWAY` (default 540 s, debajo del timeout del hook, que se declara en 600). Si vence, sale sin decisión.
+- **Permisos, en los dos modos:** el hook espera hasta `VK_BRIDGE_WAIT_AWAY` y el tablero muestra los botones. El diálogo local sigue a la vista mientras tanto (probado, `docs/notes/hooks-probe.md`) y gana la primera respuesta (decisión de César tras la prueba).
+- **Preguntas en Presente:** el hook no espera, porque esperar sí oculta la pregunta local; el tablero solo muestra «hizo una pregunta», sin botones.
+- **Preguntas en Fuera:** espera `VK_BRIDGE_WAIT_AWAY` (default 540 s, debajo del timeout del hook, que se declara en 600). Si vence, sale sin decisión.
 - Si el agente o el centro no responden, el hook sale enseguida sin decisión. Nunca aprueba por defecto.
 
 **Prueba en vivo, antes de construir nada:** que `PermissionRequest` y `PreToolUse` de `AskUserQuestion` disparen con el diálogo de la terminal y en la app de escritorio, que un hook que espera minutos no rompa la sesión, y que «salir sin decisión» deje el diálogo local como siempre. **Si algo de eso falla, se frena y se vuelve a hablar con César** antes de construir (decisión de César). Alternativa conocida para esa charla: la permission relay de los channels (research preview, solo terminal).

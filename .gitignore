@@ -3,3 +3,8 @@ node_modules/
 logs/
 state.json
 queue/
+agent.json
+agent-token
+hub-state.json
+hub-machines.json
+*.tmp

@@ -1,0 +1,1 @@
+{ "name": "vk-probe", "owner": { "name": "vk-bridge" }, "plugins": [{ "name": "vk-hooks-probe", "source": "./hooks-probe", "description": "Prueba de hooks" }] }

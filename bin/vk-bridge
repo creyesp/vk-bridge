@@ -1,28 +1,115 @@
-#!/bin/zsh
-# vk-bridge: start | stop | status | install-codex-hooks | uninstall-codex-hooks
-HOME_DIR="${0:A:h:h}"  # la carpeta del repo, esté donde esté
+#!/usr/bin/env bash
+# vk-bridge: agente de cada máquina y centro del tablero.
+#   vk-bridge agent start|stop|status|join <url-del-centro> [nombre]|mode present|away
+#   vk-bridge hub   start|stop|status|add-machine <nombre>|revoke-machine <nombre>|list
+#   vk-bridge install-service agent|hub   ·   vk-bridge uninstall-service agent|hub
+#   vk-bridge install-codex-hooks   ·   vk-bridge uninstall-codex-hooks
+#   vk-bridge start|stop|status   (atajos de «agent …»)
+HOME_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"  # la carpeta del repo, esté donde esté
 HOOK="$HOME_DIR/plugin/vk-bridge-hooks/hooks/vk-hook.sh"
 CODEX_HOOKS="$HOME/.codex/hooks.json"
-JQ=/opt/homebrew/bin/jq; [ -x "$JQ" ] || JQ=jq
-health() { curl -s --max-time 1 http://127.0.0.1:13302/health 2>/dev/null; }
-mkdir -p "$HOME_DIR/logs"
+[ -d /opt/homebrew/bin ] && PATH="/opt/homebrew/bin:$PATH"
+JQ=jq
+NODE="$(command -v node)"
+AGENT_DIR="${VK_BRIDGE_AGENT_DIR:-$HOME_DIR}"
+HUB_DIR="${VK_BRIDGE_HUB_DIR:-$HOME_DIR}"
+AGENT_PORT="${VK_BRIDGE_AGENT_PORT:-13302}"
+HUB_PORT="${VK_BRIDGE_HUB_PORT:-13303}"
+
+usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//; 1s/^/uso: /'; exit 2; }
+
+health() { curl -s --max-time 1 "http://127.0.0.1:$1/health" 2>/dev/null; }
+
+# start_role <rol> <puerto> <dir> <script>
+start_role() {
+  local role="$1" port="$2" dir="$3" script="$4"
+  if [ -n "$(health "$port")" ]; then echo "vk-bridge $role ya corre en 127.0.0.1:$port"; return 0; fi
+  mkdir -p "$dir/logs"
+  # El PID guardado tiene que ser el de node, no el de un subshell: si no, «stop» no lo para.
+  ( cd "$HOME_DIR" || exit 1; nohup "$NODE" "$script" >> "$dir/logs/$role.out" 2>&1 & echo $! > "$dir/logs/$role.pid" )
+  for i in $(seq 1 20); do [ -n "$(health "$port")" ] && break; sleep 0.25; done
+  [ -n "$(health "$port")" ] && echo "vk-bridge $role corriendo en 127.0.0.1:$port" || { echo "vk-bridge $role no arrancó; mirá $dir/logs/$role.out"; return 1; }
+}
+stop_role() {
+  local role="$1" dir="$2" pid
+  pid=$(cat "$dir/logs/$role.pid" 2>/dev/null)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then kill "$pid" && echo "vk-bridge $role parado"; else echo "vk-bridge $role no estaba corriendo"; fi
+  rm -f "$dir/logs/$role.pid"
+}
+status_role() {
+  local h; h=$(health "$2"); [ -n "$h" ] && echo "$1 corriendo: $h" || { echo "$1 parado"; return 1; }
+}
+
+service_install() {
+  local role="$1" name="vk-bridge-$1"
+  mkdir -p "$HOME_DIR/logs"
+  case "$(uname)" in
+    Linux)
+      mkdir -p "$HOME/.config/systemd/user"
+      sed -e "s#__DIR__#$HOME_DIR#g" -e "s#__NODE__#$NODE#g" -e "s#__USERS__#${VK_BRIDGE_ALLOWED_USERS:-}#g" -e "s#__HOSTS__#${VK_BRIDGE_HUB_HOSTS:-}#g" \
+        "$HOME_DIR/service/$name.service" > "$HOME/.config/systemd/user/$name.service"
+      systemctl --user daemon-reload && systemctl --user enable --now "$name.service" && echo "servicio $name activo (systemd --user)"
+      echo "Para que arranque sin sesión abierta: loginctl enable-linger $USER"
+      ;;
+    Darwin)
+      local plist="$HOME/Library/LaunchAgents/com.vk-bridge.$role.plist"
+      mkdir -p "$HOME/Library/LaunchAgents"
+      sed -e "s#__DIR__#$HOME_DIR#g" -e "s#__NODE__#$NODE#g" -e "s#__USERS__#${VK_BRIDGE_ALLOWED_USERS:-}#g" -e "s#__HOSTS__#${VK_BRIDGE_HUB_HOSTS:-}#g" \
+        "$HOME_DIR/service/com.vk-bridge.$role.plist" > "$plist"
+      launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null
+      launchctl bootstrap "gui/$(id -u)" "$plist" && echo "servicio com.vk-bridge.$role activo (launchd)"
+      ;;
+    *) echo "sistema no soportado: $(uname)"; return 1;;
+  esac
+}
+service_uninstall() {
+  local role="$1" name="vk-bridge-$1"
+  case "$(uname)" in
+    Linux) systemctl --user disable --now "$name.service" 2>/dev/null; rm -f "$HOME/.config/systemd/user/$name.service"; systemctl --user daemon-reload; echo "servicio $name sacado";;
+    Darwin) local plist="$HOME/Library/LaunchAgents/com.vk-bridge.$role.plist"; launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null; rm -f "$plist"; echo "servicio com.vk-bridge.$role sacado";;
+  esac
+}
+
+agent_join() {
+  local url="$1" name="${2:-$(hostname -s)}" token
+  [ -z "$url" ] && { echo "uso: vk-bridge agent join <url-del-centro> [nombre]"; exit 2; }
+  printf 'Pegá el token de la máquina «%s» (no se muestra): ' "$name" >&2
+  IFS= read -rs token; echo >&2
+  [ -z "$token" ] && { echo "sin token, no se guardó nada"; exit 1; }
+  mkdir -p "$AGENT_DIR"
+  ( umask 077; printf '%s\n' "$token" > "$AGENT_DIR/agent-token" ); chmod 600 "$AGENT_DIR/agent-token"
+  local mode="present"; [ -f "$AGENT_DIR/agent.json" ] && mode=$("$JQ" -r '.mode // "present"' "$AGENT_DIR/agent.json" 2>/dev/null)
+  ( umask 077; "$JQ" -n --arg m "$name" --arg u "$url" --arg mode "$mode" '{machine: $m, hubUrl: $u, mode: $mode}' > "$AGENT_DIR/agent.json" )
+  echo "Listo: esta máquina es «$name» y se conecta a $url. Reiniciá el agente: vk-bridge agent stop && vk-bridge agent start"
+}
 
 case "$1" in
-  start)
-    if [ -n "$(health)" ]; then echo "vk-bridge ya corre en 127.0.0.1:13302"; exit 0; fi
-    cd "$HOME_DIR" && nohup node src/server.ts >> logs/bridge.out 2>&1 &
-    echo $! > "$HOME_DIR/logs/bridge.pid"
-    for i in {1..20}; do [ -n "$(health)" ] && break; perl -e 'select(undef,undef,undef,0.25)'; done
-    [ -n "$(health)" ] && echo "vk-bridge corriendo en 127.0.0.1:13302" || { echo "vk-bridge no arrancó; mirá $HOME_DIR/logs/bridge.out"; exit 1; }
-    ;;
-  stop)
-    pids=$(lsof -nP -tiTCP:13302 -sTCP:LISTEN 2>/dev/null)
-    [ -n "$pids" ] && kill $pids && echo "vk-bridge parado" || echo "vk-bridge no estaba corriendo"
-    rm -f "$HOME_DIR/logs/bridge.pid"
-    ;;
-  status)
-    h=$(health); [ -n "$h" ] && echo "corriendo: $h" || { echo "parado"; exit 1; }
-    ;;
+  agent)
+    case "$2" in
+      start) start_role agent "$AGENT_PORT" "$AGENT_DIR" src/agent/main.ts;;
+      stop) stop_role agent "$AGENT_DIR";;
+      status) status_role agent "$AGENT_PORT";;
+      join) agent_join "$3" "$4";;
+      mode)
+        case "$3" in present|away) ;; *) echo "uso: vk-bridge agent mode present|away"; exit 2;; esac
+        [ -f "$AGENT_DIR/agent.json" ] || echo '{}' > "$AGENT_DIR/agent.json"
+        ( umask 077; "$JQ" --arg m "$3" '.mode = $m' "$AGENT_DIR/agent.json" > "$AGENT_DIR/agent.json.tmp" ) && mv "$AGENT_DIR/agent.json.tmp" "$AGENT_DIR/agent.json"
+        echo "modo: $3"
+        if [ -n "$(health "$AGENT_PORT")" ]; then stop_role agent "$AGENT_DIR" >/dev/null; start_role agent "$AGENT_PORT" "$AGENT_DIR" src/agent/main.ts; fi
+        ;;
+      *) usage;;
+    esac;;
+  hub)
+    case "$2" in
+      start) start_role hub "$HUB_PORT" "$HUB_DIR" src/hub/main.ts;;
+      stop) stop_role hub "$HUB_DIR";;
+      status) status_role hub "$HUB_PORT";;
+      add-machine|revoke-machine|list) shift; cd "$HOME_DIR" && VK_BRIDGE_HUB_DIR="$HUB_DIR" "$NODE" src/hub/cli.ts "$@";;
+      *) usage;;
+    esac;;
+  start|stop|status) exec "$0" agent "$1";;
+  install-service) [ "$2" = agent ] || [ "$2" = hub ] || usage; service_install "$2";;
+  uninstall-service) [ "$2" = agent ] || [ "$2" = hub ] || usage; service_uninstall "$2";;
   install-codex-hooks)
     mkdir -p "$HOME/.codex"
     if [ -f "$CODEX_HOOKS" ]; then
@@ -46,5 +133,5 @@ case "$1" in
     ' "$CODEX_HOOKS" > "$CODEX_HOOKS.tmp" && mv "$CODEX_HOOKS.tmp" "$CODEX_HOOKS"
     echo "Hooks de vk-bridge sacados de $CODEX_HOOKS"
     ;;
-  *) echo "uso: vk-bridge start|stop|status|install-codex-hooks|uninstall-codex-hooks"; exit 2;;
+  *) usage;;
 esac

@@ -51,6 +51,18 @@
   .msgbox textarea { flex: 1; font: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; min-height: 34px; }
   .sent { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
   .sent .ok { color: var(--done); } .sent .bad { color: var(--error); }
+  .machines { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 20px 0; }
+  .mach { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; background: var(--card); }
+  .mach .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .mach.on .dot { background: var(--done); }
+  .mach select { font-size: 11.5px; padding: 2px 6px; }
+  .card.off { opacity: .55; }
+  .pending { margin-top: 8px; border: 1px solid var(--yours); border-radius: 8px; padding: 8px 10px; }
+  .pending .head { font-weight: 600; font-size: 12.5px; color: var(--yours); }
+  .pending pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, Menlo, monospace; margin: 6px 0; max-height: 200px; overflow: auto; }
+  .pending .q { margin-top: 6px; font-size: 12.5px; }
+  .pending label { display: block; margin: 3px 0; cursor: pointer; }
+  .pending .note { color: var(--muted); font-size: 12px; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -59,20 +71,24 @@
   <div class="filters">
     <label for="project">Proyecto</label>
     <select id="project"><option value="">Todos</option></select>
+    <label for="machine">Máquina</label>
+    <select id="machine"><option value="">Todas</option></select>
     <label for="agent">Agente</label>
     <select id="agent"><option value="">Todos</option><option value="claude">Claude</option><option value="codex">Codex</option></select>
   </div>
   <span id="status">…</span>
 </header>
+<div class="machines" id="machines"></div>
 <main id="board"></main>
 <script>
 "use strict";
-// Esta página solo dibuja: qué tarjeta va en qué columna lo decide boardView en el server.
+// Esta página solo dibuja: qué tarjeta va en qué columna lo decide boardView en el centro.
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const drafts = new Map();
 const openDetails = new Set();
+const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let typing = false;
 let lastBoard = "";
 let lastRender = 0;
@@ -92,20 +108,105 @@ async function post(path, body) {
   return { status: r.status, data };
 }
 
+function pendingEl(c, sid) {
+  const p = c.pending;
+  const box = el("div", "pending");
+  if (p.kind === "permission") {
+    box.append(el("div", "head", `Pide permiso: ${p.tool}`));
+    if (p.description) box.append(el("div", null, p.description));
+    if (p.inputPreview) box.append(el("pre", null, p.inputPreview));
+  } else {
+    box.append(el("div", "head", "Hizo una pregunta"));
+  }
+  if (!p.actionable || !c.machineConnected) {
+    box.append(el("div", "note", p.actionable ? "La máquina está desconectada." : "Contestala en la sesión (la máquina está en modo Presente)."));
+    if (p.kind === "question") for (const q of p.questions ?? []) box.append(el("div", "q", q.question));
+    return box;
+  }
+  const actions = el("div", "actions");
+  const done = async (path, body) => {
+    for (const b of actions.querySelectorAll("button")) b.disabled = true;
+    const r = await post(`/api/sessions/${sid}/${path}`, { requestId: p.requestId, ...body });
+    if (!r.data.ok) alert(`No se pudo: ${r.data.reason ?? r.status}`);
+    refresh(true);
+  };
+  if (p.kind === "permission") {
+    const yes = el("button", "primary", "Permitir"); yes.onclick = () => done("decide", { behavior: "allow" });
+    const no = el("button", null, "Rechazar"); no.onclick = () => done("decide", { behavior: "deny" });
+    actions.append(yes, no);
+  } else {
+    const inputs = [];
+    (p.questions ?? []).forEach((q, qi) => {
+      const block = el("div", "q");
+      block.append(el("div", null, q.question));
+      for (const o of q.options) {
+        const lab = el("label");
+        const inp = el("input"); inp.type = q.multiSelect ? "checkbox" : "radio"; inp.name = `${sid}-q${qi}`; inp.value = o.label;
+        const key = `${qi}|${o.label}`;
+        const picked = choices.get(p.requestId) ?? new Set();
+        inp.checked = picked.has(key);
+        inp.onchange = () => {
+          const s = choices.get(p.requestId) ?? new Set();
+          if (!q.multiSelect) for (const k of [...s]) if (k.startsWith(`${qi}|`)) s.delete(k);
+          inp.checked ? s.add(key) : s.delete(key);
+          choices.set(p.requestId, s);
+        };
+        inputs.push([q.question, inp]);
+        lab.append(inp, document.createTextNode(` ${o.label}${o.description ? " — " + o.description : ""}`));
+        block.append(lab);
+      }
+      box.append(block);
+    });
+    const send = el("button", "primary", "Responder");
+    send.onclick = () => {
+      const chosen = {};
+      for (const [q, inp] of inputs) if (inp.checked) (chosen[q] ??= []).push(inp.value);
+      if (!Object.keys(chosen).length) return alert("Elegí al menos una opción.");
+      done("answer", { chosen });
+    };
+    actions.append(send);
+  }
+  box.append(actions);
+  return box;
+}
+
+function renderMachines(list) {
+  const sel = $("#machine"); const cur = sel.value;
+  const all = el("option", null, "Todas"); all.value = "";
+  sel.replaceChildren(all, ...list.map((m) => { const o = el("option", null, m.name); o.value = m.name; return o; }));
+  sel.value = list.some((m) => m.name === cur) ? cur : "";
+  $("#machines").replaceChildren(...list.map((m) => {
+    const chip = el("div", m.connected ? "mach on" : "mach");
+    chip.title = m.connected ? "conectada" : "desconectada";
+    const mode = el("select");
+    for (const [v, l] of [["present", "Presente"], ["away", "Fuera"]]) { const o = el("option", null, l); o.value = v; mode.append(o); }
+    mode.value = m.mode; mode.disabled = !m.connected;
+    mode.onchange = async () => {
+      const r = await post(`/api/machines/${encodeURIComponent(m.name)}/mode`, { mode: mode.value });
+      if (!r.data.ok) alert(`No se pudo cambiar el modo: ${r.data.reason ?? r.status}`);
+      refresh(true);
+    };
+    chip.append(el("span", "dot"), el("span", null, m.name), mode);
+    return chip;
+  }));
+}
+
 function cardEl(c) {
-  const card = el("article", "card");
+  const card = el("article", c.machineConnected ? "card" : "card off");
   const meta = el("div", "meta");
-  meta.append(el("span", "chip agent", c.agent === "claude" ? "Claude" : "Codex"));
+  const sid = `${encodeURIComponent(c.machine)}/${encodeURIComponent(c.sessionId)}`;
+  meta.append(el("span", "chip agent", c.agent === "claude" ? "Claude" : "Codex"), el("span", "chip", c.machine));
   if (c.origin) meta.append(el("span", "chip", c.origin));
   meta.append(el("span", "chip", c.project), el("span", null, ago(c.updatedAt)));
   card.append(meta, el("div", "title", c.title.replace(/^\[(Claude|Codex)\] /, "")));
   if (c.branch) card.append(el("div", "sub", `rama ${c.branch}`));
   if (c.error) card.append(el("div", "err", `Error: ${c.error}`));
+  if (c.pending) card.append(pendingEl(c, sid));
   if (c.lastMessage) {
     const d = el("details");
     d.append(el("summary", null, "Última respuesta"), el("pre", null, c.lastMessage));
-    d.open = openDetails.has(c.sessionId);
-    d.addEventListener("toggle", () => (d.open ? openDetails.add(c.sessionId) : openDetails.delete(c.sessionId)));
+    d.open = openDetails.has(sid);
+    d.addEventListener("toggle", () => (d.open ? openDetails.add(sid) : openDetails.delete(sid)));
     card.append(d);
   }
 
@@ -118,7 +219,7 @@ function cardEl(c) {
     setTimeout(() => (copy.textContent = "Copiar comando para retomar"), 1500);
   };
   const arch = el("button", null, "Archivar");
-  arch.onclick = async () => { await post(`/api/sessions/${encodeURIComponent(c.sessionId)}/archive`, {}); refresh(true); };
+  arch.onclick = async () => { await post(`/api/sessions/${sid}/archive`, {}); refresh(true); };
   actions.append(copy, arch);
   card.append(actions);
 
@@ -126,8 +227,8 @@ function cardEl(c) {
     const box = el("div", "msgbox");
     const ta = el("textarea");
     ta.placeholder = "Escribirle a la sesión… (⌘↩ envía)";
-    ta.value = drafts.get(c.sessionId) ?? "";
-    ta.oninput = () => drafts.set(c.sessionId, ta.value);
+    ta.value = drafts.get(sid) ?? "";
+    ta.oninput = () => drafts.set(sid, ta.value);
     ta.onfocus = () => (typing = true);
     ta.onblur = () => (typing = false);
     const btn = el("button", "primary", "Enviar");
@@ -135,9 +236,9 @@ function cardEl(c) {
       const text = ta.value.trim();
       if (!text || btn.disabled) return; // un envío por vez: ni doble clic ni ⌘↩ repetido
       btn.disabled = true;
-      const r = await post(`/api/sessions/${encodeURIComponent(c.sessionId)}/message`, { text });
+      const r = await post(`/api/sessions/${sid}/message`, { text });
       btn.disabled = false;
-      if (r.data.ok && ta.value.trim() === text) { drafts.delete(c.sessionId); ta.value = ""; }
+      if (r.data.ok && ta.value.trim() === text) { drafts.delete(sid); ta.value = ""; }
       else alert(`No se pudo entregar: ${r.data.reason ?? r.status}`);
       typing = false;
       refresh(true);
@@ -158,6 +259,7 @@ function cardEl(c) {
 }
 
 function render(view) {
+  renderMachines(view.machines);
   const proj = $("#project");
   const cur = proj.value;
   const all = el("option", null, "Todos");
@@ -182,6 +284,7 @@ async function refresh(force = false) {
   const q = new URLSearchParams();
   if ($("#project").value) q.set("project", $("#project").value);
   if ($("#agent").value) q.set("agent", $("#agent").value);
+  if ($("#machine").value) q.set("machine", $("#machine").value);
   try {
     const r = await fetch(`/api/board?${q}`);
     const text = await r.text();
@@ -193,12 +296,13 @@ async function refresh(force = false) {
     }
     $("#status").textContent = `actualizado ${new Date().toLocaleTimeString("es-UY")}`;
   } catch {
-    $("#status").textContent = "sin conexión con vk-bridge";
+    $("#status").textContent = "sin conexión con el centro";
   }
 }
 
 $("#project").onchange = () => refresh(true);
 $("#agent").onchange = () => refresh(true);
+$("#machine").onchange = () => refresh(true);
 refresh(true);
 setInterval(refresh, 2000);
 </script>

@@ -1,0 +1,14 @@
+[Unit]
+Description=vk-bridge: centro del tablero
+After=network-online.target
+
+[Service]
+WorkingDirectory=__DIR__
+Environment=VK_BRIDGE_ALLOWED_USERS=__USERS__
+Environment=VK_BRIDGE_HUB_HOSTS=__HOSTS__
+ExecStart=__NODE__ src/hub/main.ts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

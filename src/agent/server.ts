@@ -1,0 +1,127 @@
+import http from "node:http";
+import type { State } from "../state.ts";
+import { handleEvent, type HandlerDeps } from "../handler.ts";
+import { shouldTrack } from "../filter.ts";
+import { canMessage } from "../public-session.ts";
+import type { DeliverFn } from "../deliver.ts";
+import { publicOf, type PublicSession } from "../public-session.ts";
+import { pendingFromHook, hookOutput, type PendingRegistry } from "./pending.ts";
+import type { HookEvent, MachineMode } from "../types.ts";
+
+const MAX_TEXT = 20_000;
+
+export type AgentServerOpts = {
+  port?: number; state: State; deps: HandlerDeps; pending: PendingRegistry;
+  getMode: () => MachineMode; waitAwayMs: number; onChange: (s: PublicSession) => void;
+  /** Hay conexión viva con el centro: sin ella nadie puede contestar desde el tablero. */
+  hubConnected?: () => boolean;
+  now?: () => Date; log?: (m: string) => void;
+};
+
+export function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<string | null> {
+  return new Promise((ok) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => { size += c.length; if (size > limit) { ok(null); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => ok(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", () => ok(null));
+  });
+}
+
+/** Entrega un mensaje por el socket de la sesión; misma regla que antes tenía la API del tablero. */
+export async function deliverToSession(
+  state: State, sessionId: string, text: string, deliver: DeliverFn, now: () => Date,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const rec = state.get(sessionId);
+  if (!rec) return { ok: false, reason: "sesión inexistente" };
+  const t = text.trim();
+  if (!t || t.length > MAX_TEXT) return { ok: false, reason: "mensaje vacío o demasiado largo" };
+  if (!canMessage(rec)) return { ok: false, reason: "la sesión no acepta mensajes" };
+  const r = await deliver(rec.socket!, rec.token ?? "", t);
+  if (!r.ok && r.reason === "sesión cerrada") { rec.ended = true; rec.endedAt = now().toISOString(); }
+  rec.messages = [...rec.messages, { at: now().toISOString(), text: t, ok: r.ok, reason: r.ok ? undefined : r.reason }].slice(-5);
+  state.save();
+  return r;
+}
+
+const ENDS_TURN = new Set(["Stop", "StopFailure", "UserPromptSubmit", "SessionEnd"]);
+
+/** Un evento de la sesión principal que prueba que el pedido abierto ya no espera. */
+function endsPending(ev: HookEvent, tool: string | undefined): boolean {
+  if (ev.agent_id) return false; // los subagentes comparten session_id: sus eventos no dicen nada del pedido
+  if (ENDS_TURN.has(ev.hook_event_name)) return true;
+  return ev.hook_event_name === "PostToolUse" && !!tool && (ev as any).tool_name === tool;
+}
+
+/** Receptor de los hooks de esta máquina. Solo 127.0.0.1; no sirve tablero. */
+export async function startAgentServer(o: AgentServerOpts) {
+  const log = o.log ?? (() => {});
+  const now = o.now ?? (() => new Date());
+  let port = o.port ?? 13302;
+  const send = (res: http.ServerResponse, code: number, body?: unknown) => {
+    res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
+    res.end(body === undefined ? undefined : JSON.stringify(body));
+  };
+  const notify = (sessionId: string) => {
+    const rec = o.state.get(sessionId);
+    if (rec) o.onChange(publicOf({ ...rec, pending: o.pending.current(sessionId) }));
+  };
+
+  const parseHook = async (req: http.IncomingMessage): Promise<HookEvent | null> => {
+    const raw = await readBody(req);
+    let ev: HookEvent;
+    try { ev = JSON.parse(raw ?? ""); } catch { return null; }
+    if (!ev || typeof ev.session_id !== "string" || typeof ev.hook_event_name !== "string" || typeof ev.cwd !== "string") return null;
+    ev.env ??= {};
+    return ev;
+  };
+
+  const srv = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(String(req.headers.host))) return send(res, 403, { error: "host" });
+    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true });
+    if (req.method !== "POST" || !["/events", "/decision"].includes(url.pathname)) return send(res, 404);
+    if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415);
+    // Solo los hooks locales: un navegador siempre manda Origin.
+    if (req.headers.origin) return send(res, 403);
+    const ev = await parseHook(req);
+    if (!ev) return send(res, 400);
+
+    if (url.pathname === "/events") {
+      send(res, 202);
+      try {
+        if (endsPending(ev, o.pending.current(ev.session_id)?.tool)) o.pending.clear(ev.session_id);
+        handleEvent(ev, o.deps);
+        notify(ev.session_id);
+        log(`${ev.agent} ${ev.hook_event_name} ${ev.session_id.slice(0, 8)}`);
+      } catch (err) { log(`evento con error (${ev.hook_event_name}): ${(err as Error).message}`); }
+      return;
+    }
+
+    // /decision: el hook queda esperando la respuesta (o sale sin decisión con 204).
+    if (!shouldTrack(ev)) return send(res, 204);
+    if (o.hubConnected && !o.hubConnected()) return send(res, 204);
+    const isQuestion = ev.hook_event_name === "PreToolUse";
+    const waits = !isQuestion || o.getMode() === "away";
+    const p = pendingFromHook(ev, now(), waits);
+    if (!p) return send(res, 204);
+    if (!o.state.get(ev.session_id)) { handleEvent({ ...ev, hook_event_name: "Notification" }, o.deps); }
+    const wait = o.pending.wait(ev.session_id, p, waits ? o.waitAwayMs : 0);
+    notify(ev.session_id);
+    log(`pedido ${p.kind} ${p.tool} en ${ev.session_id.slice(0, 8)}${waits ? "" : " (sin espera)"}`);
+    if (!waits) return send(res, 204);
+    // Claude cancela el hook si contestaste en la sesión: el pedido deja de estar abierto.
+    res.on("close", () => { if (!res.writableEnded && o.pending.current(ev.session_id)?.requestId === p.requestId) o.pending.clear(ev.session_id); });
+    const d = await wait;
+    notify(ev.session_id);
+    if (res.destroyed || res.writableEnded) return;
+    if (!d) return send(res, 204);
+    log(`pedido ${p.requestId.slice(0, 8)} contestado desde el tablero`);
+    return send(res, 200, hookOutput(ev, d));
+  });
+
+  await new Promise<void>((ok) => srv.listen(port, "127.0.0.1", ok));
+  const address = srv.address() as { address: string; port: number };
+  port = address.port;
+  return { address, close: () => new Promise<void>((ok) => { srv.close(() => ok()); srv.closeAllConnections(); }) };
+}

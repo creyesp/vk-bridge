@@ -17,7 +17,7 @@
 - `socket` y `token` de mensajería **nunca** salen del agente: ni en POST al centro, ni en respuestas de la API, ni en logs.
 - Puertos: agente `127.0.0.1:13302`, centro `127.0.0.1:13303`. Nada escucha en otra interfaz.
 - Variables: `VK_BRIDGE_HUB_URL`, `VK_BRIDGE_ALLOWED_USERS` (logins de Tailscale separados por coma), `VK_BRIDGE_WAIT_AWAY` (segundos, default 540), `VK_BRIDGE_PROJECTS_ROOT` (ya existe), `VK_BRIDGE_IGNORE` (ya existe).
-- Modo de máquina: `present` | `away`; de fábrica `present`. En `present` el hook **no espera**.
+- Modo de máquina: `present` | `away`; de fábrica `present`. Los **permisos** esperan en los dos modos (el diálogo local sigue visible, gana el primero). Las **preguntas** esperan solo en `away`. Un `PermissionRequest` con `tool_name: "AskUserQuestion"` se ignora (204). Ver `docs/notes/hooks-probe.md`.
 - Hooks: nunca aprueban por defecto; ante cualquier error salen sin decisión (exit 0, stdout vacío).
 - Recorte de pedidos: `inputPreview` a 2.000 caracteres, con enmascarado (Task 3).
 - Archivar es del centro, por `machine + sessionId`; el snapshot no lo pisa; vuelve si llega `updatedAt` posterior al archivado.
@@ -129,12 +129,15 @@ git add spike docs/notes/hooks-probe.md && git commit -m "Prueba en vivo de Perm
   - `startAgentServer(o: { port?: number; state: State; deps: HandlerDeps; pending: PendingRegistry; getMode: () => MachineMode; waitAwayMs: number; onChange: (s: PublicSession) => void; log?: (m: string) => void })` → `{ address, close }`.
   - Rutas: `GET /health`; `POST /events` (igual que hoy: sin `Origin`, 202, `handleEvent`, y después `onChange(publicOf(rec))` con `pending: pending.current(id)`); `POST /decision` (sin `Origin`; body = input del hook + `agent` + `env`):
     - si `shouldTrack` es falso o `pendingFromHook` da `null` → `204`;
-    - en `present`: registra el pedido con `actionable: false` (sin esperar; se borra en el próximo `/events` de esa sesión), `onChange`, `204`;
-    - en `away`: `wait(id, p, waitAwayMs)`, `onChange` al abrir y al cerrar; con decisión → `200` y el JSON de `hookOutput`; sin decisión → `204`.
+    - `PermissionRequest` con `tool_name === "AskUserQuestion"` → `204` (Task 1, hallazgo 3);
+    - pregunta en `present`: registra el pedido con `actionable: false` (sin esperar; se borra en el próximo `/events` de esa sesión), `onChange`, `204`;
+    - permiso (cualquier modo) o pregunta en `away`: `wait(id, p, waitAwayMs)`, `onChange` al abrir y al cerrar; con decisión → `200` y el JSON de `hookOutput`; sin decisión → `204`;
+    - si el hook corta la conexión antes (Claude lo cancela porque contestaste en la sesión), el pedido se borra (`req.on("close")`) y `onChange`;
+    - todo `/events` de la sesión con `hook_event_name` `PostToolUse` o `Stop` borra el pedido de permiso que quedara (respaldo si Claude no cancela el hook).
   - Exporta también `deliverToSession(state, sessionId, text, deliver, now)` con la lógica de mensaje de hoy (409 «la sesión no acepta mensajes», «sesión cerrada» marca `ended`, guarda los últimos 5) para que la use el link (Task 6).
 - El `Host` permitido sigue siendo solo `127.0.0.1:<port>` y `localhost:<port>`. `GET /` y `/api/*` → 404.
 
-- [ ] **Step 1: tests en rojo:** `/events` llama `onChange` con un objeto sin `token`; `/decision` en `present` responde 204 al instante y `onChange` recibe `pending.actionable === false`; `/decision` en `away` queda abierto, `pending.resolve(requestId, {kind:"permission",behavior:"allow"})` y la respuesta es 200 con `hookSpecificOutput.decision.behavior === "allow"`; en `away` con `waitAwayMs: 50` → 204; `/decision` con `Origin` → 403; `GET /api/board` → 404.
+- [ ] **Step 1: tests en rojo:** `/events` llama `onChange` con un objeto sin `token`; pregunta en `present` responde 204 al instante y `onChange` recibe `pending.actionable === false`; permiso en `present` queda esperando con `actionable: true`; `PermissionRequest` de `AskUserQuestion` → 204; cerrar el request del hook borra el pedido; un `/events` `PostToolUse` borra el pedido de permiso; `/decision` en `away` queda abierto, `pending.resolve(requestId, {kind:"permission",behavior:"allow"})` y la respuesta es 200 con `hookSpecificOutput.decision.behavior === "allow"`; en `away` con `waitAwayMs: 50` → 204; `/decision` con `Origin` → 403; `GET /api/board` → 404.
 - [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS (con los tests viejos de hooks movidos). **Step 5:** commit.
 
 ### Task 6: Link del agente con el centro
@@ -163,7 +166,7 @@ git add spike docs/notes/hooks-probe.md && git commit -m "Prueba en vivo de Perm
 
 **Interfaces:**
 - Produces: `vk-hook.sh claude decision` arma el mismo payload que hoy y hace `curl -s --connect-timeout 1 --max-time "$((VK_BRIDGE_WAIT_AWAY+10))" POST $VK_BRIDGE_AGENT_URL/decision`; si el código HTTP es 200 imprime el body en stdout; en cualquier otro caso no imprime nada. Siempre `exit 0`.
-- `hooks.json` suma `PermissionRequest` (sin matcher) y `PreToolUse` con `"matcher": "AskUserQuestion"`, los dos con `"command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/vk-hook.sh\" claude decision"` y `"timeout": 600`, **sin** `async`.
+- `hooks.json` suma `PostToolUse` (async, como los de hoy) y `PermissionRequest` (sin matcher) y `PreToolUse` con `"matcher": "AskUserQuestion"`, los dos con `"command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/vk-hook.sh\" claude decision"` y `"timeout": 600`, **sin** `async`.
 
 - [ ] **Step 1: tests en rojo:** con un servidor falso que responde 200 `{"x":1}`, stdout es `{"x":1}`; con 204, stdout vacío; con el puerto cerrado, stdout vacío, `status 0` y < 1500 ms (Foco 1); `hooks.json` parsea y tiene los dos hooks nuevos sin `async`.
 - [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS. **Step 5:** commit.

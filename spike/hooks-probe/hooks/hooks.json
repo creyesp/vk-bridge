@@ -1,0 +1,6 @@
+{
+  "hooks": {
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/probe.sh\" PermissionRequest", "timeout": 600 }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/probe.sh\" AskUserQuestion", "timeout": 600 }] }]
+  }
+}

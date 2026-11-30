@@ -1,0 +1,242 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startHubServer } from "../../src/hub/server.ts";
+import { CommandBus } from "../../src/hub/commands.ts";
+import { HubStore } from "../../src/hub/store.ts";
+import { parseSse } from "../../src/sse.ts";
+
+const J = { "content-type": "application/json" };
+const USER = "cesar@example.com";
+const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const until = async (f: () => boolean, ms = 2000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error("timeout"); await sleep(10); } };
+
+async function boot(allowed = [USER]) {
+  const store = HubStore.load(join(mkdtempSync(join(tmpdir(), "vkhs-")), "hub-state.json"));
+  const bus = new CommandBus();
+  const s = await startHubServer({ port: 0, store, bus, allowedUsers: allowed });
+  const base = `http://127.0.0.1:${s.address.port}`;
+  const board = (path: string, init: RequestInit = {}, user: string | null = USER) =>
+    fetch(`${base}${path}`, { ...init, headers: { ...(user ? { "tailscale-user-login": user } : {}), ...(init.body ? { ...J, origin: base } : {}), ...(init.headers ?? {}) } });
+  const agentPost = (token: string, path: string, body: unknown) =>
+    fetch(`${base}${path}`, { method: "POST", headers: { ...J, authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  return { s, base, store, bus, board, agentPost };
+}
+
+/** Un agente simulado: abre el SSE y contesta cada comando con `reply`. */
+function fakeAgent(base: string, token: string, reply: (c: any) => any = () => ({ ok: true })) {
+  const ctl = new AbortController(); const got: any[] = []; let open = false; let closed = false;
+  void (async () => {
+    try {
+      const res = await fetch(`${base}/agent/commands`, { headers: { authorization: `Bearer ${token}` }, signal: ctl.signal });
+      if (res.status !== 200) { closed = true; return; }
+      open = true;
+      const feed = parseSse((e) => {
+        if (e.event !== "command") return;
+        const c = JSON.parse(e.data); got.push(c);
+        void fetch(`${base}/agent/commands/${c.id}/result`, { method: "POST", headers: { ...J, authorization: `Bearer ${token}` }, body: JSON.stringify(reply(c)) });
+      });
+      const rd = res.body!.getReader(); const dec = new TextDecoder();
+      for (;;) { const { value, done } = await rd.read(); if (done) break; feed(dec.decode(value)); }
+    } catch {}
+    closed = true;
+  })();
+  return { got, isOpen: () => open, isClosed: () => closed, stop: () => ctl.abort() };
+}
+
+const SES = (id: string, extra: object = {}) => ({ sessionId: id, agent: "claude", cwd: "/x", project: "x", title: id, titleGeneric: false,
+  status: "In review", ended: false, updatedAt: "2026-11-30T12:00:00Z", createdAt: "2026-11-30T12:00:00Z", engaged: true, messages: [], canMessage: true, ...extra });
+
+test("el tablero exige un usuario de Tailscale de la lista", async () => {
+  const h = await boot();
+  try {
+    assert.equal((await h.board("/api/board", {}, null)).status, 403);
+    assert.equal((await h.board("/api/board", {}, "otro@x.com")).status, 403);
+    assert.equal((await h.board("/api/board")).status, 200);
+    assert.equal((await h.board("/")).status, 200);
+  } finally { await h.s.close(); }
+  const empty = await boot([]);
+  try { assert.equal((await empty.board("/api/board")).status, 403); } finally { await empty.s.close(); }
+});
+
+test("las rutas de agente exigen token de máquina", async () => {
+  const h = await boot();
+  try {
+    assert.equal((await fetch(`${h.base}/agent/commands`)).status, 401);
+    assert.equal((await h.agentPost("vkm_falso", "/agent/snapshot", {})).status, 401);
+  } finally { await h.s.close(); }
+});
+
+test("escrituras del tablero desde otro origen → 403", async () => {
+  const h = await boot();
+  try {
+    const r = await h.board("/api/sessions/mac/S/archive", { method: "POST", body: "{}", headers: { origin: "http://evil" } });
+    assert.equal(r.status, 403);
+  } finally { await h.s.close(); }
+});
+
+test("snapshot del agente aparece en el tablero con su máquina y sin secretos", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  try {
+    assert.equal((await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { token: "nunca" })] })).status, 200);
+    const b = await (await h.board("/api/board")).json();
+    const card = b.columns[1].cards[0];
+    assert.equal(card.machine, "mac");
+    assert.ok(!JSON.stringify(b).includes("nunca"));
+    assert.equal((await h.agentPost(tok, "/agent/sessions", { session: SES("S2") })).status, 200);
+    assert.equal((await (await h.board("/api/board")).json()).columns[1].cards.length, 2);
+  } finally { await h.s.close(); }
+});
+
+test("mensaje: viaja por SSE al agente y vuelve el resultado; sin agente, «máquina desconectada»", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const off = await h.board("/api/sessions/mac/S1/message", { method: "POST", body: JSON.stringify({ text: "hola" }) });
+    assert.deepEqual(await off.json(), { ok: false, reason: "máquina desconectada" });
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    const r = await h.board("/api/sessions/mac/S1/message", { method: "POST", body: JSON.stringify({ text: "hola" }) });
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.equal(a.got[0].type, "message");
+    assert.equal(a.got[0].text, "hola");
+    a.stop();
+    await until(() => !h.bus.connected("mac"));
+  } finally { await h.s.close(); }
+});
+
+test("decidir: la primera gana y la segunda da 409", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const pending = { requestId: "R1", kind: "permission", actionable: true, tool: "Bash", createdAt: "2026-11-30T12:00:00Z" };
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { pending })] });
+  const a = fakeAgent(h.base, tok);
+  try {
+    await until(() => h.bus.connected("mac"));
+    const d1 = await h.board("/api/sessions/mac/S1/decide", { method: "POST", body: JSON.stringify({ requestId: "R1", behavior: "allow" }) });
+    assert.deepEqual(await d1.json(), { ok: true });
+    assert.deepEqual(a.got[0].decision, { kind: "permission", behavior: "allow" });
+    const d2 = await h.board("/api/sessions/mac/S1/decide", { method: "POST", body: JSON.stringify({ requestId: "R1", behavior: "deny" }) });
+    assert.equal(d2.status, 409);
+  } finally { a.stop(); await h.s.close(); }
+});
+
+test("contestar una pregunta arma answers con la multi-selección", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const pending = { requestId: "Q1", kind: "question", actionable: true, tool: "AskUserQuestion", createdAt: "2026-11-30T12:00:00Z",
+    questions: [{ question: "¿Cuáles?", multiSelect: true, options: [{ label: "A" }, { label: "B" }, { label: "C" }] }] };
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "away", sessions: [SES("S1", { pending })] });
+  const a = fakeAgent(h.base, tok);
+  try {
+    await until(() => h.bus.connected("mac"));
+    const r = await h.board("/api/sessions/mac/S1/answer", { method: "POST", body: JSON.stringify({ requestId: "Q1", chosen: { "¿Cuáles?": ["A", "C"] } }) });
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.deepEqual(a.got[0].decision, { kind: "question", answers: { "¿Cuáles?": "A, C" } });
+  } finally { a.stop(); await h.s.close(); }
+});
+
+test("cambiar el modo lo manda al agente y lo guarda", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const a = fakeAgent(h.base, tok);
+  try {
+    await until(() => h.bus.connected("mac"));
+    const r = await h.board("/api/machines/mac/mode", { method: "POST", body: JSON.stringify({ mode: "away" }) });
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.equal(a.got[0].type, "set-mode");
+    assert.equal(h.store.machine("mac")!.mode, "away");
+  } finally { a.stop(); await h.s.close(); }
+});
+
+test("archivar desde el tablero no necesita la máquina", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const r = await h.board("/api/sessions/mac/S1/archive", { method: "POST", body: "{}" });
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.equal((await (await h.board("/api/board")).json()).columns[1].cards.length, 0);
+  } finally { await h.s.close(); }
+});
+
+test("revocar con la conexión abierta la corta y el siguiente POST da 401", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const a = fakeAgent(h.base, tok);
+  try {
+    await until(() => h.bus.connected("mac"));
+    h.store.revokeMachine("mac"); h.bus.detach("mac");
+    await until(() => a.isClosed());
+    assert.equal((await h.agentPost(tok, "/agent/sessions", { session: SES("S1") })).status, 401);
+  } finally { a.stop(); await h.s.close(); }
+});
+
+test("Host ajeno sin header de Tailscale → 403", async () => {
+  const h = await boot();
+  try {
+    const code = await new Promise<number>((ok) => http.get({ host: "127.0.0.1", port: h.s.address.port, path: "/api/board", headers: { host: "evil.com" } }, (r) => { r.resume(); ok(r.statusCode!); }));
+    assert.equal(code, 403);
+  } finally { await h.s.close(); }
+});
+
+test("C1: con header de Tailscale pero Host ajeno → 403; con un Host permitido → 200", async () => {
+  const store = HubStore.load(join(mkdtempSync(join(tmpdir(), "vkhs-")), "hub-state.json"));
+  const bus = new CommandBus();
+  const s = await startHubServer({ port: 0, store, bus, allowedUsers: [USER], allowedHosts: ["centro.tail.ts.net"] });
+  const get = (host: string) => new Promise<number>((ok) => http.get({ host: "127.0.0.1", port: s.address.port, path: "/api/board",
+    headers: { host, "tailscale-user-login": USER } }, (r) => { r.resume(); ok(r.statusCode!); }));
+  try {
+    assert.equal(await get(`evil.com:${s.address.port}`), 403);
+    assert.equal(await get("centro.tail.ts.net"), 200);
+    assert.equal(await get(`127.0.0.1:${s.address.port}`), 200);
+  } finally { await s.close(); }
+});
+
+test("I7: si la decisión no llega a la máquina, el pedido vuelve al tablero", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const pending = { requestId: "R9", kind: "permission", actionable: true, tool: "Bash", createdAt: "2026-11-30T12:00:00Z" };
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { pending })] });
+  const a = fakeAgent(h.base, tok, () => ({ ok: false, reason: "el pedido ya no está" }));
+  try {
+    await until(() => h.bus.connected("mac"));
+    const r = await h.board("/api/sessions/mac/S1/decide", { method: "POST", body: JSON.stringify({ requestId: "R9", behavior: "allow" }) });
+    assert.equal((await r.json()).ok, false);
+    assert.equal(h.store.get("mac", "S1")!.pending?.requestId, "R9");
+  } finally { a.stop(); await h.s.close(); }
+});
+
+test("respuestas mal formadas dan 400, no 500", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const pending = { requestId: "Q2", kind: "question", actionable: true, tool: "AskUserQuestion", createdAt: "2026-11-30T12:00:00Z",
+    questions: [{ question: "¿A o B?", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] };
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "away", sessions: [SES("S1", { pending })] });
+  try {
+    const r = await h.board("/api/sessions/mac/S1/answer", { method: "POST", body: JSON.stringify({ requestId: "Q2", chosen: { "¿A o B?": "A" } }) });
+    assert.equal(r.status, 400);
+  } finally { await h.s.close(); }
+});
+
+test("Foco 4: revocar por el CLI (otro proceso) corta la conexión en el próximo latido", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vkhs-"));
+  const store = HubStore.load(join(dir, "hub-state.json"));
+  const bus = new CommandBus();
+  const s = await startHubServer({ port: 0, store, bus, allowedUsers: [USER] });
+  const base = `http://127.0.0.1:${s.address.port}`;
+  const tok = store.addMachine("mac");
+  const a = fakeAgent(base, tok);
+  try {
+    await until(() => bus.connected("mac"));
+    HubStore.load(join(dir, "hub-state.json")).revokeMachine("mac");
+    bus.onBeat!();
+    await until(() => a.isClosed());
+    assert.equal(bus.connected("mac"), false);
+  } finally { a.stop(); await s.close(); }
+});
