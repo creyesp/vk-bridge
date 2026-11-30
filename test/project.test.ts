@@ -18,7 +18,7 @@ test("repo fuera de Projects usa el nombre de la carpeta", () => {
   assert.equal(resolveProjectName(cwd, { projectsRoot: root, git: git({ [cwd]: "/Users/x/Tools/vk-bridge/.git" }) }), "vk-bridge");
 });
 test("sin repo", () => {
-  assert.equal(resolveProjectName("/tmp/x", { projectsRoot: root, git: git({}) }), "Sin repo");
+  assert.equal(resolveProjectName("/tmp/x/datalake", { projectsRoot: root, git: git({}) }), "datalake");
 });
 
 test("VK_BRIDGE_PROJECTS_ROOT cambia la carpeta raíz de los proyectos", () => {

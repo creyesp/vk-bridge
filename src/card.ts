@@ -7,8 +7,13 @@ function clip(text: string, max: number): string {
   return chars.length <= max ? text : chars.slice(0, max - 1).join("") + "…";
 }
 
+/** El texto que escribió la persona, sin los bloques <system-reminder> que la app agrega al prompt. */
+export function meaningfulText(text: string | undefined): string {
+  return (text ?? "").replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, " ").replace(/\s+/g, " ").trim();
+}
+
 export function titleFor(e: { agent: Agent; session_title?: string; prompt?: string; session_id: string }): string {
-  const raw = (e.session_title || e.prompt || "").replace(/\s+/g, " ").trim();
+  const raw = meaningfulText(e.session_title) || meaningfulText(e.prompt);
   const body = raw ? clip(raw, 80) : `Sesión ${e.session_id.slice(0, 8)}`;
   return PREFIX[e.agent] + body;
 }

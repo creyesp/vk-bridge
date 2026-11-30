@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { titleFor, descriptionFor } from "../src/card.ts";
+import { meaningfulText, titleFor, descriptionFor } from "../src/card.ts";
 
 test("título usa session_title antes que prompt", () => {
   assert.equal(titleFor({ agent: "claude", session_title: "Arreglar login", prompt: "otra cosa", session_id: "abcdef123" }), "[Claude] Arreglar login");
@@ -30,4 +30,11 @@ test("descripción", () => {
   const c = descriptionFor({ agent: "codex", cwd: "/a", session_id: "C1", origin: "terminal" });
   assert.ok(c.includes("codex resume C1"));
   assert.ok(c.includes("Puerta: terminal"));
+});
+
+test("titleFor ignora los bloques <system-reminder> del prompt", () => {
+  const prompt = "<system-reminder>\nLinked sessions now: x\n</system-reminder>\n\n<system-reminder>otro</system-reminder>\nArreglá el login de la app";
+  assert.equal(titleFor({ agent: "claude", prompt, session_id: "abcdef123" }), "[Claude] Arreglá el login de la app");
+  assert.equal(titleFor({ agent: "claude", prompt: "<system-reminder>solo esto</system-reminder>", session_id: "abcdef123" }), "[Claude] Sesión abcdef12");
+  assert.equal(meaningfulText("<system-reminder>x</system-reminder>  "), "");
 });

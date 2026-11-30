@@ -108,3 +108,27 @@ test("un evento que mueve la tarjeta la desarchiva", () => {
   handleEvent(ev("Stop", { last_assistant_message: "te toca" }), d);
   assert.equal(d.state.get("S1")!.archived, false);
 });
+
+test("un prompt que es solo <system-reminder> no fija el título", () => {
+  const d = deps();
+  handleEvent(ev("UserPromptSubmit", { prompt: "<system-reminder>contexto</system-reminder>" }), d);
+  assert.equal(d.state.get("S1")!.titleGeneric, true);
+  handleEvent(ev("UserPromptSubmit", { prompt: "Arreglá el login" }), d);
+  assert.equal(d.state.get("S1")!.title, "[Claude] Arreglá el login");
+});
+
+test("al cargar, un título viejo con <system-reminder> vuelve a ser genérico", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vkt-"));
+  const p = join(dir, "state.json");
+  writeFileSync(p, JSON.stringify({ S9: { agent: "claude", cwd: "/x", project: "x", title: "[Claude] <system-reminder> You are operating", titleGeneric: false, status: "In review" } }));
+  const s = State.load(p);
+  assert.equal(s.get("S9")!.title, "[Claude] Sesión S9");
+  assert.equal(s.get("S9")!.titleGeneric, true);
+});
+
+test("al cargar, un proyecto «Sin repo» se vuelve a calcular", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vkt-"));
+  const p = join(dir, "state.json");
+  writeFileSync(p, JSON.stringify({ S8: { agent: "claude", cwd: "/home/x/datalake", project: "Sin repo", title: "[Claude] hola", titleGeneric: false, status: "In review" } }));
+  assert.equal(State.load(p, { resolveProjectName: () => "datalake" }).get("S8")!.project, "datalake");
+});

@@ -34,14 +34,16 @@ const STATUSES: Status[] = ["In progress", "In review", "Done"];
 /** Completa defaults para registros guardados por versiones anteriores. */
 function normalize(sessionId: string, raw: any, nowIso: string, resolveProjectName?: (cwd: string) => string): SessionRecord {
   const agent: Agent = raw.agent === "codex" ? "codex" : "claude";
+  // Títulos viejos armados con el texto interno de la app: vuelven a ser genéricos hasta el próximo prompt.
+  const dirty = typeof raw.title === "string" && raw.title.includes("<system-reminder>");
   return {
     ...raw,
     sessionId,
     agent,
     cwd: String(raw.cwd ?? ""),
-    project: raw.project ?? (resolveProjectName ? resolveProjectName(String(raw.cwd ?? "")) : basename(String(raw.cwd ?? "")) || "Sin repo"),
-    title: raw.title ?? titleFor({ agent, session_id: sessionId }),
-    titleGeneric: raw.titleGeneric ?? !raw.title,
+    project: raw.project && raw.project !== "Sin repo" ? raw.project : (resolveProjectName ? resolveProjectName(String(raw.cwd ?? "")) : basename(String(raw.cwd ?? "")) || "Sin repo"),
+    title: dirty || !raw.title ? titleFor({ agent, session_id: sessionId }) : raw.title,
+    titleGeneric: dirty ? true : raw.titleGeneric ?? !raw.title,
     status: STATUSES.includes(raw.status) ? raw.status : "In progress",
     ended: !!raw.ended,
     updatedAt: raw.updatedAt ?? nowIso,

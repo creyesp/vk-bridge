@@ -1,6 +1,6 @@
 import { shouldTrack } from "./filter.ts";
 import { statusFor } from "./mapping.ts";
-import { titleFor } from "./card.ts";
+import { titleFor, meaningfulText } from "./card.ts";
 import type { State, SessionRecord } from "./state.ts";
 import type { HookEvent } from "./types.ts";
 
@@ -25,7 +25,7 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
     rec = {
       sessionId: sid, agent: e.agent, cwd: e.cwd, project: d.resolveProjectName(e.cwd),
       title: titleFor({ agent: e.agent, session_title: e.session_title, prompt: e.prompt, session_id: sid }),
-      titleGeneric: !e.session_title && !e.prompt, status: target ?? "In progress",
+      titleGeneric: !meaningfulText(e.session_title) && !meaningfulText(e.prompt), status: target ?? "In progress",
       branch: d.branchOf(e.cwd), origin: originOf(e), ended: false,
       updatedAt: now, createdAt: now, archived: false, engaged: false, messages: [],
     } satisfies SessionRecord;
@@ -42,7 +42,7 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
   if (e.last_assistant_message) rec.lastMessage = e.last_assistant_message;
   if (e.hook_event_name === "StopFailure") rec.error = e.error ?? "error desconocido";
   else if (e.hook_event_name === "Stop") rec.error = undefined;
-  if (rec.titleGeneric && (e.session_title || e.prompt)) {
+  if (rec.titleGeneric && (meaningfulText(e.session_title) || meaningfulText(e.prompt))) {
     rec.title = titleFor({ agent: e.agent, session_title: e.session_title, prompt: e.prompt, session_id: sid });
     rec.titleGeneric = false;
   }

@@ -7,91 +7,185 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f6f4; --col: #ecebe7; --card: #ffffff; --ink: #1c1c1a; --muted: #6b6a65; --line: #dcdad4;
-    --working: #b7791f; --yours: #6d4fd6; --done: #2f855a; --error: #c53030; --accent: #1c1c1a;
+    --bg: #fbfbfa; --side: #f4f4f2; --rail: #efefec; --panel: #ffffff; --ink: #1d1d1b; --muted: #75746f; --faint: #a3a29c;
+    --line: #e6e5e1; --hover: #ecebe8; --chip: #ffffff; --shadow: 0 1px 2px rgba(20,20,15,.06), 0 0 0 1px var(--line);
+    --working: #8a6a2f; --yours: #2f6fe4; --done: #2f8a57; --error: #c93a3a; --accent: #1d1d1b;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --col: #1f1f1d; --card: #2a2a27; --ink: #ecebe7; --muted: #a09e97; --line: #3a3a36;
-            --working: #e0a447; --yours: #a08cf0; --done: #5fbf8a; --error: #f07171; --accent: #ecebe7; }
+    :root { --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
+            --line: #2b2b2a; --hover: #262626; --chip: #1e1e1e; --shadow: 0 0 0 1px var(--line);
+            --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --error: #f07171; --accent: #e9e9e6; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
-  h1 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
-  .filters { display: flex; gap: 8px; margin-left: auto; align-items: center; }
-  .filters label { color: var(--muted); font-size: 12px; }
-  select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  #status { color: var(--muted); font-size: 12px; min-width: 90px; text-align: right; }
-  main { display: grid; grid-template-columns: repeat(3, minmax(260px, 1fr)); gap: 14px; padding: 16px 20px; align-items: start; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
-  .col { background: var(--col); border-radius: 10px; padding: 10px; min-height: 120px; }
-  .col h2 { font-size: 13px; margin: 2px 4px 10px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
-  .col h2 .dot { width: 8px; height: 8px; border-radius: 50%; }
-  .col h2 .n { color: var(--muted); font-weight: 400; }
-  .col[data-key=working] .dot { background: var(--working); }
-  .col[data-key=yours] .dot { background: var(--yours); }
-  .col[data-key=done] .dot { background: var(--done); }
-  .empty { color: var(--muted); font-size: 12px; padding: 6px 4px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
-  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--muted); }
-  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
-  .chip.agent { color: var(--ink); }
-  .title { font-weight: 600; margin: 6px 0 2px; word-break: break-word; }
-  .sub { font-size: 12px; color: var(--muted); word-break: break-all; }
-  .err { color: var(--error); font-size: 12px; margin-top: 4px; }
-  details { margin-top: 6px; font-size: 12.5px; }
-  details summary { cursor: pointer; color: var(--muted); }
-  details pre { white-space: pre-wrap; word-break: break-word; font: inherit; margin: 6px 0 0; max-height: 260px; overflow: auto; }
-  .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-  button { font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
-  button:hover { border-color: var(--muted); }
-  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
-  .msgbox { margin-top: 8px; display: flex; gap: 6px; }
-  .msgbox textarea { flex: 1; font: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; min-height: 34px; }
-  .sent { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
-  .sent .ok { color: var(--done); } .sent .bad { color: var(--error); }
-  .machines { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 20px 0; }
-  .mach { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; background: var(--card); }
-  .mach .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-  .mach.on .dot { background: var(--done); }
-  .mach select { font-size: 11.5px; padding: 2px 6px; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink);
+         display: grid; grid-template-columns: 290px 1fr; overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  input, textarea { font: inherit; color: var(--ink); }
+  svg { width: 16px; height: 16px; flex: none; }
+
+  /* Barra lateral */
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 8px; padding: 16px 18px 10px; font-weight: 650; }
+  .brand small { color: var(--muted); font-weight: 400; }
+  .side-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px 4px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+  .side-scroll { overflow: auto; flex: 1; padding: 0 8px 8px; }
+  .group > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-weight: 600; }
+  .group > summary::-webkit-details-marker { display: none; }
+  .group > summary:hover { background: var(--hover); }
+  .group > summary .caret { transition: transform .15s; color: var(--muted); }
+  .group[open] > summary .caret { transform: rotate(90deg); }
+  .group > summary .count { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 12px; }
+  .sitem { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 10px 6px 28px; border-radius: 7px; cursor: pointer; }
+  .sitem:hover, .sitem.sel { background: var(--hover); }
+  .sitem .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sitem .s { grid-column: 1; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--yours); align-self: center; }
+  .machines { border-top: 1px solid var(--line); padding: 10px 12px 14px; }
+  .mrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; }
+  .mrow .mdot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .mrow.on .mdot { background: var(--done); }
+  .mrow .name { flex: 1; }
+  .mrow.off .name { color: var(--muted); }
+
+  /* Segmentados y chips */
+  .seg { display: inline-flex; background: var(--hover); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { padding: 5px 14px; border-radius: 7px; color: var(--muted); }
+  .seg button.on { background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+  .seg button:disabled { opacity: .5; cursor: default; }
+  .seg.small button { padding: 2px 8px; font-size: 11.5px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--chip); box-shadow: var(--shadow); color: var(--muted); position: relative; }
+  .chip.set { color: var(--ink); }
+  .chip.set b { font-weight: 600; }
+
+  /* Zona principal */
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+  .top h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
+  .search { flex: 1; max-width: 420px; margin-left: auto; display: flex; align-items: center; gap: 8px; background: var(--hover); border-radius: 9px; padding: 7px 12px; color: var(--muted); }
+  .search input { border: 0; outline: 0; background: transparent; flex: 1; }
+  #status { color: var(--faint); font-size: 12px; white-space: nowrap; }
+  .filters { display: flex; align-items: center; gap: 8px; padding: 12px 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .filters .clear { margin-left: auto; color: var(--muted); }
+  .filters .clear:hover { color: var(--ink); }
+  .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 200px; max-height: 320px; overflow: auto; background: var(--panel);
+          border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18), 0 0 0 1px var(--line); padding: 5px; color: var(--ink); text-align: left; }
+  .menu button { display: flex; width: 100%; padding: 6px 10px; border-radius: 6px; gap: 8px; }
+  .menu button:hover { background: var(--hover); }
+  .menu button.on::after { content: "✓"; margin-left: auto; color: var(--muted); }
+  .content { flex: 1; overflow: auto; padding: 18px 22px 28px; }
+
+  /* Tablero */
+  .board { display: grid; grid-template-columns: repeat(3, minmax(260px, 1fr)); gap: 22px; align-items: start; }
+  .colhead { display: flex; align-items: center; gap: 8px; padding: 4px 4px 12px; font-weight: 600; font-size: 15px; }
+  .colhead .n { color: var(--faint); font-weight: 400; }
+  .col[data-key=working] .colhead svg { color: var(--working); }
+  .col[data-key=yours] .colhead svg { color: var(--yours); }
+  .col[data-key=done] .colhead svg { color: var(--done); }
+  .card { display: block; width: 100%; text-align: left; background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 12px; position: relative; }
+  .card:hover { box-shadow: 0 2px 8px rgba(20,20,15,.10), 0 0 0 1px var(--line); }
+  .card.sel { box-shadow: 0 0 0 2px var(--yours); }
   .card.off { opacity: .55; }
-  .pending { margin-top: 8px; border: 1px solid var(--yours); border-radius: 8px; padding: 8px 10px; }
-  .pending .head { font-weight: 600; font-size: 12.5px; color: var(--yours); }
-  .pending pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, Menlo, monospace; margin: 6px 0; max-height: 200px; overflow: auto; }
-  .pending .q { margin-top: 6px; font-size: 12.5px; }
-  .pending label { display: block; margin: 3px 0; cursor: pointer; }
-  .pending .note { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .card .proj { color: var(--muted); font-size: 13px; margin-bottom: 2px; }
+  .card .ttl { font-weight: 600; font-size: 15px; line-height: 1.35; word-break: break-word; padding-right: 14px; }
+  .card .dot { position: absolute; top: 18px; right: 16px; }
+  .card .foot { display: flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+  .sep { color: var(--faint); }
+  .tag { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+  .st-working { color: var(--working); } .st-yours { color: var(--yours); } .st-done { color: var(--done); } .st-error { color: var(--error); }
+  .empty { color: var(--faint); padding: 8px 4px; font-size: 13px; }
+
+  /* Lista */
+  table.list { width: 100%; border-collapse: collapse; }
+  .list th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12.5px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .list td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .list tr { cursor: pointer; }
+  .list tbody tr:hover td { background: var(--hover); }
+  .list .ttl { font-weight: 600; }
+
+  /* Panel de la sesión */
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
+            box-shadow: -12px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; z-index: 30; }
+  .drawer.open { transform: none; }
+  .dhead { display: flex; align-items: flex-start; gap: 10px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
+  .dhead h2 { font-size: 17px; margin: 2px 0 6px; line-height: 1.35; word-break: break-word; }
+  .dhead .x { margin-left: auto; padding: 4px; border-radius: 6px; color: var(--muted); }
+  .dhead .x:hover { background: var(--hover); }
+  .dbody { overflow: auto; flex: 1; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 13px; }
+  .msg { align-self: flex-end; max-width: 85%; background: var(--hover); border-radius: 12px; padding: 8px 12px; white-space: pre-wrap; word-break: break-word; }
+  .msg small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .answer { white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
+  .answer-head { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin-bottom: 4px; }
+  .live { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .live .pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .pending { border: 1px solid var(--yours); border-radius: 12px; padding: 12px 14px; }
+  .pending .head { font-weight: 600; color: var(--yours); }
+  .pending pre { font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; margin: 8px 0; max-height: 200px; overflow: auto; }
+  .pending .q { margin-top: 8px; }
+  .pending label { display: block; margin: 4px 0; cursor: pointer; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .btn { padding: 6px 14px; border-radius: 8px; box-shadow: var(--shadow); background: var(--panel); }
+  .btn.primary { background: var(--accent); color: var(--bg); box-shadow: none; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .composer { padding: 12px 20px 16px; }
+  .composer .box { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); padding: 10px 12px 8px; }
+  .composer .box:focus-within { border-color: var(--muted); }
+  .composer textarea { width: 100%; min-height: 48px; max-height: 220px; resize: vertical; border: 0; background: transparent; outline: 0; }
+  .composer .row { justify-content: space-between; align-items: center; margin-top: 4px; }
+  .sent { font-size: 12px; color: var(--muted); }
+  .sent .ok { color: var(--done); } .sent .bad { color: var(--error); }
+  details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Sesiones <small>Claude Code y Codex</small></h1>
-  <div class="filters">
-    <label for="project">Proyecto</label>
-    <select id="project"><option value="">Todos</option></select>
-    <label for="machine">Máquina</label>
-    <select id="machine"><option value="">Todas</option></select>
-    <label for="agent">Agente</label>
-    <select id="agent"><option value="">Todos</option><option value="claude">Claude</option><option value="codex">Codex</option></select>
+<aside>
+  <div class="brand">vk-bridge <small>Claude Code y Codex</small></div>
+  <div class="side-head"><span>Sesiones</span><span id="sideCount"></span></div>
+  <nav class="side-scroll" id="side"></nav>
+  <div class="machines">
+    <div class="side-head" style="padding:0 6px 6px">Máquinas</div>
+    <div id="machines"></div>
   </div>
-  <span id="status">…</span>
-</header>
-<div class="machines" id="machines"></div>
-<main id="board"></main>
+</aside>
+<main>
+  <div class="top">
+    <h1>Sesiones</h1>
+    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button></div>
+    <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
+    <span id="status">…</span>
+  </div>
+  <div class="filters" id="filters"></div>
+  <div class="content" id="content"></div>
+</main>
+<section class="drawer" id="drawer" aria-label="Sesión"></section>
 <script>
 "use strict";
-// Esta página solo dibuja: qué tarjeta va en qué columna lo decide boardView en el centro.
+// Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
-const $ = (sel) => document.querySelector(sel);
+const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const ICON = {
+  working: '<path d="M2.5 4h6M2.5 8h4M2.5 12h6"/><circle cx="12" cy="8" r="2.2"/>',
+  yours: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5"/><path d="M8 11h.01"/>',
+  done: '<path d="M3 8.5l3 3 7-7"/>',
+  caret: '<path d="M6 4l4 4-4 4"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  chev: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
+  agent: '<circle cx="5" cy="5" r="2"/><circle cx="11" cy="8" r="2"/><circle cx="5" cy="11" r="2"/>',
+};
+// Los íconos son constantes nuestras: nunca llevan texto de una sesión.
+const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
+const LABEL = { working: "Trabajando", yours: "Te toca", done: "Terminadas" };
+
+const state = { view: localStorage.getItem("vkb:view") || "board", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
-const openDetails = new Set();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
-let typing = false;
-let lastBoard = "";
-let lastRender = 0;
+let data = null, lastText = "", lastRender = 0, typing = false, openMenu = "";
 
 function ago(iso) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -100,30 +194,189 @@ function ago(iso) {
   if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
   return `hace ${Math.floor(s / 86400)} d`;
 }
-
+const sidOf = (c) => `${encodeURIComponent(c.machine)}/${encodeURIComponent(c.sessionId)}`;
+const cleanTitle = (t) => t.replace(/^\[(Claude|Codex)\] /, "");
+const agentName = (a) => (a === "claude" ? "Claude" : "Codex");
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  let data = {};
-  try { data = await r.json(); } catch {}
-  return { status: r.status, data };
+  let d = {}; try { d = await r.json(); } catch {}
+  return { status: r.status, data: d };
 }
 
+/** Lo que dice el pie de la tarjeta: qué pasa ahora con la sesión. */
+function statusOf(c) {
+  if (!c.machineConnected) return { text: "Máquina desconectada", cls: "" };
+  const p = c.pending;
+  if (p && p.actionable) return { text: p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta", cls: "st-yours" };
+  if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", cls: "st-yours" };
+  if (c.error) return { text: `Falló: ${c.error}`, cls: "st-error" };
+  if (c.col === "working") return { text: "Trabajando…", cls: "st-working" };
+  if (c.col === "yours") return { text: "Esperando tus instrucciones", cls: "st-yours" };
+  return { text: `Terminada ${ago(c.updatedAt)}`, cls: "st-done" };
+}
+
+function allCards() {
+  if (!data) return [];
+  return data.columns.flatMap((col) => col.cards.map((c) => ({ ...c, col: col.key })));
+}
+function visible() {
+  const q = state.q.trim().toLowerCase();
+  return allCards().filter((c) =>
+    (!state.f.status || c.col === state.f.status) && (!state.f.project || c.project === state.f.project) &&
+    (!state.f.machine || c.machine === state.f.machine) && (!state.f.agent || c.agent === state.f.agent) &&
+    (!q || `${c.title} ${c.project} ${c.branch ?? ""} ${c.machine}`.toLowerCase().includes(q)));
+}
+function select(sid) {
+  state.sel = sid;
+  history.replaceState(null, "", sid ? `#${sid}` : location.pathname);
+  typing = false;
+  render(true);
+}
+
+/* ---------- Barra lateral ---------- */
+function renderSide() {
+  const cards = allCards();
+  $("#sideCount").textContent = String(cards.length);
+  const byProject = new Map();
+  for (const c of cards) { if (!byProject.has(c.project)) byProject.set(c.project, []); byProject.get(c.project).push(c); }
+  const order = { yours: 0, working: 1, done: 2 };
+  const groups = [...byProject.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  $("#side").replaceChildren(...groups.map(([proj, list]) => {
+    const g = el("details", "group");
+    g.open = localStorage.getItem(`vkb:closed:${proj}`) !== "1";
+    g.addEventListener("toggle", () => localStorage.setItem(`vkb:closed:${proj}`, g.open ? "0" : "1"));
+    const sum = el("summary");
+    const caret = svg("caret"); caret.classList.add("caret");
+    sum.append(caret, el("span", null, proj), el("span", "count", String(list.length)));
+    g.append(sum);
+    for (const c of list.sort((a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt))) {
+      const st = statusOf(c);
+      const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}`);
+      it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", "dot") : el("span"), el("span", `s ${st.cls}`, st.text));
+      it.onclick = () => select(sidOf(c));
+      g.append(it);
+    }
+    return g;
+  }));
+}
+
+function renderMachines() {
+  $("#machines").replaceChildren(...data.machines.map((m) => {
+    const row = el("div", `mrow ${m.connected ? "on" : "off"}`);
+    row.title = m.connected ? "conectada" : "desconectada";
+    const seg = el("div", "seg small");
+    for (const [v, l] of [["present", "Presente"], ["away", "Fuera"]]) {
+      const b = el("button", m.mode === v ? "on" : "", l);
+      b.disabled = !m.connected;
+      b.onclick = async () => {
+        if (m.mode === v) return;
+        const r = await post(`/api/machines/${encodeURIComponent(m.name)}/mode`, { mode: v });
+        if (!r.data.ok) alert(`No se pudo cambiar el modo: ${r.data.reason ?? r.status}`);
+        refresh(true);
+      };
+      seg.append(b);
+    }
+    row.append(el("span", "mdot"), el("span", "name", m.name), seg);
+    return row;
+  }));
+}
+
+/* ---------- Filtros ---------- */
+function chip(key, label, options) {
+  const cur = state.f[key];
+  const c = el("button", `chip${cur ? " set" : ""}`);
+  const curLabel = options.find((o) => o[0] === cur)?.[1];
+  const lab = el("span", null, cur ? `${label}: ` : label);
+  if (cur) lab.append(el("b", null, curLabel ?? cur));
+  c.append(lab, svg("chev"));
+  c.onclick = (e) => { e.stopPropagation(); openMenu = openMenu === key ? "" : key; renderFilters(); };
+  if (openMenu === key) {
+    const m = el("div", "menu");
+    for (const [v, l] of [["", "Todos"], ...options]) {
+      const b = el("button", v === cur ? "on" : "", l);
+      b.onclick = (e) => { e.stopPropagation(); state.f[key] = v; openMenu = ""; render(false); };
+      m.append(b);
+    }
+    c.append(m);
+  }
+  return c;
+}
+function renderFilters() {
+  const cards = allCards();
+  const uniq = (k) => [...new Set(cards.map((c) => c[k]))].sort().map((v) => [v, v]);
+  const clear = el("button", "clear", "Limpiar filtros");
+  clear.hidden = !(Object.values(state.f).some(Boolean) || state.q);
+  clear.onclick = () => { state.f = { status: "", project: "", machine: "", agent: "" }; state.q = ""; $("#q").value = ""; render(false); };
+  $("#filters").replaceChildren(
+    chip("status", "Estado", Object.entries(LABEL)),
+    chip("project", "Proyecto", uniq("project")),
+    chip("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
+    chip("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]]),
+    clear,
+  );
+}
+document.addEventListener("click", () => { if (openMenu) { openMenu = ""; renderFilters(); } });
+
+/* ---------- Tablero y lista ---------- */
+function cardEl(c) {
+  const st = statusOf(c);
+  const card = el("button", `card${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
+  if (c.col === "yours") card.append(el("span", "dot"));
+  card.append(el("div", "proj", c.project), el("div", "ttl", cleanTitle(c.title)));
+  const foot = el("div", "foot");
+  foot.append(svg("agent"), el("span", st.cls, st.text), el("span", "sep", "·"), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
+  if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
+  card.append(foot);
+  card.onclick = () => select(sidOf(c));
+  return card;
+}
+function renderBoard(cards) {
+  const board = el("div", "board");
+  for (const key of ["working", "yours", "done"]) {
+    const list = cards.filter((c) => c.col === key);
+    const col = el("section", "col"); col.dataset.key = key;
+    const h = el("div", "colhead");
+    h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
+    col.append(h);
+    if (!list.length) col.append(el("div", "empty", "Nada por acá"));
+    col.append(...list.map(cardEl));
+    board.append(col);
+  }
+  return board;
+}
+function renderList(cards) {
+  if (!cards.length) return el("div", "empty", "No hay sesiones con estos filtros.");
+  const t = el("table", "list");
+  const thead = el("thead"); const head = el("tr");
+  for (const h of ["Sesión", "Estado", "Proyecto", "Máquina", "Agente", "Último movimiento"]) head.append(el("th", null, h));
+  thead.append(head); t.append(thead);
+  const body = el("tbody");
+  const order = { yours: 0, working: 1, done: 2 };
+  for (const c of [...cards].sort((a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt))) {
+    const st = statusOf(c);
+    const tr = el("tr");
+    tr.append(el("td", "ttl", cleanTitle(c.title)), el("td", st.cls, st.text), el("td", null, c.project),
+      el("td", null, c.machine), el("td", null, agentName(c.agent)), el("td", null, ago(c.updatedAt)));
+    tr.onclick = () => select(sidOf(c));
+    body.append(tr);
+  }
+  t.append(body);
+  return t;
+}
+
+/* ---------- Panel de la sesión ---------- */
 function pendingEl(c, sid) {
   const p = c.pending;
   const box = el("div", "pending");
-  if (p.kind === "permission") {
-    box.append(el("div", "head", `Pide permiso: ${p.tool}`));
-    if (p.description) box.append(el("div", null, p.description));
-    if (p.inputPreview) box.append(el("pre", null, p.inputPreview));
-  } else {
-    box.append(el("div", "head", "Hizo una pregunta"));
-  }
+  box.append(el("div", "head", p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta"));
+  if (p.description) box.append(el("div", null, p.description));
+  if (p.inputPreview) box.append(el("pre", null, p.inputPreview));
   if (!p.actionable || !c.machineConnected) {
-    box.append(el("div", "note", p.actionable ? "La máquina está desconectada." : "Contestala en la sesión (la máquina está en modo Presente)."));
+    box.append(el("div", "note", !c.machineConnected ? "La máquina está desconectada." : "Contestala en la sesión: la máquina está en modo Presente."));
     if (p.kind === "question") for (const q of p.questions ?? []) box.append(el("div", "q", q.question));
     return box;
   }
-  const actions = el("div", "actions");
+  const actions = el("div", "row");
   const done = async (path, body) => {
     for (const b of actions.querySelectorAll("button")) b.disabled = true;
     const r = await post(`/api/sessions/${sid}/${path}`, { requestId: p.requestId, ...body });
@@ -131,8 +384,8 @@ function pendingEl(c, sid) {
     refresh(true);
   };
   if (p.kind === "permission") {
-    const yes = el("button", "primary", "Permitir"); yes.onclick = () => done("decide", { behavior: "allow" });
-    const no = el("button", null, "Rechazar"); no.onclick = () => done("decide", { behavior: "deny" });
+    const yes = el("button", "btn primary", "Permitir"); yes.onclick = () => done("decide", { behavior: "allow" });
+    const no = el("button", "btn", "Rechazar"); no.onclick = () => done("decide", { behavior: "deny" });
     actions.append(yes, no);
   } else {
     const inputs = [];
@@ -143,8 +396,7 @@ function pendingEl(c, sid) {
         const lab = el("label");
         const inp = el("input"); inp.type = q.multiSelect ? "checkbox" : "radio"; inp.name = `${sid}-q${qi}`; inp.value = o.label;
         const key = `${qi}|${o.label}`;
-        const picked = choices.get(p.requestId) ?? new Set();
-        inp.checked = picked.has(key);
+        inp.checked = (choices.get(p.requestId) ?? new Set()).has(key);
         inp.onchange = () => {
           const s = choices.get(p.requestId) ?? new Set();
           if (!q.multiSelect) for (const k of [...s]) if (k.startsWith(`${qi}|`)) s.delete(k);
@@ -157,7 +409,7 @@ function pendingEl(c, sid) {
       }
       box.append(block);
     });
-    const send = el("button", "primary", "Responder");
+    const send = el("button", "btn primary", "Responder");
     send.onclick = () => {
       const chosen = {};
       for (const [q, inp] of inputs) if (inp.checked) (chosen[q] ??= []).push(inp.value);
@@ -170,139 +422,117 @@ function pendingEl(c, sid) {
   return box;
 }
 
-function renderMachines(list) {
-  const sel = $("#machine"); const cur = sel.value;
-  const all = el("option", null, "Todas"); all.value = "";
-  sel.replaceChildren(all, ...list.map((m) => { const o = el("option", null, m.name); o.value = m.name; return o; }));
-  sel.value = list.some((m) => m.name === cur) ? cur : "";
-  $("#machines").replaceChildren(...list.map((m) => {
-    const chip = el("div", m.connected ? "mach on" : "mach");
-    chip.title = m.connected ? "conectada" : "desconectada";
-    const mode = el("select");
-    for (const [v, l] of [["present", "Presente"], ["away", "Fuera"]]) { const o = el("option", null, l); o.value = v; mode.append(o); }
-    mode.value = m.mode; mode.disabled = !m.connected;
-    mode.onchange = async () => {
-      const r = await post(`/api/machines/${encodeURIComponent(m.name)}/mode`, { mode: mode.value });
-      if (!r.data.ok) alert(`No se pudo cambiar el modo: ${r.data.reason ?? r.status}`);
-      refresh(true);
-    };
-    chip.append(el("span", "dot"), el("span", null, m.name), mode);
-    return chip;
-  }));
-}
-
-function cardEl(c) {
-  const card = el("article", c.machineConnected ? "card" : "card off");
+function renderDrawer() {
+  const d = $("#drawer");
+  const c = allCards().find((x) => sidOf(x) === state.sel);
+  if (!c) { d.classList.remove("open"); d.replaceChildren(); return; }
+  const sid = sidOf(c);
+  const st = statusOf(c);
+  const head = el("div", "dhead");
+  const hwrap = el("div");
+  hwrap.append(el("div", "meta", c.project), el("h2", null, cleanTitle(c.title)));
   const meta = el("div", "meta");
-  const sid = `${encodeURIComponent(c.machine)}/${encodeURIComponent(c.sessionId)}`;
-  meta.append(el("span", "chip agent", c.agent === "claude" ? "Claude" : "Codex"), el("span", "chip", c.machine));
-  if (c.origin) meta.append(el("span", "chip", c.origin));
-  meta.append(el("span", "chip", c.project), el("span", null, ago(c.updatedAt)));
-  card.append(meta, el("div", "title", c.title.replace(/^\[(Claude|Codex)\] /, "")));
-  if (c.branch) card.append(el("div", "sub", `rama ${c.branch}`));
-  if (c.error) card.append(el("div", "err", `Error: ${c.error}`));
-  if (c.pending) card.append(pendingEl(c, sid));
-  if (c.lastMessage) {
-    const d = el("details");
-    d.append(el("summary", null, "Última respuesta"), el("pre", null, c.lastMessage));
-    d.open = openDetails.has(sid);
-    d.addEventListener("toggle", () => (d.open ? openDetails.add(sid) : openDetails.delete(sid)));
-    card.append(d);
+  meta.append(el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
+  if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
+  if (c.branch) meta.append(el("span", "tag", c.branch));
+  meta.append(el("span", null, ago(c.updatedAt)));
+  hwrap.append(meta);
+  const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
+  head.append(hwrap, x);
+
+  // Como una conversación: lo último que le escribiste, la última respuesta y en qué está ahora.
+  const body = el("div", "dbody");
+  for (const m of (c.messages ?? []).slice(-2)) {
+    const b = el("div", "msg", m.text);
+    b.append(el("small", null, `${m.ok ? "entregado" : `no entregado: ${m.reason ?? "error"}`} · ${ago(m.at)}`));
+    body.append(b);
   }
+  if (c.lastMessage) {
+    const a = el("div");
+    const ah = el("div", "answer-head"); ah.append(svg("agent"), el("span", null, `${agentName(c.agent)} · última respuesta`));
+    a.append(ah, el("div", "answer", c.lastMessage));
+    body.append(a);
+  }
+  if (c.error) body.append(el("div", "st-error", `Error: ${c.error}`));
+  if (c.pending) body.append(pendingEl(c, sid));
+  const live = el("div", `live ${st.cls}`);
+  if (c.col === "working") live.append(el("span", "pulse"));
+  live.append(el("span", null, st.text));
+  body.append(live);
+  const rs = el("details", "resume");
+  rs.append(el("summary", null, "Retomar en la terminal o archivar"), el("code", "cmd", c.resume));
+  const rrow = el("div", "row");
+  const copy = el("button", "btn", "Copiar comando");
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(c.resume); copy.textContent = "Copiado ✓"; } catch { window.prompt("Copiá el comando:", c.resume); } setTimeout(() => (copy.textContent = "Copiar comando"), 1500); };
+  const arch = el("button", "btn", "Archivar");
+  arch.onclick = async () => { await post(`/api/sessions/${sid}/archive`, {}); select(""); refresh(true); };
+  rrow.append(copy, arch); rs.append(rrow); body.append(rs);
 
-  const actions = el("div", "actions");
-  const copy = el("button", null, "Copiar comando para retomar");
-  copy.title = c.resume;
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(c.resume); copy.textContent = "Copiado ✓"; }
-    catch { window.prompt("Copiá el comando:", c.resume); }
-    setTimeout(() => (copy.textContent = "Copiar comando para retomar"), 1500);
-  };
-  const arch = el("button", null, "Archivar");
-  arch.onclick = async () => { await post(`/api/sessions/${sid}/archive`, {}); refresh(true); };
-  actions.append(copy, arch);
-  card.append(actions);
-
+  const parts = [head, body];
   if (c.canMessage) {
-    const box = el("div", "msgbox");
+    const comp = el("div", "composer");
+    const box = el("div", "box");
     const ta = el("textarea");
-    ta.placeholder = "Escribirle a la sesión… (⌘↩ envía)";
+    ta.placeholder = `Escribile a ${agentName(c.agent)}… (⌘↩ envía)`;
     ta.value = drafts.get(sid) ?? "";
     ta.oninput = () => drafts.set(sid, ta.value);
     ta.onfocus = () => (typing = true);
     ta.onblur = () => (typing = false);
-    const btn = el("button", "primary", "Enviar");
+    const btn = el("button", "btn primary", "Enviar");
     const sendIt = async () => {
       const text = ta.value.trim();
-      if (!text || btn.disabled) return; // un envío por vez: ni doble clic ni ⌘↩ repetido
+      if (!text || btn.disabled) return; // un envío por vez
       btn.disabled = true;
       const r = await post(`/api/sessions/${sid}/message`, { text });
       btn.disabled = false;
       if (r.data.ok && ta.value.trim() === text) { drafts.delete(sid); ta.value = ""; }
-      else alert(`No se pudo entregar: ${r.data.reason ?? r.status}`);
+      else if (!r.data.ok) alert(`No se pudo entregar: ${r.data.reason ?? r.status}`);
       typing = false;
       refresh(true);
     };
     btn.onclick = sendIt;
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendIt(); } };
-    box.append(ta, btn);
-    card.append(box);
+    const row = el("div", "row");
+    row.append(el("span", "sent", `${c.machine} · el mensaje le llega como de otra sesión`), btn);
+    box.append(ta, row);
+    comp.append(box);
+    parts.push(comp);
+  } else {
+    body.append(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero." : "Esta sesión no acepta mensajes ahora."));
   }
-  if (c.messages && c.messages.length) {
-    const last = c.messages[c.messages.length - 1];
-    const s = el("div", "sent");
-    s.append(el("span", last.ok ? "ok" : "bad", last.ok ? "✓ entregado" : `✗ ${last.reason ?? "no entregado"}`));
-    s.append(document.createTextNode(` · «${last.text.length > 60 ? last.text.slice(0, 59) + "…" : last.text}» · ${ago(last.at)}`));
-    card.append(s);
-  }
-  return card;
+  d.replaceChildren(...parts);
+  d.classList.add("open");
 }
 
-function render(view) {
-  renderMachines(view.machines);
-  const proj = $("#project");
-  const cur = proj.value;
-  const all = el("option", null, "Todos");
-  all.value = "";
-  proj.replaceChildren(all, ...view.projects.map((p) => { const o = el("option", null, p); o.value = p; return o; }));
-  proj.value = view.projects.includes(cur) ? cur : "";
-
-  $("#board").replaceChildren(...view.columns.map((col) => {
-    const sec = el("section", "col");
-    sec.dataset.key = col.key;
-    const h = el("h2");
-    h.append(el("span", "dot"), el("span", null, col.label), el("span", "n", String(col.cards.length)));
-    sec.append(h);
-    if (!col.cards.length) sec.append(el("div", "empty", "Nada por acá"));
-    sec.append(...col.cards.map(cardEl));
-    return sec;
-  }));
+/* ---------- Ciclo ---------- */
+function render(force) {
+  if (!data) return;
+  for (const b of $("#viewSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
+  renderSide();
+  renderMachines();
+  renderFilters();
+  const cards = visible();
+  $("#content").replaceChildren(state.view === "list" ? renderList(cards) : renderBoard(cards));
+  if (force || !typing) renderDrawer();
 }
-
 async function refresh(force = false) {
-  if (typing && !force) return; // no se redibuja mientras escribís
-  const q = new URLSearchParams();
-  if ($("#project").value) q.set("project", $("#project").value);
-  if ($("#agent").value) q.set("agent", $("#agent").value);
-  if ($("#machine").value) q.set("machine", $("#machine").value);
   try {
-    const r = await fetch(`/api/board?${q}`);
+    const r = await fetch("/api/board");
     const text = await r.text();
-    // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»): así un clic no se pierde en un redibujo.
-    if (force || text !== lastBoard || Date.now() - lastRender > 60_000) {
-      render(JSON.parse(text));
-      lastBoard = text;
-      lastRender = Date.now();
+    if (!r.ok) throw new Error(String(r.status));
+    // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»), y nunca mientras escribís.
+    if ((force || text !== lastText || Date.now() - lastRender > 60_000) && (force || !typing)) {
+      data = JSON.parse(text); lastText = text; lastRender = Date.now();
+      render(force);
     }
     $("#status").textContent = `actualizado ${new Date().toLocaleTimeString("es-UY")}`;
   } catch {
     $("#status").textContent = "sin conexión con el centro";
   }
 }
-
-$("#project").onchange = () => refresh(true);
-$("#agent").onchange = () => refresh(true);
-$("#machine").onchange = () => refresh(true);
+$("#viewSeg").onclick = (e) => { const v = e.target.dataset?.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };
+$("#q").oninput = (e) => { state.q = e.target.value; render(false); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel && !typing) select(""); });
 refresh(true);
 setInterval(refresh, 2000);
 </script>

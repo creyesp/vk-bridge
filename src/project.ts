@@ -17,7 +17,8 @@ export function resolveProjectName(cwd: string, opts: { projectsRoot?: string; g
   const projectsRoot = opts.projectsRoot ?? process.env.VK_BRIDGE_PROJECTS_ROOT ?? `${homedir()}/Projects`;
   const git = opts.git ?? realGit;
   const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd);
-  if (!common) return "Sin repo";
+  // Sin git, el nombre de la carpeta dice más que «Sin repo».
+  if (!common) return basename(cwd) || "Sin repo";
   const repoRoot = basename(common) === ".git" ? dirname(common) : common;
   const rel = relative(projectsRoot, repoRoot);
   if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel;
