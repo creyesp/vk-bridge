@@ -20,13 +20,61 @@ export function duration(ms) {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-/** El resumen de un bloque de pasos plegado: «3 acciones · Ejecutó, Leyó». */
+// Qué hizo, como lo dice la app: verbo, y la cosa en singular y en plural.
+const PHRASES = {
+  Bash: ["ejecutó", "un comando", "comandos"], Read: ["leyó", "un archivo", "archivos"],
+  Edit: ["editó", "un archivo", "archivos"], MultiEdit: ["editó", "un archivo", "archivos"], NotebookEdit: ["editó", "un archivo", "archivos"],
+  Write: ["escribió", "un archivo", "archivos"], Grep: ["hizo", "una búsqueda", "búsquedas"], Glob: ["hizo", "una búsqueda", "búsquedas"],
+  WebFetch: ["leyó", "una página", "páginas"], WebSearch: ["buscó en la web", "una vez", "veces"],
+  Agent: ["lanzó", "un subagente", "subagentes"], Task: ["lanzó", "un subagente", "subagentes"],
+};
+const isPlan = (name) => /(^|__)update_plan$/.test(name) || name === "TodoWrite";
+const isWrap = (name) => /(^|__)wrap_up$/.test(name);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** El resumen de un bloque de pasos plegado: «Ejecutó 3 comandos, leyó un archivo». */
 export function stepsSummary(items) {
-  const tools = items.filter((x) => x.kind === "tool");
+  const tools = items.filter((x) => x.kind === "tool" && !isWrap(x.name));
   if (!tools.length) return items.length ? "Pensó" : "Pensando";
-  const names = [];
-  for (const t of tools) { const l = toolLabel(t.name); if (!names.includes(l)) names.push(l); }
-  return `${tools.length} ${tools.length === 1 ? "acción" : "acciones"} · ${names.slice(0, 4).join(", ")}`;
+  const groups = new Map();
+  for (const t of tools) {
+    const key = PHRASES[t.name] ? PHRASES[t.name].join("|") : isPlan(t.name) ? "plan" : `other:${toolLabel(t.name)}`;
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  const phrases = [...groups].map(([key, n]) => {
+    if (key === "plan") return "actualizó el plan";
+    if (key.startsWith("other:")) { const name = key.slice(6); return n === 1 ? `usó ${name}` : `usó ${name} ${n} veces`; }
+    const [verb, one, many] = key.split("|");
+    return n === 1 ? `${verb} ${one}` : `${verb} ${n} ${many}`;
+  });
+  const shown = phrases.slice(0, 3), rest = phrases.length - shown.length;
+  const restCount = rest > 0 ? [...groups.values()].slice(3).reduce((a, b) => a + b, 0) : 0;
+  const text = shown.join(", ") + (restCount ? ` y ${restCount === 1 ? "una acción más" : `${restCount} acciones más`}` : "");
+  return cap(text);
+}
+
+/** La lista de tareas como la muestra la app: el último estado que dejaron update_plan (o TodoWrite) y wrap_up. */
+export function planState(entries) {
+  let items;
+  for (const e of entries) {
+    if (e.kind !== "tool") continue;
+    if (isWrap(e.name) && items) { items = items.map((x) => ({ ...x, status: "completed" })); continue; }
+    if (!isPlan(e.name)) continue;
+    let inp; try { inp = JSON.parse(e.input); } catch { continue; } // recortada o rota: se ignora
+    const list = inp.items ?? inp.todos;
+    if (Array.isArray(list)) { items = list.map((x) => ({ content: String(x.content ?? ""), status: String(x.status ?? "pending") })); continue; }
+    if (!items) continue;
+    items = items.map((x) => ({ ...x }));
+    if (inp.advance) {
+      const i = items.findIndex((x) => x.status === "in_progress");
+      if (i >= 0) items[i].status = "completed";
+      const n = items.findIndex((x, j) => j > i && x.status === "pending");
+      if (n >= 0) items[n].status = "in_progress";
+    }
+    for (const d of inp.done ?? []) if (items[d - 1]) items[d - 1].status = "completed";
+    if (inp.start && items[inp.start - 1]) items[inp.start - 1].status = "in_progress";
+  }
+  return items;
 }
 
 /** Las líneas «Adjunto: <ruta>» que agrega el agente se muestran como archivos, con el nombre sin la fecha. */

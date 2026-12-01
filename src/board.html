@@ -200,6 +200,16 @@
   .md .tw { overflow: auto; margin: 0 0 10px; } .md table { border-collapse: collapse; font-size: 13px; }
   .md th, .md td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; } .md th { background: var(--side); font-weight: 600; color: var(--strong); }
   .answer { white-space: normal; }
+  .plan { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+  .plan-head { color: var(--muted); font-size: 12.5px; font-weight: 600; margin-bottom: 2px; }
+  .plan-it { display: flex; align-items: baseline; gap: 9px; color: var(--ink); }
+  .plan-it .pi { width: 13px; height: 13px; border-radius: 50%; flex: none; position: relative; top: 2px; border: 1.5px dashed var(--faint); }
+  .plan-it.s-completed { color: var(--muted); }
+  .plan-it.s-completed .pi { border: none; background: var(--muted); }
+  .plan-it.s-completed .pi::after { content: ""; position: absolute; left: 4px; top: 1.5px; width: 3px; height: 6.5px; border: solid var(--panel); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+  .plan-it.s-in_progress { font-weight: 600; }
+  .plan-it.s-in_progress .pi { border: 1.5px solid var(--faint); border-top-color: var(--ink); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   details.steps { border: 1px solid var(--line); border-radius: 10px; padding: 0; }
   details.steps > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; color: var(--muted); font-size: 13px; }
   details.steps > summary::-webkit-details-marker { display: none; }
@@ -294,7 +304,7 @@
 </dialog>
 <script type="module">
 import { parseMarkdown } from "/web/markdown.js";
-import { toolLabel, duration, stepsSummary, splitAttachments } from "/web/conversation.js";
+import { toolLabel, duration, stepsSummary, splitAttachments, planState } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels } from "/web/activity-view.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
@@ -758,8 +768,9 @@ function convFor(c) {
   const body = el("div", "dbody");
   const list = el("div", "conv");
   const tail = el("div", "tail");
-  body.append(list, tail);
-  conv = { sid, agent: c.agent, body, list, tail, total: 0, loaded: false, busy: false, tools: new Map(), group: null, turnStart: null };
+  const planBox = el("div", "planbox");
+  body.append(list, planBox, tail);
+  conv = { sid, agent: c.agent, body, list, tail, planBox, planEntries: [], total: 0, loaded: false, busy: false, tools: new Map(), group: null, turnStart: null };
   pollConv();
   return conv;
 }
@@ -780,8 +791,23 @@ function touchGroup(g, at) {
   const ms = Date.parse(at) - Date.parse(g.start);
   g.dur.textContent = ms > 0 ? duration(ms) : "";
 }
+/** La lista de tareas de la sesión, como la app: debajo del último mensaje, con el estado de cada paso. */
+function renderPlan(v) {
+  const items = planState(v.planEntries);
+  if (!items?.length) { v.planBox.replaceChildren(); return; }
+  const done = items.filter((x) => x.status === "completed").length;
+  const box = el("div", "plan");
+  box.append(el("div", "plan-head", `Tareas · ${done} de ${items.length}`));
+  for (const it of items) {
+    const row = el("div", `plan-it s-${it.status}`);
+    row.append(el("span", "pi"), el("span", null, it.content));
+    box.append(row);
+  }
+  v.planBox.replaceChildren(box);
+}
 function addEntry(v, e) {
   if (e.side) return;
+  if (e.kind === "tool" && /(^|__)(update_plan|wrap_up)$|^TodoWrite$/.test(e.name)) { v.planEntries.push(e); renderPlan(v); }
   if (e.kind === "user") {
     closeGroup(v); v.turnStart = e.at;
     const b = el("div", "msg");
