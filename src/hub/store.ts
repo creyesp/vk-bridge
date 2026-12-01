@@ -4,8 +4,13 @@ import { newToken, hashToken, type Machine } from "./machines.ts";
 import type { PublicSession } from "../public-session.ts";
 import type { MachineMode, Pending } from "../types.ts";
 
-export type HubSession = PublicSession & { machine: string; archived: boolean };
-type Stored = PublicSession & { machine: string; archivedAt?: string };
+/** Estado que pone la persona a mano: la sesión espera a otro, o la tarea está resuelta aunque la sesión siga. */
+export const MANUAL_STATES = ["waiting", "done"] as const;
+export type ManualState = (typeof MANUAL_STATES)[number];
+export type Manual = { state: ManualState; note: string; at: string };
+type Extra = { manual?: Manual; finishedAt?: string };
+export type HubSession = PublicSession & Extra & { machine: string; archived: boolean };
+type Stored = PublicSession & Extra & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
 type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string> };
 
@@ -72,8 +77,7 @@ export class HubStore {
     const kept: Record<string, Stored> = {};
     for (const [k, s] of Object.entries(this.data.sessions)) if (s.machine !== machine) kept[k] = s;
     for (const s of sessions) {
-      const prev = this.data.sessions[key(machine, s.sessionId)];
-      kept[key(machine, s.sessionId)] = { ...s, machine, archivedAt: prev?.archivedAt };
+      kept[key(machine, s.sessionId)] = this.merge(machine, s);
     }
     this.data.sessions = kept;
     this.data.modes[machine] = mode;
@@ -81,8 +85,7 @@ export class HubStore {
     this.save();
   }
   upsert(machine: string, s: PublicSession, now: Date): void {
-    const prev = this.data.sessions[key(machine, s.sessionId)];
-    this.data.sessions[key(machine, s.sessionId)] = { ...s, machine, archivedAt: prev?.archivedAt };
+    this.data.sessions[key(machine, s.sessionId)] = this.merge(machine, s);
     this.touch(machine, now);
     this.save();
   }
@@ -105,8 +108,29 @@ export class HubStore {
     this.save();
     return true;
   }
+  setManual(machine: string, sessionId: string, state: ManualState | null, note: string, now: Date): boolean {
+    const s = this.data.sessions[key(machine, sessionId)];
+    if (!s) return false;
+    if (!state) delete s.manual;
+    else {
+      s.manual = { state, note: note.trim().slice(0, 200), at: now.toISOString() };
+      if (state === "done") s.finishedAt = s.manual.at;
+    }
+    this.save();
+    return true;
+  }
   sessions(): HubSession[] { return Object.values(this.data.sessions).map((s) => this.view(s)); }
 
+  /** La foto nueva conserva lo que solo sabe el centro; el estado manual se va si la sesión volvió a trabajar después. */
+  private merge(machine: string, s: PublicSession): Stored {
+    const prev = this.data.sessions[key(machine, s.sessionId)];
+    const back = prev?.manual && s.status === "In progress" && s.updatedAt > prev.manual.at;
+    const { manual: _m, finishedAt: _f, ...fromMachine } = s as Stored; // solo el centro los escribe
+    const out: Stored = { ...fromMachine, machine, archivedAt: prev?.archivedAt };
+    if (prev?.manual && !back) out.manual = prev.manual;
+    if (prev?.finishedAt) out.finishedAt = prev.finishedAt;
+    return out;
+  }
   private view(s: Stored): HubSession {
     const { archivedAt, ...rest } = s;
     return { ...rest, archived: !!archivedAt && archivedAt >= s.updatedAt };

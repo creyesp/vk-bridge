@@ -1,6 +1,6 @@
 import type { SentMessage } from "./state.ts";
 import type { Agent, MachineMode, Pending } from "./types.ts";
-import type { HubSession } from "./hub/store.ts";
+import type { HubSession, Manual } from "./hub/store.ts";
 import type { Machine } from "./hub/machines.ts";
 
 export { canMessage } from "./public-session.ts";
@@ -8,7 +8,7 @@ export { canMessage } from "./public-session.ts";
 export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
-  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string;
+  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -19,7 +19,7 @@ export function defaultColor(project: string): string {
   for (const ch of project) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
-export type Column = { key: "working" | "yours" | "done"; label: string; cards: Card[] };
+export type Column = { key: "working" | "yours" | "waiting" | "done"; label: string; cards: Card[] };
 export type MachineView = { name: string; connected: boolean; mode: MachineMode; folders: string[] };
 
 const DAY = 24 * 3600e3;
@@ -35,6 +35,7 @@ function toCard(r: HubSession, connected: boolean): Card {
     sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin,
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
+    manual: r.manual,
   };
 }
 
@@ -44,14 +45,17 @@ export function boardView(
   f: { project?: string; agent?: string; machine?: string },
   saved: Record<string, string> = {},
 ) {
-  const visible = sessions.filter((r) => r.engaged && !r.archived && (r.status !== "Done" || now.getTime() - Date.parse(r.updatedAt) < DAY));
+  // Un pedido de permiso gana; después, lo que marcó la persona; si no, el estado de la sesión.
+  const column = (r: HubSession) => (r.pending?.actionable ? "In review" : r.manual?.state === "waiting" ? "Waiting" : r.manual?.state === "done" ? "Done" : r.status);
+  const doneAt = (r: HubSession) => (r.manual?.state === "done" ? r.manual.at : r.updatedAt);
+  const visible = sessions.filter((r) => r.engaged && !r.archived && (column(r) !== "Done" || now.getTime() - Date.parse(doneAt(r)) < DAY));
   const projects = [...new Set(visible.map((r) => r.project))].sort((a, b) => a.localeCompare(b));
   const shown = visible.filter((r) => (!f.project || r.project === f.project) && (!f.agent || r.agent === f.agent) && (!f.machine || r.machine === f.machine));
-  const column = (r: HubSession) => (r.pending?.actionable ? "In review" : r.status);
   const by = (s: string) => shown.filter((r) => column(r) === s).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((r) => toCard(r, connected(r.machine)));
   const columns: Column[] = [
     { key: "working", label: "Trabajando", cards: by("In progress") },
     { key: "yours", label: "Te toca", cards: by("In review") },
+    { key: "waiting", label: "Esperando a otros", cards: by("Waiting") },
     { key: "done", label: "Terminadas", cards: by("Done") },
   ];
   // Carpetas donde la máquina ya usó Claude (también de sesiones archivadas), de la más reciente a la más vieja.

@@ -8,7 +8,7 @@ import { answersFor } from "../agent/pending.ts";
 import { boardView, PALETTE } from "../board-view.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
-import type { HubStore } from "./store.ts";
+import { MANUAL_STATES, type HubStore } from "./store.ts";
 import { TranscriptStore, MACHINE } from "./transcripts.ts";
 import { PERMISSION_MODES, MODELS, PROMPT_MAX } from "../agent/launch.ts";
 import { randomUUID } from "node:crypto";
@@ -159,6 +159,14 @@ export async function startHubServer(o: HubServerOpts) {
         if (!PALETTE.includes(body.color) || !name || name.length > 200) return send(res, 400);
         o.store.setProjectColor(name, body.color);
         return send(res, 200, { ok: true });
+      }
+      const ms = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/manual$/);
+      if (ms) {
+        const [machine, sessionId] = [decodeURIComponent(ms[1]), decodeURIComponent(ms[2])];
+        const state = body.state ?? null;
+        if (state !== null && !MANUAL_STATES.includes(state)) return send(res, 400, { ok: false, reason: "estado inválido" });
+        const ok = o.store.setManual(machine, sessionId, state, typeof body.note === "string" ? body.note : "", now());
+        return ok ? send(res, 200, { ok: true }) : send(res, 404, { ok: false, reason: "sesión inexistente" });
       }
       const ns = url.pathname.match(/^\/api\/machines\/([^/]+)\/sessions$/);
       if (ns) {

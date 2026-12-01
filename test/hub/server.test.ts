@@ -375,3 +375,21 @@ test("nueva sesión: el centro asigna el id, valida y se lo manda a la máquina"
     a.stop();
   } finally { await h.s.close(); }
 });
+
+test("estado manual: se pone y se saca desde el tablero, valida el estado y vuelve en la tarjeta", async () => {
+  const h = await boot();
+  try {
+    const tok = h.store.addMachine("mac");
+    await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { status: "In review" })] });
+    const post = (b: object, sid = "S1") => h.board(`/api/sessions/mac/${sid}/manual`, { method: "POST", body: JSON.stringify(b) });
+    assert.equal((await post({ state: "otro" })).status, 400);
+    assert.equal((await post({ state: "waiting" }, "NO")).status, 404);
+    assert.deepEqual(await (await post({ state: "waiting", note: "feedback de Agus" })).json(), { ok: true });
+    const cols = (await (await h.board("/api/board")).json()).columns;
+    const w = cols.find((c: any) => c.key === "waiting").cards[0];
+    assert.equal(w.sessionId, "S1");
+    assert.equal(w.manual.note, "feedback de Agus");
+    assert.deepEqual(await (await post({ state: null })).json(), { ok: true });
+    assert.equal(h.store.get("mac", "S1")?.manual, undefined);
+  } finally { await h.s.close(); }
+});

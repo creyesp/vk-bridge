@@ -78,3 +78,41 @@ test("una máquina agregada o revocada por otro proceso se ve al recargar, sin p
   store.upsert("mac", ses("B", T1.toISOString()), T1);
   assert.equal(machineForToken(HubStore.load(join(dir, "hub-state.json")).machines(), tok)?.name, "linux");
 });
+
+test("estado manual: se guarda con nota, persiste y se saca con null", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  assert.equal(store.setManual("mac", "a", "waiting", "feedback de Agus", T1), true);
+  assert.deepEqual(HubStore.load(join(dir, "hub-state.json")).get("mac", "a")?.manual, { state: "waiting", note: "feedback de Agus", at: T1.toISOString() });
+  store.setManual("mac", "a", null, "", T2);
+  assert.equal(store.get("mac", "a")?.manual, undefined);
+  assert.equal(store.setManual("mac", "nope", "done", "", T1), false);
+});
+
+test("estado manual: se saca solo cuando la sesión vuelve a trabajar después de la marca", () => {
+  const { store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  store.setManual("mac", "a", "waiting", "", T1);
+  store.upsert("mac", ses("a", T0.toISOString(), { status: "In progress" }), T1); // vieja: no cuenta
+  store.upsert("mac", ses("a", T2.toISOString(), { status: "In review" }), T2); // otra cosa: no cuenta
+  assert.equal(store.get("mac", "a")?.manual?.state, "waiting");
+  store.applySnapshot("mac", "present", [ses("a", T2.toISOString(), { status: "In progress" })], T2);
+  assert.equal(store.get("mac", "a")?.manual, undefined);
+});
+
+test("Terminada por mí deja finishedAt, que queda aunque la sesión vuelva a trabajar", () => {
+  const { store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  store.setManual("mac", "a", "done", "", T1);
+  store.upsert("mac", ses("a", T2.toISOString(), { status: "In progress" }), T2);
+  const s = store.get("mac", "a")!;
+  assert.equal(s.manual, undefined);
+  assert.equal(s.finishedAt, T1.toISOString());
+});
+
+test("la foto de una máquina no puede poner ni borrar el estado manual", () => {
+  const { store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString(), { manual: { state: "done", note: "x", at: T0.toISOString() }, finishedAt: T0.toISOString() }), T0);
+  assert.equal(store.get("mac", "a")?.manual, undefined);
+  assert.equal(store.get("mac", "a")?.finishedAt, undefined);
+});

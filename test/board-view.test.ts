@@ -18,10 +18,10 @@ test("tres columnas con sus nombres y orden por updatedAt", () => {
     r("A", { updatedAt: "2026-11-30T10:00:00Z" }), r("B", { updatedAt: "2026-11-30T11:30:00Z" }),
     r("C", { status: "In review" }), r("D", { status: "Done", ended: true, updatedAt: "2026-11-30T09:00:00Z" }),
   ], [M("mac")], all, now, {});
-  assert.deepEqual(v.columns.map((c) => [c.key, c.label]), [["working", "Trabajando"], ["yours", "Te toca"], ["done", "Terminadas"]]);
+  assert.deepEqual(v.columns.map((c) => [c.key, c.label]), [["working", "Trabajando"], ["yours", "Te toca"], ["waiting", "Esperando a otros"], ["done", "Terminadas"]]);
   assert.deepEqual(v.columns[0].cards.map((c) => c.sessionId), ["B", "A"]);
   assert.deepEqual(v.columns[1].cards.map((c) => c.sessionId), ["C"]);
-  assert.deepEqual(v.columns[2].cards.map((c) => c.sessionId), ["D"]);
+  assert.deepEqual(v.columns[3].cards.map((c) => c.sessionId), ["D"]);
 });
 
 test("Done de más de 24 h, archivadas y no engaged no aparecen", () => {
@@ -89,4 +89,19 @@ test("cada máquina trae sus carpetas de Claude por uso reciente; una sesión en
   ], [M("mac")], all, now, {});
   assert.deepEqual(v.machines[0].folders, ["/u/nuevo", "/u/viejo"]);
   assert.equal(v.columns[0].cards.find((c) => c.sessionId === "B")!.resume, "tmux attach -t vkb-12345678");
+});
+
+test("estado manual: Esperando a otros y Terminada por mí mueven la tarjeta; un permiso pendiente gana", () => {
+  const w = { state: "waiting" as const, note: "feedback de Agus", at: "2026-11-30T11:30:00Z" };
+  const v = boardView([
+    r("W", { status: "In review", manual: w }),
+    r("P", { status: "In review", manual: w, pending: { requestId: "x", kind: "permission", actionable: true } as any }),
+    r("F", { status: "In review", manual: { state: "done", note: "", at: "2026-11-30T11:50:00Z" }, updatedAt: "2026-11-30T11:55:00Z" }),
+    r("FOLD", { status: "In review", manual: { state: "done", note: "", at: "2026-11-29T10:00:00Z" }, updatedAt: "2026-11-29T10:00:00Z" }),
+  ], [M("mac")], all, now, {});
+  const col = (k: string) => v.columns.find((c) => c.key === k)!.cards.map((c) => c.sessionId);
+  assert.deepEqual(col("waiting"), ["W"]);
+  assert.deepEqual(col("yours"), ["P"]);
+  assert.deepEqual(col("done"), ["F"]);
+  assert.deepEqual(v.columns.find((c) => c.key === "waiting")!.cards[0].manual, w);
 });
