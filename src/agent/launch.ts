@@ -43,3 +43,11 @@ export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string
 export function findBin(candidates: string[]): string | undefined {
   return candidates.find((p) => existsSync(p));
 }
+
+/** El entorno para la sesión nueva: sin las variables de otra sesión de Claude (socket, token, entrypoint). */
+export function cleanEnv(env: Record<string, string | undefined>, extraPath: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && !/^(CLAUDE_CODE_|CLAUDECODE$|CLAUDE_AGENT_SDK|MCP_|VK_BRIDGE_IGNORE$)/.test(k)) out[k] = v;
+  out.PATH = [...extraPath, env.PATH ?? "/usr/bin:/bin"].join(":");
+  return out;
+}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchArgs, tmuxName } from "../../src/agent/launch.ts";
+import { launchArgs, tmuxName, cleanEnv } from "../../src/agent/launch.ts";
 
 const home = mkdtempSync(join(tmpdir(), "home-"));
 const repo = join(home, "Projects", "repo"); mkdirSync(repo, { recursive: true });
@@ -44,4 +44,9 @@ test("rechaza modo, modelo, id y mensaje inválidos, y sin tmux o claude", () =>
   assert.deepEqual(launchArgs(ok, home, { tmux: undefined, claude: "c" }), { ok: false, reason: "no está tmux en esta máquina" });
   assert.deepEqual(launchArgs(ok, home, { tmux: "t", claude: undefined }), { ok: false, reason: "no está claude en esta máquina" });
   assert.equal(launchArgs({ ...ok, name: "x".repeat(101) }, home, bins).ok, false);
+});
+
+test("cleanEnv saca las variables de otra sesión de Claude y suma rutas al PATH", () => {
+  const e = cleanEnv({ HOME: "/h", PATH: "/usr/bin", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "claude-desktop", CLAUDE_CODE_MESSAGING_SOCKET: "/s", CLAUDE_CONFIG_DIR: "/c" }, ["/opt/homebrew/bin"]);
+  assert.deepEqual(e, { HOME: "/h", PATH: "/opt/homebrew/bin:/usr/bin", CLAUDE_CONFIG_DIR: "/c" });
 });

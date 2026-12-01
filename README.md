@@ -35,6 +35,19 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
+### Crear sesiones
+
+- **«Nueva sesión»**, arriba a la derecha, crea una sesión de Claude Code en una de las máquinas conectadas. Se elige:
+  - la carpeta: las que esa máquina ya usó con Claude, o una ruta dentro de su home;
+  - el modelo;
+  - el modo de permisos: Normal, Aceptar ediciones, Plan o Auto;
+  - un nombre;
+  - el primer mensaje.
+- **Corre en tmux en esa máquina:** `tmux attach -t vkb-<id>` la toma desde la terminal, también por SSH, y el panel muestra ese comando en «Retomar».
+- El centro le asigna el id de antemano (`claude --session-id`), así que el panel se abre en la sesión apenas arranca.
+- **Requisitos:** tmux en la máquina. En macOS: `brew install tmux`.
+- Una carpeta que Claude nunca abrió puede quedar frenada en el diálogo de «confiar en esta carpeta». En ese caso se resuelve con `tmux attach`.
+
 ### Sesiones anidadas y colores
 
 - **Sesiones anidadas:** una sesión lanzada desde otra va debajo de su madre en la barra lateral, como en la app de Claude. El dato sale de la línea `derived-from` de su transcript.
@@ -165,6 +178,10 @@ En el centro, además `uninstall-service hub` y `tailscale serve --https=443 off
   - Antes de salir, el agente tapa lo que parece una clave: `sk-…`, `ghp_…`, `AKIA…`, `xox…`, `Bearer …`, `password=`, `token=` y las claves de input que suenan a secreto. Además recorta cada bloque a 50.000 caracteres.
   - Un secreto con otra forma pasaría: el centro tiene que tratarse como una máquina que guarda todo lo que hacen tus sesiones.
 - Las imágenes se sirven solo como png, jpeg, gif o webp, con `nosniff` y sin SVG.
+- **Crear sesiones da poder de ejecución:** quien entra al tablero puede arrancar Claude en cualquier carpeta del home de una máquina conectada, también en modo Auto.
+  - Es el mismo nivel de confianza que aprobar permisos desde el tablero.
+  - «Saltar permisos» no se ofrece.
+  - El agente vuelve a validar todo y lanza tmux sin shell, así que el mensaje nunca se interpreta como comando.
 - Un adjunto solo lo baja la máquina de su sesión, por 2 minutos.
 - Riesgo aceptado: un proceso de la propia máquina del centro podría hablarle directo a `127.0.0.1:13303` inventando el header de Tailscale.
 

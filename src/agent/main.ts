@@ -12,7 +12,7 @@ import { startAgentServer, deliverToSession } from "./server.ts";
 import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
 import { TranscriptFeed } from "./transcript-feed.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
-import { launchArgs, findBin } from "./launch.ts";
+import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { execFile } from "node:child_process";
 import { handleEvent } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken } from "./config.ts";
@@ -55,7 +55,7 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     };
     const a = launchArgs(c, homedir(), bins);
     if (!a.ok) return a;
-    const env = { ...process.env, PATH: [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? "/usr/bin:/bin"].join(":") };
+    const env = cleanEnv(process.env, [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin"]);
     const err = await new Promise<string | null>((ok) => execFile(a.file, a.args, { env, timeout: 10_000 }, (e, _o, se) => ok(e ? (String(se).trim() || e.message).slice(0, 300) : null)));
     if (err) { log(`no se pudo crear la sesión: ${err}`); return { ok: false, reason: `tmux: ${err}` }; }
     // Registro previo: queda oculto hasta el primer prompt y ya sabe cómo retomarse.
