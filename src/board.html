@@ -339,13 +339,14 @@ async function post(path, body) {
 
 /** Lo que dice el pie de la tarjeta: qué pasa ahora con la sesión. */
 function statusOf(c) {
+  // Lo que marcó la persona es de la tarea, no de la máquina: se ve aunque la máquina esté apagada.
+  if (c.col === "waiting") return { text: "Esperando a otros", cls: "st-waiting" };
+  if (c.col === "done" && c.manual?.state === "done") return { text: `Terminada por mí ${ago(c.manual.at)}`, cls: "st-done" };
   if (!c.machineConnected) return { text: "Máquina desconectada", cls: "" };
   const p = c.pending;
   if (p && p.actionable) return { text: (p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta") + ((c.pendingCount ?? 1) > 1 ? ` (${c.pendingCount})` : ""), cls: "st-yours" };
   if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", cls: "st-yours" };
   if (c.error) return { text: `Falló: ${c.error}`, cls: "st-error" };
-  if (c.col === "waiting") return { text: "Esperando a otros", cls: "st-waiting" };
-  if (c.col === "done" && c.manual?.state === "done") return { text: `Terminada por mí ${ago(c.manual.at)}`, cls: "st-done" };
   if (c.col === "working") return { text: "Trabajando…", cls: "st-working" };
   if (c.col === "yours") return { text: "Esperando tus instrucciones", cls: "st-yours" };
   return { text: `Terminada ${ago(c.updatedAt)}`, cls: "st-done" };
@@ -499,7 +500,7 @@ function manualEl(c, sid) {
     setTimeout(() => inp.focus(), 0);
     return box;
   }
-  const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); };
+  const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); typing = true; }; // mientras está abierto, el refresco no lo redibuja
   const done = el("button", "btn ghost", "Marcar terminada"); done.onclick = () => setManual(sid, "done");
   box.append(el("span", "lbl", "Marcar:"), wait, done);
   return box;
@@ -566,14 +567,14 @@ function renderActivity() {
     for (const x of [...d.days].reverse()) { const tr = el("tr"); tr.append(el("td", null, longDate(x.date)), el("td", null, String(x.started)), el("td", null, String(x.worked)), el("td", null, String(x.finished)), el("td", null, fmtDuration(x.activeMs))); t.append(tr); }
     const c = el("div", "chart"); c.append(t); box.append(c); return box;
   }
-  const st = stacks(d.days), totals = projectTotals(d.days), max = niceMax(st.max);
+  const st = stacks(d.days), totals = projectTotals(d.days), max = niceMax(st.max / 3600e3) * 3600e3; // horas redondas
   const colorOf = (p) => d.colors?.[p] ?? "slate";
   const hours = el("div", "chart");
   hours.append(el("h3", null, "Horas activas por día"), el("div", "sub", "Por proyecto, con su color."));
   hours.append(plotEl(st.days.map((x) => ({ ...x, date: x.date })), 180, max,
     (x) => x.segments.map((s) => ({ v: s.ms, color: colorOf(s.project) })),
     (x) => [...x.segments.map((s) => tipRow(s.project, fmtDuration(s.ms), colorOf(s.project))), tipRow("Total", fmtDuration(x.total))],
-    (v) => fmtDuration(v)));
+    (v) => `${Math.round((v / 3600e3) * 10) / 10} h`));
   const lg = el("div", "legend");
   for (const p of totals) { const it = el("span", `it pc-${colorOf(p.project)}`); it.append(el("span", "sw"), el("span", null, p.project), el("b", null, fmtDuration(p.ms))); lg.append(it); }
   if (!totals.length) lg.append(el("span", null, "Sin horas activas en el período."));
