@@ -1,0 +1,80 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync, renameSync, chmodSync } from "node:fs";
+import { join } from "node:path";
+import { IMAGE_TYPES } from "../transcript.ts";
+
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+const MIME = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]));
+type Batch = { fromBytes: number; toBytes: number; entries: unknown[]; images: { id: string; mime: string; data: string }[] };
+
+function check(...ids: string[]): void { for (const id of ids) if (!ID.test(id)) throw new Error("id inválido"); }
+function write600(path: string, data: string | Buffer): void {
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, data, { mode: 0o600 }); chmodSync(tmp, 0o600); renameSync(tmp, path);
+}
+
+/**
+ * La conversación de cada sesión, guardada en el centro para auditarla aunque la máquina no esté.
+ * `hub-transcripts/<máquina>/<sesión>.jsonl` (una entrada por línea) + `.meta.json` (bytes leídos del
+ * transcript original y total de entradas), e imágenes en `hub-media/<máquina>/<sesión>/<id>.<ext>`.
+ */
+export class TranscriptStore {
+  private dir: string;
+  constructor(dir: string) { this.dir = dir; }
+
+  private tdir(m: string) { return join(this.dir, "hub-transcripts", m); }
+  private meta(m: string, s: string): { bytes: number; total: number } {
+    const p = join(this.tdir(m), `${s}.meta.json`);
+    if (!existsSync(p)) return { bytes: 0, total: 0 };
+    try { const j = JSON.parse(readFileSync(p, "utf8")); return { bytes: Number(j.bytes) || 0, total: Number(j.total) || 0 }; } catch { return { bytes: 0, total: 0 }; }
+  }
+
+  cursors(machine: string): Record<string, number> {
+    check(machine);
+    const d = this.tdir(machine);
+    if (!existsSync(d)) return {};
+    const out: Record<string, number> = {};
+    for (const f of readdirSync(d)) if (f.endsWith(".meta.json")) { const s = f.slice(0, -10); out[s] = this.meta(machine, s).bytes; }
+    return out;
+  }
+
+  /** Solo acepta el lote que sigue exactamente al último byte guardado: así no se duplica ni se saltea nada. */
+  append(machine: string, sessionId: string, b: Batch): { ok: boolean; bytes: number } {
+    check(machine, sessionId);
+    const m = this.meta(machine, sessionId);
+    if (b.fromBytes !== m.bytes || b.toBytes < b.fromBytes) return { ok: false, bytes: m.bytes };
+    const td = this.tdir(machine);
+    mkdirSync(td, { recursive: true, mode: 0o700 });
+    const md = join(this.dir, "hub-media", machine, sessionId);
+    for (const img of b.images ?? []) {
+      if (!ID.test(img.id) || !IMAGE_TYPES.has(img.mime)) continue;
+      mkdirSync(md, { recursive: true, mode: 0o700 });
+      write600(join(md, `${img.id}.${EXT[img.mime]}`), Buffer.from(img.data, "base64"));
+    }
+    const file = join(td, `${sessionId}.jsonl`);
+    if (b.entries.length) {
+      appendFileSync(file, b.entries.map((e) => JSON.stringify(e)).join("\n") + "\n", { mode: 0o600 });
+      chmodSync(file, 0o600);
+    }
+    write600(join(td, `${sessionId}.meta.json`), JSON.stringify({ bytes: b.toBytes, total: m.total + b.entries.length }));
+    return { ok: true, bytes: b.toBytes };
+  }
+
+  read(machine: string, sessionId: string, after: number, limit: number): { entries: unknown[]; total: number } {
+    check(machine, sessionId);
+    const file = join(this.tdir(machine), `${sessionId}.jsonl`);
+    if (!existsSync(file)) return { entries: [], total: 0 };
+    const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
+    return { entries: lines.slice(Math.max(0, after), Math.max(0, after) + limit).map((l) => JSON.parse(l)), total: lines.length };
+  }
+
+  media(machine: string, sessionId: string, id: string): { mime: string; data: Buffer } | undefined {
+    if (![machine, sessionId, id].every((x) => ID.test(x))) return undefined;
+    const d = join(this.dir, "hub-media", machine, sessionId);
+    for (const [ext, mime] of Object.entries(MIME)) {
+      const p = join(d, `${id}.${ext}`);
+      if (existsSync(p)) return { mime, data: readFileSync(p) };
+    }
+    return undefined;
+  }
+}

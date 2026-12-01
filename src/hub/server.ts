@@ -1,5 +1,6 @@
 import http from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readBody } from "../agent/server.ts";
@@ -8,15 +9,23 @@ import { boardView } from "../board-view.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import type { HubStore } from "./store.ts";
+import { TranscriptStore } from "./transcripts.ts";
+import { randomUUID } from "node:crypto";
 import type { CommandBus } from "./commands.ts";
 import type { CommandResult } from "../agent/link.ts";
 import type { PublicSession } from "../public-session.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_TEXT = 20_000;
+export const FILE_MAX = 10 * 1024 * 1024;
+const FILE_TTL_MS = 2 * 60_000;
+const SID = /^[A-Za-z0-9_-]{1,100}$/;
+type Upload = { machine: string; name: string; data: Buffer; expires: number };
 
 export type HubServerOpts = {
   port?: number; store: HubStore; bus: CommandBus; allowedUsers: string[];
+  /** Dónde se guarda la conversación de cada sesión (default: junto a hub-state.json, en memoria de tests no). */
+  transcripts?: TranscriptStore;
   /** Nombres con los que se llega al tablero detrás de «tailscale serve» (p. ej. maquina.tailnet.ts.net). */
   allowedHosts?: string[];
   now?: () => Date; log?: (m: string) => void;
@@ -34,6 +43,9 @@ export async function startHubServer(o: HubServerOpts) {
     res.writeHead(code, { "content-type": type, "cache-control": "no-store" });
     res.end(body === undefined ? undefined : type === "application/json" ? JSON.stringify(body) : (body as string));
   };
+  const transcripts = o.transcripts ?? new TranscriptStore(mkdtempSync(join(tmpdir(), "vkb-hub-")));
+  const uploads = new Map<string, Upload>();
+  const sweep = () => { const t = Date.now(); for (const [k, u] of uploads) if (u.expires < t) uploads.delete(k); };
   const json = async (req: http.IncomingMessage, limit = 2_000_000): Promise<any> => {
     try { return JSON.parse((await readBody(req, limit)) ?? ""); } catch { return undefined; }
   };
@@ -59,9 +71,25 @@ export async function startHubServer(o: HubServerOpts) {
       res.on("close", () => log(`máquina ${m.name} desconectada`));
       return;
     }
+    if (req.method === "GET" && url.pathname === "/agent/transcript-cursors") return send(res, 200, transcripts.cursors(m.name));
+    const fm = url.pathname.match(/^\/agent\/files\/([A-Za-z0-9-]+)$/);
+    if (req.method === "GET" && fm) {
+      sweep();
+      const u = uploads.get(fm[1]);
+      if (!u || u.machine !== m.name) return send(res, 404);
+      res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" });
+      return res.end(u.data);
+    }
     if (req.method !== "POST") return send(res, 404);
-    const body = await json(req);
+    const body = await json(req, url.pathname === "/agent/transcript" ? 60_000_000 : 2_000_000);
     if (body === undefined) return send(res, 400);
+    if (url.pathname === "/agent/transcript") {
+      const ok = typeof body.sessionId === "string" && SID.test(body.sessionId) && Number.isInteger(body.fromBytes) && Number.isInteger(body.toBytes)
+        && Array.isArray(body.entries) && Array.isArray(body.images ?? []);
+      if (!ok) return send(res, 400);
+      const r = transcripts.append(m.name, body.sessionId, { fromBytes: body.fromBytes, toBytes: body.toBytes, entries: body.entries, images: body.images ?? [] });
+      return send(res, r.ok ? 200 : 409, r);
+    }
     if (url.pathname === "/agent/ping") return send(res, 200, { ok: true });
     if (url.pathname === "/agent/snapshot") {
       if (!Array.isArray(body.sessions)) return send(res, 400);
@@ -101,12 +129,26 @@ export async function startHubServer(o: HubServerOpts) {
           machine: url.searchParams.get("machine") || undefined,
         }));
       }
+      const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
+      if (req.method === "GET" && tm) {
+        const [mach, sid] = [decodeURIComponent(tm[1]), decodeURIComponent(tm[2])];
+        if (!SID.test(mach) || !SID.test(sid)) return send(res, 404);
+        if (tm[3] === "transcript") {
+          const after = Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0);
+          return send(res, 200, transcripts.read(mach, sid, after, 2000));
+        }
+        const img = transcripts.media(mach, sid, decodeURIComponent(tm[4]));
+        if (!img) return send(res, 404);
+        res.writeHead(200, { "content-type": img.mime, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" });
+        return res.end(img.data);
+      }
       if (req.method !== "POST") return send(res, 404);
       if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415);
       const origin = req.headers.origin;
       if (origin) { try { if (new URL(origin).host !== host) return send(res, 403, { error: "origen" }); } catch { return send(res, 403); } }
-      const body = await json(req, 100_000);
-      if (body === undefined) return send(res, 400);
+      const isFile = /\/files$/.test(url.pathname);
+      const body = await json(req, isFile ? Math.ceil(FILE_MAX * 4 / 3) + 10_000 : 100_000);
+      if (body === undefined) return isFile ? send(res, 413, { ok: false, reason: "el archivo pasa de 10 MB" }) : send(res, 400);
 
       const mm = url.pathname.match(/^\/api\/machines\/([^/]+)\/mode$/);
       if (mm) {
@@ -118,17 +160,34 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, r);
       }
 
-      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|decide|answer)$/);
+      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|decide|answer|files)$/);
       if (!sm) return send(res, 404);
       const [machine, sessionId, action] = [decodeURIComponent(sm[1]), decodeURIComponent(sm[2]), sm[3]];
       const s = o.store.get(machine, sessionId);
       if (!s) return send(res, 404, { ok: false, reason: "sesión inexistente" });
 
       if (action === "archive") { o.store.archive(machine, sessionId, now()); return send(res, 200, { ok: true }); }
+      if (action === "files") {
+        if (typeof body.name !== "string" || typeof body.data !== "string") return send(res, 400);
+        const data = Buffer.from(body.data, "base64");
+        if (data.length > FILE_MAX) return send(res, 413, { ok: false, reason: "el archivo pasa de 10 MB" });
+        sweep();
+        const id = randomUUID();
+        uploads.set(id, { machine, name: body.name.slice(0, 200), data, expires: Date.now() + FILE_TTL_MS });
+        return send(res, 200, { ok: true, id });
+      }
       if (action === "message") {
         const text = typeof body.text === "string" ? body.text.trim() : "";
-        if (!text || text.length > MAX_TEXT) return send(res, 400, { ok: false, reason: "mensaje vacío o demasiado largo" });
-        const r = await o.bus.send(machine, { type: "message", sessionId, text });
+        const ids: unknown[] = Array.isArray(body.attachments) ? body.attachments.slice(0, 5) : [];
+        if ((!text && !ids.length) || text.length > MAX_TEXT) return send(res, 400, { ok: false, reason: "mensaje vacío o demasiado largo" });
+        sweep();
+        const attachments: { id: string; name: string }[] = [];
+        for (const id of ids) {
+          const u = typeof id === "string" ? uploads.get(id) : undefined;
+          if (!u || u.machine !== machine) return send(res, 200, { ok: false, reason: "adjunto vencido o inexistente" });
+          attachments.push({ id: id as string, name: u.name });
+        }
+        const r = await o.bus.send(machine, { type: "message", sessionId, text, ...(attachments.length ? { attachments } : {}) }, attachments.length ? 60_000 : 10_000);
         log(`mensaje a ${machine}/${sessionId.slice(0, 8)}: ${r.ok ? "entregado" : (r as any).reason}`);
         return send(res, 200, r);
       }

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { startHubServer } from "../../src/hub/server.ts";
 import { CommandBus } from "../../src/hub/commands.ts";
 import { HubStore } from "../../src/hub/store.ts";
+import { TranscriptStore } from "../../src/hub/transcripts.ts";
 import { parseSse } from "../../src/sse.ts";
 
 const J = { "content-type": "application/json" };
@@ -15,15 +16,17 @@ const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (f: () => boolean, ms = 2000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error("timeout"); await sleep(10); } };
 
 async function boot(allowed = [USER]) {
-  const store = HubStore.load(join(mkdtempSync(join(tmpdir(), "vkhs-")), "hub-state.json"));
+  const d = mkdtempSync(join(tmpdir(), "vkhs-"));
+  const store = HubStore.load(join(d, "hub-state.json"));
+  const transcripts = new TranscriptStore(d);
   const bus = new CommandBus();
-  const s = await startHubServer({ port: 0, store, bus, allowedUsers: allowed });
+  const s = await startHubServer({ port: 0, store, bus, allowedUsers: allowed, transcripts });
   const base = `http://127.0.0.1:${s.address.port}`;
   const board = (path: string, init: RequestInit = {}, user: string | null = USER) =>
     fetch(`${base}${path}`, { ...init, headers: { ...(user ? { "tailscale-user-login": user } : {}), ...(init.body ? { ...J, origin: base } : {}), ...(init.headers ?? {}) } });
   const agentPost = (token: string, path: string, body: unknown) =>
     fetch(`${base}${path}`, { method: "POST", headers: { ...J, authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
-  return { s, base, store, bus, board, agentPost };
+  return { s, base, store, bus, board, agentPost, transcripts };
 }
 
 /** Un agente simulado: abre el SSE y contesta cada comando con `reply`. */
@@ -239,4 +242,76 @@ test("Foco 4: revocar por el CLI (otro proceso) corta la conexión en el próxim
     await until(() => a.isClosed());
     assert.equal(bus.connected("mac"), false);
   } finally { a.stop(); await s.close(); }
+});
+
+const ENT = (uuid: string) => ({ kind: "assistant", uuid, at: "t", side: false, text: uuid });
+const PNG64 = Buffer.from("png!").toString("base64");
+
+test("conversación: el agente la manda, el centro la guarda y el tablero la lee sin la máquina conectada", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const r1 = await h.agentPost(tok, "/agent/transcript", { sessionId: "S1", fromBytes: 0, toBytes: 50, entries: [ENT("a"), ENT("b")], images: [{ id: "a-0", mime: "image/png", data: PNG64 }] });
+    assert.deepEqual(await r1.json(), { ok: true, bytes: 50 });
+    const dup = await h.agentPost(tok, "/agent/transcript", { sessionId: "S1", fromBytes: 0, toBytes: 50, entries: [ENT("a")], images: [] });
+    assert.equal(dup.status, 409); assert.deepEqual(await dup.json(), { ok: false, bytes: 50 });
+    const cur = await fetch(`${h.base}/agent/transcript-cursors`, { headers: { authorization: `Bearer ${tok}` } });
+    assert.deepEqual(await cur.json(), { S1: 50 });
+    const t = await h.board("/api/sessions/mac/S1/transcript?after=1");
+    assert.deepEqual(await t.json(), { entries: [ENT("b")], total: 2 });
+    const img = await h.board("/api/sessions/mac/S1/media/a-0");
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get("content-type"), "image/png");
+    assert.equal(img.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(Buffer.from(await img.arrayBuffer()).toString(), "png!");
+    assert.equal((await h.board("/api/sessions/mac/S1/media/nada")).status, 404);
+    assert.equal((await h.board("/api/sessions/mac/S1/transcript", {}, "otro@x.com")).status, 403);
+  } finally { await h.s.close(); }
+});
+
+test("una máquina solo escribe la conversación de las suyas: la de otra queda bajo su propio nombre", async () => {
+  const h = await boot();
+  const mac = h.store.addMachine("mac"); h.store.addMachine("linux");
+  try {
+    await h.agentPost(mac, "/agent/transcript", { sessionId: "S9", fromBytes: 0, toBytes: 5, entries: [ENT("x")], images: [] });
+    assert.equal(h.transcripts.read("linux", "S9", 0, 10).total, 0);
+    assert.equal(h.transcripts.read("mac", "S9", 0, 10).total, 1);
+    const bad = await h.agentPost(mac, "/agent/transcript", { sessionId: "../x", fromBytes: 0, toBytes: 5, entries: [], images: [] });
+    assert.equal(bad.status, 400);
+  } finally { await h.s.close(); }
+});
+
+test("adjuntos: el tablero sube, el mensaje lleva el id y solo la máquina dueña lo baja", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac"); const other = h.store.addMachine("linux");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const up = await h.board("/api/sessions/mac/S1/files", { method: "POST", body: JSON.stringify({ name: "foto 1.png", data: PNG64 }) });
+    const { id } = await up.json();
+    assert.match(id, /^[A-Za-z0-9-]+$/);
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    const r = await h.board("/api/sessions/mac/S1/message", { method: "POST", body: JSON.stringify({ text: "", attachments: [id] }) });
+    assert.deepEqual(await r.json(), { ok: true });
+    assert.deepEqual(a.got[0].attachments, [{ id, name: "foto 1.png" }]);
+    assert.equal((await fetch(`${h.base}/agent/files/${id}`, { headers: { authorization: `Bearer ${other}` } })).status, 404);
+    const f = await fetch(`${h.base}/agent/files/${id}`, { headers: { authorization: `Bearer ${tok}` } });
+    assert.equal(Buffer.from(await f.arrayBuffer()).toString(), "png!");
+    const bogus = await h.board("/api/sessions/mac/S1/message", { method: "POST", body: JSON.stringify({ text: "x", attachments: ["nope"] }) });
+    assert.deepEqual(await bogus.json(), { ok: false, reason: "adjunto vencido o inexistente" });
+    a.stop();
+  } finally { await h.s.close(); }
+});
+
+test("adjunto de más de 10 MB → 413 con motivo", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const big = Buffer.alloc(10 * 1024 * 1024 + 10).toString("base64");
+    const r = await h.board("/api/sessions/mac/S1/files", { method: "POST", body: JSON.stringify({ name: "x.bin", data: big }) });
+    assert.equal(r.status, 413);
+    assert.deepEqual(await r.json(), { ok: false, reason: "el archivo pasa de 10 MB" });
+  } finally { await h.s.close(); }
 });

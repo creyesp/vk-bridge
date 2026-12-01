@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TranscriptStore } from "../../src/hub/transcripts.ts";
+
+const dir = () => mkdtempSync(join(tmpdir(), "vkt-"));
+const E = (uuid: string) => ({ kind: "assistant", uuid, at: "t", side: false, text: uuid });
+const IMG = { id: "u1-0", mime: "image/png", data: Buffer.from("png!").toString("base64") };
+
+test("append en orden por bytes, lectura paginada y cursores", () => {
+  const s = new TranscriptStore(dir());
+  assert.deepEqual(s.cursors("mac"), {});
+  assert.deepEqual(s.append("mac", "s1", { fromBytes: 0, toBytes: 100, entries: [E("a"), E("b")], images: [IMG] }), { ok: true, bytes: 100 });
+  assert.deepEqual(s.append("mac", "s1", { fromBytes: 100, toBytes: 150, entries: [E("c")], images: [] }), { ok: true, bytes: 150 });
+  assert.deepEqual(s.cursors("mac"), { s1: 150 });
+  assert.deepEqual(s.read("mac", "s1", 0, 10).entries.map((e: any) => e.uuid), ["a", "b", "c"]);
+  assert.deepEqual(s.read("mac", "s1", 1, 1), { entries: [E("b")], total: 3 });
+  const m = s.media("mac", "s1", "u1-0")!;
+  assert.equal(m.mime, "image/png"); assert.equal(m.data.toString(), "png!");
+});
+
+test("un append que no sigue al último byte guardado se rechaza con el cursor actual", () => {
+  const s = new TranscriptStore(dir());
+  s.append("mac", "s1", { fromBytes: 0, toBytes: 10, entries: [E("a")], images: [] });
+  assert.deepEqual(s.append("mac", "s1", { fromBytes: 0, toBytes: 10, entries: [E("a")], images: [] }), { ok: false, bytes: 10 });
+  assert.equal(s.read("mac", "s1", 0, 10).total, 1);
+});
+
+test("los archivos quedan con permisos 600 y persisten entre instancias", () => {
+  const d = dir();
+  new TranscriptStore(d).append("mac", "s1", { fromBytes: 0, toBytes: 5, entries: [E("a")], images: [IMG] });
+  const s = new TranscriptStore(d);
+  assert.deepEqual(s.cursors("mac"), { s1: 5 });
+  assert.equal(statSync(join(d, "hub-transcripts", "mac", "s1.jsonl")).mode & 0o777, 0o600);
+  assert.equal(statSync(join(d, "hub-media", "mac", "s1", "u1-0.png")).mode & 0o777, 0o600);
+});
+
+test("ids raros, tipos no permitidos y sesiones inexistentes", () => {
+  const s = new TranscriptStore(dir());
+  assert.throws(() => s.append("mac", "../x", { fromBytes: 0, toBytes: 1, entries: [], images: [] }));
+  s.append("mac", "s1", { fromBytes: 0, toBytes: 1, entries: [], images: [{ id: "../evil", mime: "image/png", data: "" }, { id: "u-1", mime: "image/svg+xml", data: "" }] });
+  assert.equal(s.media("mac", "s1", "../evil"), undefined);
+  assert.equal(s.media("mac", "s1", "u-1"), undefined);
+  assert.deepEqual(s.read("mac", "nada", 0, 10), { entries: [], total: 0 });
+});
