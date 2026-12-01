@@ -23,7 +23,7 @@ export function saveAttachment(dir: string, sessionId: string, name: string, dat
   const base = safeName(name);
   let p = join(d, `${stamp}-${base}`);
   for (let i = 2; existsSync(p); i++) p = join(d, `${stamp}-${i}-${base}`);
-  writeFileSync(p, data, { mode: 0o600 });
+  writeFileSync(p, data, { mode: 0o600, flag: "wx" });
   chmodSync(p, 0o600);
   return p;
 }

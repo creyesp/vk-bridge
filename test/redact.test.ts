@@ -37,3 +37,8 @@ test("I5: redactInput tapa secretos entre comillas y por nombre de clave", () =>
   assert.ok(out.includes("touch a"));
   assert.ok(!/"p"/.test(out));
 });
+
+test("tapa tokens en JSON con comillas y los tokens de máquina vkm_", () => {
+  assert.equal(redact('{"token":"abcDEF123456","messagingToken": "zzz999", "x": 1}'), '{"token":"•••","messagingToken": "•••", "x": 1}');
+  assert.equal(redact("vkm_AbCdEfGhIjKlMnOpQrStUvWx123"), "•••");
+});

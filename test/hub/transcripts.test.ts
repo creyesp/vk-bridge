@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, statSync } from "node:fs";
+import { mkdtempSync, statSync, appendFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TranscriptStore } from "../../src/hub/transcripts.ts";
@@ -44,4 +44,39 @@ test("ids raros, tipos no permitidos y sesiones inexistentes", () => {
   assert.equal(s.media("mac", "s1", "../evil"), undefined);
   assert.equal(s.media("mac", "s1", "u-1"), undefined);
   assert.deepEqual(s.read("mac", "nada", 0, 10), { entries: [], total: 0 });
+});
+
+test("I1: una máquina con punto en el nombre guarda y lee; «.» y «..» se rechazan", () => {
+  const s = new TranscriptStore(dir());
+  s.append("mac.local", "s1", { fromBytes: 0, toBytes: 5, entries: [E("a")], images: [] });
+  assert.deepEqual(s.cursors("mac.local"), { s1: 5 });
+  assert.equal(s.read("mac.local", "s1", 0, 10).total, 1);
+  assert.throws(() => s.cursors(".."));
+  assert.throws(() => s.append(".", "s1", { fromBytes: 0, toBytes: 1, entries: [], images: [] }));
+});
+
+test("I2: si quedó escrito un tramo a medias (sin meta), el reintento no lo duplica", () => {
+  const d = dir();
+  const s = new TranscriptStore(d);
+  s.append("mac", "s1", { fromBytes: 0, toBytes: 5, entries: [E("a")], images: [] });
+  appendFileSync(join(d, "hub-transcripts", "mac", "s1.jsonl"), JSON.stringify(E("b")) + "\n{\"rot");
+  assert.deepEqual(s.append("mac", "s1", { fromBytes: 5, toBytes: 9, entries: [E("b")], images: [] }), { ok: true, bytes: 9 });
+  assert.deepEqual(s.read("mac", "s1", 0, 10).entries.map((e: any) => e.uuid), ["a", "b"]);
+});
+
+test("I2: una línea rota no tumba la lectura", () => {
+  const d = dir();
+  const s = new TranscriptStore(d);
+  s.append("mac", "s1", { fromBytes: 0, toBytes: 5, entries: [E("a")], images: [] });
+  appendFileSync(join(d, "hub-transcripts", "mac", "s1.jsonl"), "{rota\n");
+  assert.deepEqual(s.read("mac", "s1", 0, 10).entries.map((e: any) => e.uuid), ["a"]);
+});
+
+test("I3: reset empieza una conversación nueva y guarda la anterior aparte", () => {
+  const d = dir();
+  const s = new TranscriptStore(d);
+  s.append("mac", "s1", { fromBytes: 0, toBytes: 50, entries: [E("a"), E("b")], images: [] });
+  assert.deepEqual(s.append("mac", "s1", { fromBytes: 0, toBytes: 10, entries: [E("x")], images: [], reset: true }), { ok: true, bytes: 10 });
+  assert.deepEqual(s.read("mac", "s1", 0, 10).entries.map((e: any) => e.uuid), ["x"]);
+  assert.ok(readdirSync(join(d, "hub-transcripts", "mac")).some((f) => /^s1\.\d+\.jsonl$/.test(f)));
 });

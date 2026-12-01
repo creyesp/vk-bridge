@@ -71,7 +71,11 @@ export class PendingRegistry {
     return "ok";
   }
   cancel(requestId: string): void { this.byRequest.get(requestId)?.done(null); }
-  current(sessionId: string): Pending | undefined { return this.bySession.get(sessionId)?.[0]?.pending; }
+  /** El que ve el tablero: el primero que se puede contestar; si no hay, el primero que solo se muestra. */
+  current(sessionId: string): Pending | undefined {
+    const q = this.bySession.get(sessionId) ?? [];
+    return (q.find((w) => w.pending.actionable) ?? q[0])?.pending;
+  }
   count(sessionId: string): number { return this.bySession.get(sessionId)?.length ?? 0; }
   list(sessionId: string): Pending[] { return (this.bySession.get(sessionId) ?? []).map((w) => w.pending); }
   clear(sessionId: string): void { for (const w of [...(this.bySession.get(sessionId) ?? [])]) w.done(null); }

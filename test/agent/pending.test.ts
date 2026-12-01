@@ -104,3 +104,11 @@ test("PendingRegistry: clear corta todos los de la sesión", async () => {
   r.clear("S1");
   assert.deepEqual(await Promise.all(ps), [null, null]);
 });
+
+test("PendingRegistry: current prefiere el primer pedido que se puede contestar", async () => {
+  const r = new PendingRegistry();
+  const info = pendingFromHook(ASK, NOW, false)!; const perm = pendingFromHook(PERM, NOW, true)!;
+  void r.wait("S1", info, 0); void r.wait("S1", perm, 5000);
+  assert.equal(r.current("S1")!.requestId, perm.requestId);
+  r.clear("S1");
+});

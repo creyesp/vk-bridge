@@ -17,7 +17,8 @@ export const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "ima
 
 const strip = (t: string) => t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/^Another Claude session sent a message:\n/, "")
   .replace(/\n*This came from another Claude session[^\n]*(\n(?!\n)[^\n]*)*/g, "").trim();
-const clip = (t: string, max = TEXT_MAX) => (t.length > max ? t.slice(0, max) : t);
+// Todo texto que sale pasa por redact (tapa lo que parece una clave) y por el tope.
+const clip = (t: string, max = TEXT_MAX) => redact(t, max);
 
 /** Lo que muestra la fila de una acción: la descripción si la hay, si no el dato más legible del input. */
 function summaryOf(input: any): string {
@@ -44,8 +45,10 @@ export function parseTranscript(lines: string[]): { entries: Entry[]; images: Im
       images.push({ id, mime: src.media_type, data: src.data });
       return id;
     };
-    if (o.type === "system" && o.subtype === "compact_boundary") { entries.push({ ...base, kind: "compact" }); continue; }
-    if (o.type === "user" && o.isCompactSummary) { entries.push({ ...base, kind: "compact" }); continue; }
+    if ((o.type === "system" && o.subtype === "compact_boundary") || (o.type === "user" && o.isCompactSummary)) {
+      if (entries.at(-1)?.kind !== "compact") entries.push({ ...base, kind: "compact" });
+      continue;
+    }
     // Los mensajes que llegan por el socket (del tablero o de otra sesión) Claude los guarda como meta con origen «peer».
     const peer = o.origin?.kind === "peer";
     if (o.type === "user" && (!o.isMeta || peer)) {

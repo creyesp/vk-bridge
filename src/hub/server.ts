@@ -9,7 +9,7 @@ import { boardView } from "../board-view.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import type { HubStore } from "./store.ts";
-import { TranscriptStore } from "./transcripts.ts";
+import { TranscriptStore, MACHINE } from "./transcripts.ts";
 import { randomUUID } from "node:crypto";
 import type { CommandBus } from "./commands.ts";
 import type { CommandResult } from "../agent/link.ts";
@@ -82,12 +82,12 @@ export async function startHubServer(o: HubServerOpts) {
     }
     if (req.method !== "POST") return send(res, 404);
     const body = await json(req, url.pathname === "/agent/transcript" ? 60_000_000 : 2_000_000);
-    if (body === undefined) return send(res, 400);
+    if (body === undefined) return url.pathname === "/agent/transcript" ? send(res, 413) : send(res, 400);
     if (url.pathname === "/agent/transcript") {
       const ok = typeof body.sessionId === "string" && SID.test(body.sessionId) && Number.isInteger(body.fromBytes) && Number.isInteger(body.toBytes)
         && Array.isArray(body.entries) && Array.isArray(body.images ?? []);
       if (!ok) return send(res, 400);
-      const r = transcripts.append(m.name, body.sessionId, { fromBytes: body.fromBytes, toBytes: body.toBytes, entries: body.entries, images: body.images ?? [] });
+      const r = transcripts.append(m.name, body.sessionId, { fromBytes: body.fromBytes, toBytes: body.toBytes, entries: body.entries, images: body.images ?? [], reset: body.reset === true });
       return send(res, r.ok ? 200 : 409, r);
     }
     if (url.pathname === "/agent/ping") return send(res, 200, { ok: true });
@@ -134,7 +134,7 @@ export async function startHubServer(o: HubServerOpts) {
       const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
       if (req.method === "GET" && tm) {
         const [mach, sid] = [decodeURIComponent(tm[1]), decodeURIComponent(tm[2])];
-        if (!SID.test(mach) || !SID.test(sid)) return send(res, 404);
+        if (!MACHINE.test(mach) || !SID.test(sid)) return send(res, 404);
         if (tm[3] === "transcript") {
           const after = Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0);
           return send(res, 200, transcripts.read(mach, sid, after, 2000));

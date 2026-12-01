@@ -63,7 +63,7 @@ const link = config.hubUrl && token
   : undefined;
 if (link) {
   feed = new TranscriptFeed({
-    state, roots, log,
+    state, roots, log, secrets: () => (token ? [token] : []),
     cursors: async () => { const r = await link.request("GET", "/agent/transcript-cursors"); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
     post: async (b) => {
       const r = await link.request("POST", "/agent/transcript", b);
@@ -71,7 +71,11 @@ if (link) {
       return { status: r.status, bytes: Number(j.bytes) || 0 };
     },
   });
-  setInterval(() => void feed!.sync(), 3000).unref();
+  setInterval(() => {
+    // Si al conectar no se pudieron pedir los cursores, se reintenta acá.
+    if (link.isConnected() && !feed!.ready()) void feed!.connected().catch((e) => log(`conversación: ${(e as Error).message}`));
+    void feed!.sync();
+  }, 3000).unref();
 }
 let soon: NodeJS.Timeout | undefined;
 const syncSoon = () => { if (soon) clearTimeout(soon); soon = setTimeout(() => void feed?.sync(), 400); };

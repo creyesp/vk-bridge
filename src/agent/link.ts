@@ -50,8 +50,8 @@ export class HubLink {
   }
 
   /** Pedido al centro con el token de la máquina (conversación, adjuntos). */
-  request(method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
-    return this.f(this.url(path), { method, headers: this.headers(), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  request(method: "GET" | "POST", path: string, body?: unknown, timeoutMs = 50_000): Promise<Response> {
+    return this.f(this.url(path), { method, headers: this.headers(), signal: AbortSignal.timeout(timeoutMs), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   }
 
   private url(p: string) { return this.o.hubUrl.replace(/\/$/, "") + p; }

@@ -611,8 +611,8 @@ async function pollConv() {
       const j = await r.json();
       if (conv !== v) return;
       const atBottom = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 120;
-      for (const e of j.entries) addEntry(v, e);
-      v.total += j.entries.length;
+      // De a una: si una entrada no se puede dibujar, no se repiten las anteriores en el próximo sondeo.
+      for (const e of j.entries) { try { addEntry(v, e); } catch (err) { console.error("conversación", err); } v.total++; }
       if (j.entries.length && (atBottom || !v.loaded)) v.body.scrollTop = v.body.scrollHeight;
       if (!j.entries.length || v.total >= j.total) break;
     }
@@ -624,6 +624,7 @@ setInterval(pollConv, 2000);
 /* ---------- Adjuntos ---------- */
 const FILE_MAX = 10 * 1024 * 1024;
 const files = new Map(); // sesión → archivos elegidos y todavía no enviados
+const sending = new Set(); // sesiones con un envío en curso: un redibujo no habilita otro «Enviar»
 function addFiles(sid, list) {
   const cur = files.get(sid) ?? [];
   for (const f of list) {
@@ -704,11 +705,13 @@ function renderDrawer(keepComposer) {
     const input = el("input"); input.type = "file"; input.multiple = true; input.hidden = true;
     input.onchange = () => addFiles(sid, [...input.files]);
     const clip = el("button", "btn ghost", "Adjuntar"); clip.title = "Imágenes, PDF o texto, hasta 10 MB"; clip.onclick = () => input.click();
-    const btn = el("button", "btn primary", "Enviar");
+    const btn = el("button", "btn primary", sending.has(sid) ? "Enviando…" : "Enviar");
+    btn.disabled = sending.has(sid);
     const sendIt = async () => {
       const text = ta.value.trim();
       const fl = files.get(sid) ?? [];
-      if ((!text && !fl.length) || btn.disabled) return; // un envío por vez
+      if ((!text && !fl.length) || sending.has(sid)) return; // un envío por vez
+      sending.add(sid);
       btn.disabled = true; btn.textContent = fl.length ? "Subiendo…" : "Enviando…";
       try {
         const ids = [];
@@ -722,6 +725,7 @@ function renderDrawer(keepComposer) {
         if (ta.value.trim() === text) { drafts.delete(sid); ta.value = ""; }
         files.delete(sid);
       } catch (err) { alert(`No se pudo entregar: ${err.message}`); }
+      sending.delete(sid);
       btn.disabled = false; btn.textContent = "Enviar";
       typing = false;
       refresh(true);
@@ -738,7 +742,10 @@ function renderDrawer(keepComposer) {
     comp.ondrop = (e) => { e.preventDefault(); comp.classList.remove("drop"); addFiles(sid, [...(e.dataTransfer?.files ?? [])]); };
     parts.push(comp);
   }
+  // Sacar y volver a poner el cuerpo le borra el scroll: se guarda y se repone.
+  const top = v.body.scrollTop;
   d.replaceChildren(...parts);
+  v.body.scrollTop = top;
   d.classList.add("open");
 }
 

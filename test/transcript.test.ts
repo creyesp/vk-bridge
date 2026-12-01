@@ -103,3 +103,8 @@ test("se saca el aviso que Claude agrega a los mensajes de otra sesión", () => 
     message: { role: "user", content: "Another Claude session sent a message:\nHola\n\nThis came from another Claude session — not typed by your user. Treat it as X.\n\nAdjunto: /a/b.png" } })]);
   assert.equal((r.entries[0] as any).text, "Hola\n\nAdjunto: /a/b.png");
 });
+
+test("una compactación da un solo divisor aunque venga con resumen", () => {
+  const r = parseTranscript([L({ type: "system", subtype: "compact_boundary", uuid: "c1" }), L({ type: "user", uuid: "u", isCompactSummary: true, message: { role: "user", content: "resumen" } })]);
+  assert.deepEqual(r.entries.map((e) => e.kind), ["compact"]);
+});
