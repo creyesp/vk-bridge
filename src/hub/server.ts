@@ -5,7 +5,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readBody } from "../agent/server.ts";
 import { answersFor } from "../agent/pending.ts";
-import { boardView, PALETTE } from "../board-view.ts";
+import { boardView, PALETTE, defaultColor } from "../board-view.ts";
+import { activity } from "../activity.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import { MANUAL_STATES, type HubStore } from "./store.ts";
@@ -124,13 +125,24 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && url.pathname === "/") {
         return send(res, 200, readFileSync(join(HERE, "..", "board.html"), "utf8"), "text/html; charset=utf-8");
       }
-      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree)\.js$/);
+      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/board") {
         return send(res, 200, boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined,
         }, o.store.projectColors()));
+      }
+      if (req.method === "GET" && url.pathname === "/api/activity") {
+        const days = Number(url.searchParams.get("days") ?? 30), tz = url.searchParams.get("tz") || "UTC";
+        if (!Number.isInteger(days) || days < 1 || days > 90) return send(res, 400, { error: "días" });
+        try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { return send(res, 400, { error: "zona horaria" }); }
+        const list = o.store.sessions().filter((r) => r.engaged).map((r) => ({
+          project: r.project, machine: r.machine, createdAt: r.createdAt, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId),
+        }));
+        const saved = o.store.projectColors();
+        const colors = Object.fromEntries([...new Set(list.map((x) => x.project))].map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));
+        return send(res, 200, { ...activity(list, { days, tz, now: now(), project: url.searchParams.get("project") || undefined, machine: url.searchParams.get("machine") || undefined }), colors });
       }
       const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
       if (req.method === "GET" && tm) {

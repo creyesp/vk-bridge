@@ -80,3 +80,14 @@ test("I3: reset empieza una conversación nueva y guarda la anterior aparte", ()
   assert.deepEqual(s.read("mac", "s1", 0, 10).entries.map((e: any) => e.uuid), ["x"]);
   assert.ok(readdirSync(join(d, "hub-transcripts", "mac")).some((f) => /^s1\.\d+\.jsonl$/.test(f)));
 });
+
+test("summary resume la conversación guardada y la recalcula cuando llegan entradas nuevas", async () => {
+  const { summarize } = await import("../../src/activity.ts");
+  const dir = mkdtempSync(join(tmpdir(), "vkt-"));
+  const st = new TranscriptStore(dir);
+  assert.equal(st.summary("mac", "S1"), undefined);
+  st.append("mac", "S1", { fromBytes: 0, toBytes: 10, entries: [{ kind: "user", at: "2026-12-01T10:00:00Z" }, { kind: "assistant", at: "2026-12-01T10:03:00Z" }], images: [] });
+  assert.deepEqual(st.summary("mac", "S1"), summarize([{ kind: "user", at: "2026-12-01T10:00:00Z" }, { kind: "assistant", at: "2026-12-01T10:03:00Z" }]));
+  st.append("mac", "S1", { fromBytes: 10, toBytes: 20, entries: [{ kind: "user", at: "2026-12-01T11:00:00Z" }], images: [] });
+  assert.equal(st.summary("mac", "S1")?.userCount, 2);
+});

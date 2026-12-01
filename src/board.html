@@ -97,6 +97,34 @@
   .tag { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
   .st-working { color: var(--working); } .st-yours { color: var(--yours); } .st-done { color: var(--done); } .st-waiting { color: var(--waiting); } .st-error { color: var(--error); }
   .empty { color: var(--faint); padding: 8px 4px; font-size: 13px; }
+  /* Actividad */
+  .act { display: flex; flex-direction: column; gap: 22px; max-width: 1100px; }
+  .act-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .act-bar .note { margin: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); box-shadow: var(--shadow); border-radius: 12px; padding: 12px 14px; }
+  .tile .v { font-size: 22px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .tile .k { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .chart { background: var(--panel); box-shadow: var(--shadow); border-radius: 12px; padding: 14px 16px 10px; }
+  .chart h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; } .chart .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+  .plot { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; align-items: end; border-bottom: 1px solid var(--line); }
+  .plot .daycol { height: 100%; display: flex; flex-direction: column-reverse; gap: 2px; cursor: default; padding: 0 1px; }
+  .plot .daycol:hover { background: var(--hover); border-radius: 4px 4px 0 0; }
+  .plot .seg-b { background: var(--pc, var(--muted)); border-radius: 0; min-height: 2px; }
+  .plot .daycol .seg-b:last-child { border-radius: 4px 4px 0 0; }
+  .plot .grid { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); pointer-events: none; }
+  .plot .grid span { position: absolute; right: 0; top: -16px; font-size: 11px; color: var(--faint); }
+  .xaxis { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; font-size: 11px; color: var(--faint); margin-top: 4px; white-space: nowrap; }
+  .xaxis span { overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+  .legend .it { display: inline-flex; align-items: center; gap: 6px; } .legend .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--pc); }
+  .legend b { color: var(--ink); font-weight: 500; }
+  .multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .multiples .seg-b { background: var(--muted); }
+  .tip { position: fixed; z-index: 50; pointer-events: none; background: var(--popover, var(--panel)); color: var(--ink); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.22), 0 0 0 1px var(--line); padding: 8px 10px; font-size: 12.5px; min-width: 150px; }
+  .tip .d { font-weight: 600; margin-bottom: 4px; } .tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; } .tip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .tip .sw { width: 8px; height: 8px; border-radius: 2px; background: var(--pc); }
+  table.act-table { border-collapse: collapse; font-size: 13px; width: 100%; } .act-table th, .act-table td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; } .act-table th:first-child, .act-table td:first-child { text-align: left; } .act-table th { color: var(--muted); font-weight: 500; }
 
   /* Lista */
   table.list { width: 100%; border-collapse: collapse; }
@@ -240,7 +268,7 @@
 <main>
   <div class="top">
     <h1>Sesiones</h1>
-    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button></div>
+    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button><button data-v="activity">Actividad</button></div>
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
     <span id="status">…</span>
     <button class="btn primary" id="newBtn">Nueva sesión</button>
@@ -268,6 +296,7 @@
 import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
+import { fmtDuration, projectTotals, stacks, axisLabels } from "/web/activity-view.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -473,6 +502,91 @@ function manualEl(c, sid) {
   const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); };
   const done = el("button", "btn ghost", "Marcar terminada"); done.onclick = () => setManual(sid, "done");
   box.append(el("span", "lbl", "Marcar:"), wait, done);
+  return box;
+}
+
+/* ---------- Actividad ---------- */
+const act = { days: Number(localStorage.getItem("vkb:actDays")) || 30, table: false, data: null, key: "", at: 0, loading: false };
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+function loadActivity() {
+  const q = new URLSearchParams({ days: String(act.days), tz: TZ });
+  if (state.f.project) q.set("project", state.f.project);
+  if (state.f.machine) q.set("machine", state.f.machine);
+  const key = q.toString();
+  if (act.loading || (act.key === key && Date.now() - act.at < 60_000)) return;
+  act.loading = true;
+  fetch(`/api/activity?${key}`).then((r) => r.json()).then((d) => { act.data = d; act.key = key; act.at = Date.now(); })
+    .catch(() => { act.data = null; }).finally(() => { act.loading = false; if (state.view === "activity") render(false); });
+}
+let tipEl = null;
+function showTip(e, rows, title) {
+  if (!tipEl) { tipEl = el("div", "tip"); document.body.append(tipEl); }
+  tipEl.replaceChildren(el("div", "d", title), ...rows);
+  const x = Math.min(e.clientX + 14, innerWidth - tipEl.offsetWidth - 8), y = Math.max(8, e.clientY - tipEl.offsetHeight - 10);
+  tipEl.style.left = `${x}px`; tipEl.style.top = `${y}px`; tipEl.style.display = "block";
+}
+const hideTip = () => { if (tipEl) tipEl.style.display = "none"; };
+const tipRow = (label, value, color) => { const r = el("div", "r"); const a = el("span"); if (color) a.append(el("span", `sw pc-${color}`)); a.append(el("span", null, label)); r.append(a, el("span", null, value)); return r; };
+const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" });
+/** Escala con un máximo «redondo» y dos líneas guía. */
+function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v); }
+function plotEl(days, height, max, segsOf, tipOf, fmtTick) {
+  const plot = el("div", "plot"); plot.style.height = `${height}px`;
+  for (const f of [0.5, 1]) { const g = el("div", "grid"); g.style.bottom = `${f * 100}%`; g.append(el("span", null, fmtTick(max * f))); plot.append(g); }
+  for (const d of days) {
+    const col = el("div", "daycol");
+    for (const sg of segsOf(d)) { const b = el("div", `seg-b${sg.color ? ` pc-${sg.color}` : ""}`); b.style.height = `${(sg.v / max) * 100}%`; col.append(b); }
+    col.onmousemove = (e) => showTip(e, tipOf(d), longDate(d.date)); col.onmouseleave = hideTip;
+    plot.append(col);
+  }
+  const ax = el("div", "xaxis"); for (const l of axisLabels(days.map((d) => d.date))) ax.append(el("span", null, l));
+  const w = el("div"); w.append(plot, ax); return w;
+}
+function renderActivity() {
+  loadActivity();
+  const box = el("div", "act");
+  const bar = el("div", "act-bar");
+  const seg = el("div", "seg");
+  for (const n of [7, 30, 90]) { const b = el("button", n === act.days ? "on" : "", `${n} días`); b.onclick = () => { act.days = n; localStorage.setItem("vkb:actDays", String(n)); render(false); }; seg.append(b); }
+  const tbl = el("button", "btn ghost", act.table ? "Ver gráficos" : "Ver tabla"); tbl.onclick = () => { act.table = !act.table; render(false); };
+  bar.append(seg, tbl, el("span", "note", "Horas activas: tiempo del agente trabajando, sin las esperas de más de 10 min."));
+  box.append(bar);
+  const d = act.data;
+  if (!d) { box.append(el("div", "empty", act.loading ? "Calculando…" : "No se pudo traer la actividad.")); return box; }
+  const tiles = el("div", "tiles");
+  const tile = (v, k) => { const t = el("div", "tile"); t.append(el("div", "v", v), el("div", "k", k)); return t; };
+  tiles.append(tile(String(d.totals.sessions), "sesiones con actividad"), tile(String(d.totals.started), "arrancadas"), tile(String(d.totals.finished), "terminadas por mí"),
+    tile(fmtDuration(d.totals.activeMs), "horas activas"), tile(fmtDuration(d.median.activeMs), "activo por sesión (típico)"),
+    tile(fmtDuration(d.median.spanMs), "de punta a punta (típico)"), tile(String(Math.round(d.median.userMessages * 10) / 10), "mensajes tuyos por sesión (típico)"));
+  box.append(tiles);
+  if (act.table) {
+    const t = el("table", "act-table"); const hr = el("tr");
+    for (const h of ["Día", "Arrancadas", "Trabajadas", "Terminadas", "Horas activas"]) hr.append(el("th", null, h));
+    t.append(hr);
+    for (const x of [...d.days].reverse()) { const tr = el("tr"); tr.append(el("td", null, longDate(x.date)), el("td", null, String(x.started)), el("td", null, String(x.worked)), el("td", null, String(x.finished)), el("td", null, fmtDuration(x.activeMs))); t.append(tr); }
+    const c = el("div", "chart"); c.append(t); box.append(c); return box;
+  }
+  const st = stacks(d.days), totals = projectTotals(d.days), max = niceMax(st.max);
+  const colorOf = (p) => d.colors?.[p] ?? "slate";
+  const hours = el("div", "chart");
+  hours.append(el("h3", null, "Horas activas por día"), el("div", "sub", "Por proyecto, con su color."));
+  hours.append(plotEl(st.days.map((x) => ({ ...x, date: x.date })), 180, max,
+    (x) => x.segments.map((s) => ({ v: s.ms, color: colorOf(s.project) })),
+    (x) => [...x.segments.map((s) => tipRow(s.project, fmtDuration(s.ms), colorOf(s.project))), tipRow("Total", fmtDuration(x.total))],
+    (v) => fmtDuration(v)));
+  const lg = el("div", "legend");
+  for (const p of totals) { const it = el("span", `it pc-${colorOf(p.project)}`); it.append(el("span", "sw"), el("span", null, p.project), el("b", null, fmtDuration(p.ms))); lg.append(it); }
+  if (!totals.length) lg.append(el("span", null, "Sin horas activas en el período."));
+  hours.append(lg);
+  box.append(hours);
+  const mult = el("div", "multiples");
+  for (const [k, title, sub] of [["started", "Arrancadas", "sesiones nuevas"], ["worked", "Trabajadas", "sesiones con actividad ese día"], ["finished", "Terminadas", "marcadas «Terminada por mí»"]]) {
+    const c = el("div", "chart"); const m = niceMax(Math.max(0, ...d.days.map((x) => x[k])));
+    c.append(el("h3", null, title), el("div", "sub", sub));
+    c.append(plotEl(d.days, 90, m, (x) => (x[k] ? [{ v: x[k] }] : []), (x) => [tipRow(title, String(x[k]))], (v) => String(Math.round(v * 10) / 10)));
+    mult.append(c);
+  }
+  box.append(mult);
   return box;
 }
 
@@ -897,7 +1011,7 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  $("#content").replaceChildren(state.view === "list" ? renderList(cards) : renderBoard(cards));
+  $("#content").replaceChildren(state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : renderBoard(cards));
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {

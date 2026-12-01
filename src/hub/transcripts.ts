@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync, renameSync, chmodSync, statSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { IMAGE_TYPES } from "../transcript.ts";
+import { summarize, type Summary } from "../activity.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** Nombre de máquina: el mismo formato que acepta el store (con puntos), pero nunca «.» ni «..». */
@@ -26,7 +27,20 @@ function write600(path: string, data: string | Buffer): void {
  */
 export class TranscriptStore {
   private dir: string;
+  private sums = new Map<string, { total: number; s: Summary }>(); // el resumen de cada conversación, mientras no cambie
   constructor(dir: string) { this.dir = dir; }
+
+  /** El resumen para la vista de actividad; undefined si el centro no tiene la conversación. */
+  summary(machine: string, sessionId: string): Summary | undefined {
+    if (!MACHINE.test(machine) || !ID.test(sessionId)) return undefined;
+    const { total } = this.meta(machine, sessionId);
+    if (!total) return undefined;
+    const k = `${machine}/${sessionId}`, hit = this.sums.get(k);
+    if (hit && hit.total === total) return hit.s;
+    const s = summarize(this.read(machine, sessionId, 0, Number.MAX_SAFE_INTEGER).entries as { kind?: string; at?: string }[]);
+    this.sums.set(k, { total, s });
+    return s;
+  }
 
   private tdir(m: string) { return join(this.dir, "hub-transcripts", m); }
   private meta(m: string, s: string): Meta {

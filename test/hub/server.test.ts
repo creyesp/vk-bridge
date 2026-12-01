@@ -393,3 +393,18 @@ test("estado manual: se pone y se saca desde el tablero, valida el estado y vuel
     assert.equal(h.store.get("mac", "S1")?.manual, undefined);
   } finally { await h.s.close(); }
 });
+
+test("actividad: suma por día desde las sesiones y conversaciones del centro; valida días y zona", async () => {
+  const h = await boot();
+  try {
+    const tok = h.store.addMachine("mac");
+    const today = new Date().toISOString();
+    await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { createdAt: today, updatedAt: today })] });
+    assert.equal((await h.board("/api/activity?days=0&tz=UTC")).status, 400);
+    assert.equal((await h.board("/api/activity?days=7&tz=No/Existe")).status, 400);
+    const r = await (await h.board("/api/activity?days=7&tz=UTC")).json();
+    assert.equal(r.days.length, 7);
+    assert.equal(r.totals.started, 1);
+    assert.equal(typeof r.colors.x, "string");
+  } finally { await h.s.close(); }
+});

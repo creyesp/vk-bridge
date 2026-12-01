@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { summarize, activity, dayKey } from "../src/activity.ts";
+
+const e = (kind: string, at: string) => ({ kind, at });
+
+test("summarize: turnos desde cada mensaje tuyo; los huecos de más de 10 min no cuentan como activos", () => {
+  const s = summarize([
+    e("compact", "2026-11-30T09:00:00Z"),
+    e("user", "2026-11-30T10:00:00Z"), e("assistant", "2026-11-30T10:02:00Z"), e("tool", "2026-11-30T10:05:00Z"),
+    e("result", "2026-11-30T10:40:00Z"), // 35 min esperando (un permiso): no es activo
+    e("assistant", "2026-11-30T10:41:00Z"),
+    e("user", "2026-12-01T09:00:00Z"), e("assistant", "2026-12-01T09:03:00Z"),
+  ]);
+  assert.equal(s.userCount, 2);
+  assert.equal(s.first, "2026-11-30T09:00:00Z");
+  assert.equal(s.last, "2026-12-01T09:03:00Z");
+  assert.deepEqual(s.turns, [{ start: "2026-11-30T10:00:00Z", activeMs: 6 * 60e3 }, { start: "2026-12-01T09:00:00Z", activeMs: 3 * 60e3 }]);
+  assert.deepEqual(s.hours, ["2026-11-30T09:00:00Z", "2026-11-30T10:00:00Z", "2026-12-01T09:00:00Z"]); // una marca por hora con actividad
+});
+
+test("dayKey usa la zona horaria pedida", () => {
+  assert.equal(dayKey("2026-12-01T02:00:00Z", "America/Montevideo"), "2026-11-30");
+  assert.equal(dayKey("2026-12-01T02:00:00Z", "UTC"), "2026-12-01");
+});
+
+test("activity: arrancadas, trabajadas, terminadas y horas por día, con medianas del período", () => {
+  const now = new Date("2026-12-01T15:00:00Z");
+  const a = { project: "os", machine: "mac", createdAt: "2026-11-30T10:00:00Z", finishedAt: "2026-12-01T12:00:00Z",
+    summary: summarize([e("user", "2026-11-30T10:00:00Z"), e("assistant", "2026-11-30T10:04:00Z"), e("user", "2026-12-01T11:00:00Z"), e("assistant", "2026-12-01T11:02:00Z")]) };
+  const b = { project: "dl", machine: "linux", createdAt: "2026-12-01T13:00:00Z",
+    summary: summarize([e("user", "2026-12-01T13:00:00Z"), e("assistant", "2026-12-01T13:10:00Z")]) };
+  const old = { project: "os", machine: "mac", createdAt: "2026-10-01T10:00:00Z" };
+  const r = activity([a, b, old], { days: 2, tz: "UTC", now });
+  assert.deepEqual(r.days.map((d) => d.date), ["2026-11-30", "2026-12-01"]);
+  assert.deepEqual(r.days.map((d) => [d.started, d.worked, d.finished, d.activeMs]), [[1, 1, 0, 4 * 60e3], [1, 2, 1, 12 * 60e3]]);
+  assert.deepEqual(r.days[1].byProject, { os: 2 * 60e3, dl: 10 * 60e3 });
+  assert.deepEqual(r.totals, { sessions: 2, started: 2, finished: 1, activeMs: 16 * 60e3 });
+  assert.equal(r.median.activeMs, 8 * 60e3); // 6 y 10 min
+  assert.equal(r.median.userMessages, 1.5);
+  assert.equal(r.median.spanMs, (25 * 60 + 2 + 10) / 2 * 60e3); // a: 25 h 2 min; b: 10 min
+});
+
+test("activity: filtra por proyecto y por máquina", () => {
+  const now = new Date("2026-12-01T15:00:00Z");
+  const s = (project: string, machine: string) => ({ project, machine, createdAt: "2026-12-01T10:00:00Z" });
+  assert.equal(activity([s("os", "mac"), s("dl", "mac"), s("os", "linux")], { days: 1, tz: "UTC", now, project: "os", machine: "mac" }).totals.started, 1);
+});
