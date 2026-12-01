@@ -262,6 +262,17 @@
   #newForm textarea { resize: vertical; }
   #newForm .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   #newForm .end { justify-content: flex-end; }
+  .cwdrow { display: flex; gap: 8px; } .cwdrow input { flex: 1; min-width: 0; }
+  .browse { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; }
+  .browse .bhead { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--side); border-bottom: 1px solid var(--line); }
+  .browse .bpath { flex: 1; min-width: 0; font: 12.5px ui-monospace, Menlo, monospace; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .browse .blist { max-height: 220px; overflow: auto; }
+  .browse .brow { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; color: var(--ink); }
+  .browse .brow:hover { background: var(--hover); }
+  .browse .brow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .browse .brow .repo { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+  .browse .brow .use { visibility: hidden; padding: 2px 8px; font-size: 12px; } .browse .brow:hover .use { visibility: visible; }
+  .browse .bmsg { padding: 10px; color: var(--muted); }
   #newBtn { margin-left: 8px; }
 </style>
 </head>
@@ -291,7 +302,8 @@
   <form method="dialog" id="newForm">
     <h2>Nueva sesión de Claude</h2>
     <label>Máquina<select id="nMachine" required></select></label>
-    <label>Carpeta<input id="nCwd" list="nFolders" required placeholder="/Users/…/Projects/repo" autocomplete="off"><datalist id="nFolders"></datalist></label>
+    <label>Carpeta<span class="cwdrow"><input id="nCwd" list="nFolders" required placeholder="/Users/…/Projects/repo" autocomplete="off"><button type="button" class="btn" id="nBrowseBtn">Explorar…</button></span><datalist id="nFolders"></datalist></label>
+    <div id="nBrowse" class="browse" hidden></div>
     <div class="two">
       <label>Modelo<select id="nModel"><option value="">Por defecto</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
       <label>Permisos<select id="nMode"><option value="default">Normal (pregunta)</option><option value="acceptEdits">Aceptar ediciones</option><option value="plan">Plan</option><option value="auto">Auto</option></select></label>
@@ -1068,11 +1080,45 @@ $("#newBtn").onclick = () => {
   const last = localStorage.getItem("vkb:newMachine");
   $("#nMachine").replaceChildren(...ms.map((m) => { const o = el("option", null, m.name); o.value = m.name; if (m.name === last) o.selected = true; return o; }));
   $("#nCwd").value = "";
+  $("#nBrowse").hidden = true;
   fillFolders();
   $("#newDlg").showModal();
   $("#nPrompt").focus();
 };
-$("#nMachine").onchange = () => { $("#nCwd").value = ""; fillFolders(); };
+$("#nMachine").onchange = () => { $("#nCwd").value = ""; fillFolders(); $("#nBrowse").hidden = true; };
+/** Recorre las carpetas de la máquina elegida (dentro de su home), para no tener que saber la ruta de antemano. */
+async function browseTo(path) {
+  const box = $("#nBrowse"); box.hidden = false;
+  const machine = $("#nMachine").value;
+  box.replaceChildren(el("div", "bmsg", "Leyendo carpetas…"));
+  let r;
+  try { r = await fetch(`/api/machines/${encodeURIComponent(machine)}/dirs?path=${encodeURIComponent(path)}`).then((x) => x.json()); }
+  catch { r = { ok: false, reason: "sin conexión con el centro" }; }
+  if (!r.ok) {
+    if (path) return browseTo(""); // una ruta escrita a mano que no sirve: se arranca del home
+    box.replaceChildren(el("div", "bmsg", r.reason ?? "No se pudo leer la carpeta.")); return;
+  }
+  const head = el("div", "bhead");
+  const up = el("button", "btn ghost", "↑ Subir"); up.type = "button"; up.disabled = !r.parent; up.onclick = () => browseTo(r.parent);
+  const use = el("button", "btn", "Usar esta"); use.type = "button"; use.onclick = () => { $("#nCwd").value = r.path; box.hidden = true; };
+  const pth = el("span", "bpath"); pth.title = r.path;
+  const ltr = el("bdi", null, r.path); ltr.dir = "ltr"; pth.append(ltr); // se recorta por la izquierda sin desordenar la ruta
+  head.append(up, pth, use);
+  const list = el("div", "blist");
+  if (!r.dirs.length) list.append(el("div", "bmsg", "No hay carpetas adentro."));
+  for (const d of r.dirs) {
+    const row = el("div", "brow"); const full = `${r.path}/${d.name}`;
+    row.append(el("span", "nm", `📁 ${d.name}`));
+    if (d.repo) row.append(el("span", "repo", "repo"));
+    const pick = el("button", "btn use", "Elegir"); pick.type = "button";
+    pick.onclick = (e) => { e.stopPropagation(); $("#nCwd").value = full; box.hidden = true; };
+    row.append(pick);
+    row.onclick = () => browseTo(full);
+    list.append(row);
+  }
+  box.replaceChildren(head, list);
+}
+$("#nBrowseBtn").onclick = () => { const box = $("#nBrowse"); if (!box.hidden) { box.hidden = true; return; } const v = $("#nCwd").value.trim(); browseTo(v.startsWith("/") ? v : ""); };
 $("#nCancel").onclick = () => $("#newDlg").close();
 $("#newForm").onsubmit = async (e) => {
   e.preventDefault();

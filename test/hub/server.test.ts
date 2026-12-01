@@ -408,3 +408,19 @@ test("actividad: suma por día desde las sesiones y conversaciones del centro; v
     assert.equal(typeof r.colors.x, "string");
   } finally { await h.s.close(); }
 });
+
+test("carpetas de una máquina: el centro se las pide y devuelve la lista que contesta", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [] });
+  try {
+    const list = { path: "/Users/x/Projects", parent: "/Users/x", dirs: [{ name: "wildfi-os", repo: true }] };
+    const a = fakeAgent(h.base, tok, (c) => (c.type === "list-dirs" ? { ok: true, data: list } : { ok: true }));
+    await until(() => h.bus.connected("mac"));
+    const r = await (await h.board("/api/machines/mac/dirs?path=%2FUsers%2Fx%2FProjects")).json();
+    assert.deepEqual(r, { ok: true, ...list });
+    assert.deepEqual(a.got[0], { type: "list-dirs", path: "/Users/x/Projects", id: a.got[0].id });
+    assert.equal((await h.board("/api/machines/nadie/dirs")).status, 404);
+    a.stop();
+  } finally { await h.s.close(); }
+});

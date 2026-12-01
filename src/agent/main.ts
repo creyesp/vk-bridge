@@ -13,6 +13,7 @@ import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
 import { TranscriptFeed } from "./transcript-feed.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
+import { listDirs } from "./dirs.ts";
 import { execFile } from "node:child_process";
 import { handleEvent } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken } from "./config.ts";
@@ -45,6 +46,10 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
     return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date());
+  }
+  if (c.type === "list-dirs") {
+    const r = listDirs(String(c.path ?? ""), homedir());
+    return r.ok ? { ok: true, data: r } : r;
   }
   if (c.type === "create-session") {
     const port = Number(process.env.VK_BRIDGE_AGENT_PORT ?? 13302);

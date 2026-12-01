@@ -104,7 +104,7 @@ export async function startHubServer(o: HubServerOpts) {
       return send(res, 200, { ok: true });
     }
     const r = url.pathname.match(/^\/agent\/commands\/([^/]+)\/result$/);
-    if (r) return send(res, o.bus.settle(m.name, decodeURIComponent(r[1]), body.ok ? { ok: true } : { ok: false, reason: String(body.reason ?? "error") }) ? 200 : 404, {});
+    if (r) return send(res, o.bus.settle(m.name, decodeURIComponent(r[1]), body.ok ? (body.data !== undefined ? { ok: true, data: body.data } : { ok: true }) : { ok: false, reason: String(body.reason ?? "error") }) ? 200 : 404, {});
     return send(res, 404);
   };
 
@@ -132,6 +132,13 @@ export async function startHubServer(o: HubServerOpts) {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined,
         }, o.store.projectColors()));
+      }
+      const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
+      if (req.method === "GET" && dm) {
+        const name = decodeURIComponent(dm[1]);
+        if (!o.store.machine(name)) return send(res, 404, { ok: false, reason: "máquina inexistente" });
+        const r = await o.bus.send(name, { type: "list-dirs", path: (url.searchParams.get("path") ?? "").slice(0, 4096) }, 10_000);
+        return send(res, 200, r.ok ? { ok: true, ...(r.data as object) } : r);
       }
       if (req.method === "GET" && url.pathname === "/api/activity") {
         const days = Number(url.searchParams.get("days") ?? 30), tz = url.searchParams.get("tz") || "UTC";
