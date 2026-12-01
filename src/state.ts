@@ -27,6 +27,8 @@ export type SessionRecord = {
   /** Tuvo al menos un prompt o una respuesta; las sesiones internas de la app no. */
   engaged: boolean;
   messages: SentMessage[];
+  /** Ruta local del transcript de Claude Code; nunca viaja al centro. */
+  transcriptPath?: string;
 };
 
 const STATUSES: Status[] = ["In progress", "In review", "Done"];

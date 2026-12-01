@@ -18,6 +18,9 @@ export type HubLinkOpts = {
   pingMs?: number;
   /** Sin bytes del centro por este tiempo, el stream se da por muerto (default 45 s). */
   silenceMs?: number;
+  /** Después del snapshot de cada conexión, y cuando se pierde. */
+  onConnect?: () => void | Promise<void>;
+  onDisconnect?: () => void;
 };
 
 /** La conexión saliente del agente con el centro: snapshot al conectar, cambios por POST y pedidos por SSE. */
@@ -44,6 +47,11 @@ export class HubLink {
   push(s: PublicSession): void {
     if (!this.connected) return;
     void this.post("/agent/sessions", { session: s }).catch(() => {});
+  }
+
+  /** Pedido al centro con el token de la máquina (conversación, adjuntos). */
+  request(method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+    return this.f(this.url(path), { method, headers: this.headers(), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   }
 
   private url(p: string) { return this.o.hubUrl.replace(/\/$/, "") + p; }
@@ -90,6 +98,7 @@ export class HubLink {
         if (!this.running) break;
         this.log(unauthorized ? "token rechazado por el centro" : `sin conexión con el centro (${(err as Error).message})`);
       }
+      if (this.connected) this.o.onDisconnect?.();
       this.connected = false;
       this.stopPing();
       if (!this.running) break;
@@ -107,6 +116,7 @@ export class HubLink {
       if (!res.ok) throw new Error(`snapshot rechazado (HTTP ${res.status})`);
       this.startPing();
       this.log("conectado con el centro");
+      void Promise.resolve(this.o.onConnect?.()).catch((e) => this.log(`al conectar: ${(e as Error).message}`));
       return;
     }
     if (event !== "command") return;

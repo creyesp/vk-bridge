@@ -226,6 +226,6 @@ export async function startHubServer(o: HubServerOpts) {
 
 /** Defensa: aunque un agente mande socket o token, el centro no los guarda. */
 function clean(s: any): PublicSession {
-  const { socket: _s, token: _t, archived: _a, machine: _m, ...rest } = s ?? {};
+  const { socket: _s, token: _t, archived: _a, machine: _m, transcriptPath: _p, ...rest } = s ?? {};
   return { ...rest, canMessage: !!rest.canMessage };
 }

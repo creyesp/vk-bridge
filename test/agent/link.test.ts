@@ -119,3 +119,21 @@ test("I4: si el stream queda en silencio, el agente lo corta y reconecta", async
     await until(() => conns >= 2);
   } finally { link.stop(); await new Promise<void>((ok) => { srv.close(() => ok()); srv.closeAllConnections(); }); }
 });
+
+test("avisa al conectar y al perder el centro, y deja pedir rutas con su token", async () => {
+  const hub = fakeHub(); const port = await hub.listen();
+  const ev: string[] = [];
+  const link = new HubLink({ hubUrl: `http://127.0.0.1:${port}`, token: "vkm_x", machine: "mac",
+    snapshot: () => ({ mode: "present", sessions: [] }), handle: async () => ({ ok: true }), backoff: () => 5000,
+    onConnect: () => { ev.push("on"); }, onDisconnect: () => { ev.push("off"); } });
+  try {
+    link.start();
+    await until(() => ev.includes("on"));
+    const r = await link.request("POST", "/agent/transcript", { a: 1 });
+    assert.equal(r.status, 200);
+    const p = hub.posts.find((x) => x.path === "/agent/transcript")!;
+    assert.equal(p.auth, "Bearer vkm_x"); assert.deepEqual(p.body, { a: 1 });
+    await hub.close();
+    await until(() => ev.includes("off"));
+  } finally { link.stop(); }
+});

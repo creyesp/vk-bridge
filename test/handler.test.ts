@@ -132,3 +132,10 @@ test("al cargar, un proyecto «Sin repo» se vuelve a calcular", () => {
   writeFileSync(p, JSON.stringify({ S8: { agent: "claude", cwd: "/home/x/datalake", project: "Sin repo", title: "[Claude] hola", titleGeneric: false, status: "In review" } }));
   assert.equal(State.load(p, { resolveProjectName: () => "datalake" }).get("S8")!.project, "datalake");
 });
+
+test("guarda la ruta del transcript de la sesión principal, no la de un subagente", () => {
+  const d = deps();
+  handleEvent(ev("SessionStart", { transcript_path: "/t/S1.jsonl" }), d);
+  handleEvent(ev("PostToolUse", { transcript_path: "/t/sub.jsonl", agent_id: "ag1" }), d);
+  assert.equal(d.state.get("S1")!.transcriptPath, "/t/S1.jsonl");
+});

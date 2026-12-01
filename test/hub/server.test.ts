@@ -85,11 +85,12 @@ test("snapshot del agente aparece en el tablero con su máquina y sin secretos",
   const h = await boot();
   const tok = h.store.addMachine("mac");
   try {
-    assert.equal((await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { token: "nunca" })] })).status, 200);
+    assert.equal((await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { token: "nunca", transcriptPath: "/ruta/secreta" })] })).status, 200);
     const b = await (await h.board("/api/board")).json();
     const card = b.columns[1].cards[0];
     assert.equal(card.machine, "mac");
     assert.ok(!JSON.stringify(b).includes("nunca"));
+    assert.ok(!JSON.stringify(b).includes("/ruta/secreta"));
     assert.equal((await h.agentPost(tok, "/agent/sessions", { session: SES("S2") })).status, 200);
     assert.equal((await (await h.board("/api/board")).json()).columns[1].cards.length, 2);
   } finally { await h.s.close(); }

@@ -1,4 +1,5 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { State } from "../state.ts";
@@ -9,6 +10,8 @@ import type { HandlerDeps } from "../handler.ts";
 import { PendingRegistry } from "./pending.ts";
 import { startAgentServer, deliverToSession } from "./server.ts";
 import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
+import { TranscriptFeed } from "./transcript-feed.ts";
+import { saveAttachment, withAttachments } from "./attachments.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken } from "./config.ts";
 
 /** Arranque del agente de esta máquina: node src/agent/main.ts */
@@ -24,22 +27,59 @@ const deps: HandlerDeps = {
 const pending = new PendingRegistry();
 const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId) }));
 
+const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
+const FILE_MAX = 10 * 1024 * 1024;
+
 const handle = async (c: HubCommand): Promise<CommandResult> => {
-  if (c.type === "message") return deliverToSession(state, c.sessionId, c.text, deliverMessage, () => new Date());
+  if (c.type === "message") {
+    const paths: string[] = [];
+    for (const a of c.attachments ?? []) {
+      const r = await link!.request("GET", `/agent/files/${encodeURIComponent(a.id)}`);
+      if (!r.ok) return { ok: false, reason: "no se pudo bajar el adjunto" };
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > FILE_MAX) return { ok: false, reason: "el archivo pasa de 10 MB" };
+      paths.push(saveAttachment(inbox, c.sessionId, a.name, buf));
+    }
+    if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
+    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date());
+  }
   if (c.type === "decision") return pending.resolve(c.requestId, c.decision) === "ok" ? { ok: true } : { ok: false, reason: "el pedido ya no está" };
   if (c.type === "set-mode") { config = { ...config, mode: c.mode }; saveAgentConfig(dir, config); log(`modo: ${c.mode}`); return { ok: true }; }
   return { ok: false, reason: "pedido desconocido" };
 };
 
+// Raíces de configuración de Claude Code de esta persona (~/.claude, ~/.claude-personal, CLAUDE_CONFIG_DIR).
+const roots = [...new Set([
+  ...(process.env.CLAUDE_CONFIG_DIR ? [process.env.CLAUDE_CONFIG_DIR] : []),
+  ...readdirSync(homedir()).filter((d) => /^\.claude[\w-]*$/.test(d)).map((d) => join(homedir(), d)),
+])];
+
 const token = readAgentToken(dir);
+let feed: TranscriptFeed | undefined;
 const link = config.hubUrl && token
-  ? new HubLink({ hubUrl: config.hubUrl, token, machine: config.machine, snapshot: () => ({ mode: config.mode, sessions: sessionsNow() }), handle, log })
+  ? new HubLink({ hubUrl: config.hubUrl, token, machine: config.machine, snapshot: () => ({ mode: config.mode, sessions: sessionsNow() }), handle, log,
+      onConnect: async () => { await feed?.connected(); void feed?.sync(); },
+      onDisconnect: () => feed?.disconnected() })
   : undefined;
+if (link) {
+  feed = new TranscriptFeed({
+    state, roots, log,
+    cursors: async () => { const r = await link.request("GET", "/agent/transcript-cursors"); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
+    post: async (b) => {
+      const r = await link.request("POST", "/agent/transcript", b);
+      const j: any = await r.json().catch(() => ({}));
+      return { status: r.status, bytes: Number(j.bytes) || 0 };
+    },
+  });
+  setInterval(() => void feed!.sync(), 3000).unref();
+}
+let soon: NodeJS.Timeout | undefined;
+const syncSoon = () => { if (soon) clearTimeout(soon); soon = setTimeout(() => void feed?.sync(), 400); };
 
 const s = await startAgentServer({
   port: Number(process.env.VK_BRIDGE_AGENT_PORT ?? 13302), state, deps, pending,
   getMode: () => config.mode, waitAwayMs: Number(process.env.VK_BRIDGE_WAIT_AWAY ?? 540) * 1000,
-  onChange: (x) => link?.push(x), hubConnected: () => !!link?.isConnected(), log,
+  onChange: (x) => { link?.push(x); syncSoon(); }, hubConnected: () => !!link?.isConnected(), log,
 });
 log(`agente «${config.machine}» escuchando en http://${s.address.address}:${s.address.port}${link ? ` · centro ${config.hubUrl}` : " · sin centro (falta agent join)"}`);
 link?.start();

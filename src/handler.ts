@@ -33,6 +33,7 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
   if (["UserPromptSubmit", "Stop", "StopFailure", "Notification"].includes(e.hook_event_name)) rec.engaged = true;
   if (e.env.messagingSocket) rec.socket = e.env.messagingSocket;
   if (e.env.messagingToken) rec.token = e.env.messagingToken;
+  if (e.transcript_path && !e.agent_id) rec.transcriptPath = e.transcript_path;
   if (e.hook_event_name === "SessionStart") {
     rec.ended = false; rec.endedAt = undefined;
     rec.branch = d.branchOf(e.cwd) ?? rec.branch;
