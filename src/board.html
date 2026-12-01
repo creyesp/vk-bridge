@@ -97,6 +97,20 @@
   .tag { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
   .st-working { color: var(--working); } .st-yours { color: var(--yours); } .st-done { color: var(--done); } .st-waiting { color: var(--waiting); } .st-error { color: var(--error); }
   .empty { color: var(--faint); padding: 8px 4px; font-size: 13px; }
+  .chip.on { color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+  .archnote { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  /* Coordinadora */
+  .card.coord { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--yours) 55%, transparent), var(--shadow); }
+  .coordtag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--yours); margin-bottom: 4px; }
+  .coordtag svg { width: 12px; height: 12px; }
+  .kidsum { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; color: var(--muted); }
+  .drawer.wide { width: min(1280px, 100vw); }
+  .dcols { display: flex; flex: 1; min-height: 0; }
+  .dmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .kids { width: 400px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: 14px 16px; background: var(--bg); }
+  .kids h3 { margin: 0 0 4px; font-size: 14px; } .kids .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+  .kids .card { margin-bottom: 10px; } .kids .lvl2 { margin-left: 16px; }
+  @media (max-width: 900px) { .dcols { flex-direction: column; } .kids { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; } }
   /* Actividad */
   .act { display: flex; flex-direction: column; gap: 22px; max-width: 1100px; }
   .act-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -328,6 +342,7 @@ const ICON = {
   yours: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5"/><path d="M8 11h.01"/>',
   done: '<path d="M3 8.5l3 3 7-7"/>',
   waiting: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',
+  coord: '<circle cx="8" cy="4" r="1.8"/><circle cx="3.5" cy="12" r="1.8"/><circle cx="12.5" cy="12" r="1.8"/><path d="M8 5.8v2.4M8 8.2 4.6 10.6M8 8.2l3.4 2.4"/>',
   caret: '<path d="M6 4l4 4-4 4"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   chev: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
@@ -337,7 +352,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { view: localStorage.getItem("vkb:view") || "board", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { archived: false, view: localStorage.getItem("vkb:view") || "board", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -473,6 +488,13 @@ function chip(key, label, options) {
   }
   return c;
 }
+/** Ver las archivadas: el mismo tablero, solo con lo archivado y sin límite de fecha. */
+function archBtn() {
+  const b = el("button", `chip${state.archived ? " on" : ""}`, state.archived ? "Archivadas ✓" : "Archivadas");
+  b.title = state.archived ? "Volver a las sesiones activas" : "Ver las sesiones archivadas";
+  b.onclick = (e) => { e.stopPropagation(); state.archived = !state.archived; select(""); refresh(true); };
+  return b;
+}
 function renderFilters() {
   const cards = allCards();
   const uniq = (k) => [...new Set(cards.map((c) => c[k]))].sort().map((v) => [v, v]);
@@ -484,6 +506,7 @@ function renderFilters() {
     chip("project", "Proyecto", uniq("project")),
     chip("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
     chip("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]]),
+    archBtn(),
     clear,
   );
 }
@@ -500,13 +523,16 @@ async function setManual(sid, state, note = "") {
 /** Debajo del título: el estado que puso la persona, o los botones para ponerlo. */
 function manualEl(c, sid) {
   const box = el("div", "manual");
+  const co = el("button", "btn ghost", c.coordinator ? "Dejar de coordinar" : "Es coordinadora");
+  co.title = "Una sesión coordinadora orquesta a otras: el panel la muestra al lado de sus hijas.";
+  co.onclick = async () => { await post(`/api/sessions/${sid}/coordinator`, { on: !c.coordinator }); refresh(true); };
   const m = c.manual;
   if (m) {
     const now = el("span", `now ${m.state}`);
     now.append(svg(m.state), el("span", null, m.state === "waiting" ? `Esperando a otros${m.note ? `: ${m.note}` : ""}` : `Terminada por mí${m.note ? `: ${m.note}` : ""}`));
     const off = el("button", "btn ghost", "Quitar");
     off.onclick = () => setManual(sid, null);
-    box.append(now, el("span", "lbl", ago(m.at)), off);
+    box.append(now, el("span", "lbl", ago(m.at)), off, co);
     return box;
   }
   if (noteFor === sid) {
@@ -524,7 +550,7 @@ function manualEl(c, sid) {
   }
   const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); typing = true; }; // mientras está abierto, el refresco no lo redibuja
   const done = el("button", "btn ghost", "Marcar terminada"); done.onclick = () => setManual(sid, "done");
-  box.append(el("span", "lbl", "Marcar:"), wait, done);
+  box.append(el("span", "lbl", "Marcar:"), wait, done, co);
   return box;
 }
 
@@ -619,10 +645,19 @@ function cardEl(c) {
   const card = el("button", `card pc-${colorOf(c.project)}${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
   if (c.col === "yours") card.append(el("span", "dot"));
   card.append(el("div", "proj", c.project));
+  if (c.coordinator) {
+    const kids = descendants(c), n = kidCounts(kids);
+    card.classList.add("coord");
+    const t = el("div", "coordtag"); t.append(svg("coord"), el("span", null, `Coordina ${kids.length} ${kids.length === 1 ? "sesión" : "sesiones"}`));
+    card.append(t);
+    var kidLine = el("div", "kidsum");
+    for (const [k, label, cls] of [["working", "trabajando", "st-working"], ["yours", "te tocan", "st-yours"], ["waiting", "esperando", "st-waiting"], ["done", "terminadas", "st-done"]]) if (n[k]) kidLine.append(el("span", cls, `${n[k]} ${label}`));
+  }
   const mom = parentCard(c);
   if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
   card.append(el("div", "ttl", cleanTitle(c.title)));
   if (c.col === "waiting" && c.manual?.note) card.append(el("div", "mnote", c.manual.note));
+  if (c.coordinator && kidLine?.childNodes.length) card.append(kidLine);
   const foot = el("div", "foot");
   foot.append(svg("agent"), el("span", st.cls, st.text), el("span", "sep", "·"), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
@@ -643,6 +678,22 @@ function renderBoard(cards) {
     board.append(col);
   }
   return board;
+}
+/** Las sesiones que lanzó (y las que lanzaron esas), con su nivel. */
+function descendants(c) {
+  const all = allCards(), out = [];
+  const walk = (p, lvl, seen) => {
+    for (const k of all.filter((x) => x.machine === p.machine && x.parentSessionId === p.sessionId && !seen.has(x.sessionId))) {
+      seen.add(k.sessionId); out.push({ card: k, lvl }); walk(k, lvl + 1, seen);
+    }
+  };
+  walk(c, 1, new Set([c.sessionId]));
+  return out;
+}
+function kidCounts(list) {
+  const n = { working: 0, yours: 0, waiting: 0, done: 0 };
+  for (const { card } of list) n[card.col] = (n[card.col] ?? 0) + 1;
+  return n;
 }
 function parentCard(c) {
   return c.parentSessionId ? allCards().find((x) => x.machine === c.machine && x.sessionId === c.parentSessionId) : undefined;
@@ -922,7 +973,7 @@ function renderDrawer(keepComposer) {
     w.append(el("h2", null, "Arrancando la sesión…"), el("p", "note", "Aparece acá apenas Claude procese el primer mensaje. Si no aparece, tomala en la máquina con tmux attach."));
     d.replaceChildren(w); d.classList.add("open"); conv = null; return;
   }
-  if (!c) { d.classList.remove("open"); d.replaceChildren(); conv = null; return; }
+  if (!c) { d.classList.remove("open", "wide"); d.replaceChildren(); conv = null; return; }
   const sid = sidOf(c);
   const st = statusOf(c);
   const v = convFor(c);
@@ -969,8 +1020,8 @@ function renderDrawer(keepComposer) {
   const rrow = el("div", "row");
   const copy = el("button", "btn", "Copiar comando");
   copy.onclick = async () => { try { await navigator.clipboard.writeText(c.resume); copy.textContent = "Copiado ✓"; } catch { window.prompt("Copiá el comando:", c.resume); } setTimeout(() => (copy.textContent = "Copiar comando"), 1500); };
-  const arch = el("button", "btn", "Archivar");
-  arch.onclick = async () => { await post(`/api/sessions/${sid}/archive`, {}); select(""); refresh(true); };
+  const arch = el("button", "btn", c.archived ? "Desarchivar" : "Archivar");
+  arch.onclick = async () => { await post(`/api/sessions/${sid}/${c.archived ? "unarchive" : "archive"}`, {}); select(""); refresh(true); };
   rrow.append(copy, arch); rs.append(rrow); tail.push(rs);
   if (!c.canMessage) tail.push(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero." : "Esta sesión no acepta mensajes ahora."));
   // Si el panel ya muestra el detalle desplegado, no se cierra al redibujar.
@@ -1037,7 +1088,20 @@ function renderDrawer(keepComposer) {
   }
   // Sacar y volver a poner el cuerpo le borra el scroll: se guarda y se repone.
   const top = v.body.scrollTop;
-  d.replaceChildren(...parts);
+  if (c.coordinator) {
+    // La coordinadora se ve al lado de sus hijas.
+    const kids = descendants(c), n = kidCounts(kids);
+    const main = el("div", "dmain"); main.append(...parts.slice(1));
+    const side = el("aside", "kids");
+    side.append(el("h3", null, `Sesiones hijas · ${kids.length}`), el("div", "sub", kids.length ? `${n.working} trabajando · ${n.yours} te tocan · ${n.waiting} esperando · ${n.done} terminadas` : "Todavía no lanzó otras sesiones."));
+    for (const { card, lvl } of kids) { const ce = cardEl(card); if (lvl > 1) ce.classList.add("lvl2"); side.append(ce); }
+    const cols = el("div", "dcols"); cols.append(main, side);
+    d.replaceChildren(parts[0], cols);
+    d.classList.add("wide");
+  } else {
+    d.replaceChildren(...parts);
+    d.classList.remove("wide");
+  }
   v.body.scrollTop = top;
   d.classList.add("open");
 }
@@ -1050,12 +1114,13 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  $("#content").replaceChildren(state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : renderBoard(cards));
+  const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : renderBoard(cards);
+  $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []), view);
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {
   try {
-    const r = await fetch("/api/board");
+    const r = await fetch(state.archived ? "/api/board?archived=1" : "/api/board");
     const text = await r.text();
     if (!r.ok) throw new Error(String(r.status));
     // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»), y nunca mientras escribís.

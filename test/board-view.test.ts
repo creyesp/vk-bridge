@@ -105,3 +105,11 @@ test("estado manual: Esperando a otros y Terminada por mí mueven la tarjeta; un
   assert.deepEqual(col("done"), ["F"]);
   assert.deepEqual(v.columns.find((c) => c.key === "waiting")!.cards[0].manual, w);
 });
+
+test("con archived, el tablero muestra solo las archivadas, de cualquier fecha; la tarjeta dice si coordina", () => {
+  const ss = [r("VIVA", { coordinator: true }), r("ARCH", { archived: true, status: "Done", updatedAt: "2026-10-01T10:00:00Z" })];
+  const normal = boardView(ss, [M("mac")], all, now, {});
+  assert.deepEqual(normal.columns.flatMap((c) => c.cards).map((c) => [c.sessionId, c.coordinator]), [["VIVA", true]]);
+  const arch = boardView(ss, [M("mac")], all, now, { archived: true });
+  assert.deepEqual(arch.columns.flatMap((c) => c.cards).map((c) => [c.sessionId, c.archived]), [["ARCH", true]]);
+});

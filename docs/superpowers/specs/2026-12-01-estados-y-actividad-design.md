@@ -34,3 +34,12 @@ Fecha: 2026-12-01. Pedido de César: distinguir lo que espera su atención de lo
 - **Los permisos pedidos no se cuentan:** la conversación no los registra.
 - **Las sesiones sin conversación en el centro** (Codex, o viejas) solo cuentan como arrancadas o terminadas.
 - **Las horas activas son tiempo del agente,** no tiempo tuyo.
+
+## Sumado después, en la misma tanda
+
+Pedidos de César mientras se construía lo de arriba:
+
+- **Coordinadora:** una marca que pone la persona (`coordinator` en el centro). La tarjeta lo dice y cuenta sus hijas por estado. El panel se abre ancho, con las descendientes de la misma máquina al lado de la conversación.
+- **Archivadas:** `GET /api/board?archived=1` devuelve solo lo archivado, sin límite de fecha. `POST …/unarchive` lo devuelve al tablero.
+- **Explorar carpetas** al crear una sesión: el centro le manda a la máquina `list-dirs`. La máquina responde solo dentro de su home (con `realpath`, sin ocultas ni atajos que salgan del home) y marca los repos. El resultado de un comando ahora puede traer `data`.
+- **El detalle de la app en la conversación:** los bloques dicen «Ejecutó 3 comandos, leyó un archivo». La lista de tareas (`update_plan` o `TodoWrite`, más `wrap_up` que la cierra) se arma con el último estado y se muestra debajo del último mensaje.

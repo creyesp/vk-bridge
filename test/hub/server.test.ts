@@ -424,3 +424,20 @@ test("carpetas de una máquina: el centro se las pide y devuelve la lista que co
     a.stop();
   } finally { await h.s.close(); }
 });
+
+test("coordinadora y archivadas desde el tablero: marcar, ver archivadas y desarchivar", async () => {
+  const h = await boot();
+  try {
+    const tok = h.store.addMachine("mac");
+    await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1"), SES("S2")] });
+    assert.deepEqual(await (await h.board("/api/sessions/mac/S1/coordinator", { method: "POST", body: JSON.stringify({ on: true }) })).json(), { ok: true });
+    assert.equal((await h.board("/api/sessions/mac/NO/coordinator", { method: "POST", body: JSON.stringify({ on: true }) })).status, 404);
+    await h.board("/api/sessions/mac/S2/archive", { method: "POST", body: "{}" });
+    const ids = async (q: string) => (await (await h.board(`/api/board${q}`)).json()).columns.flatMap((c: any) => c.cards).map((c: any) => c.sessionId);
+    assert.deepEqual(await ids(""), ["S1"]);
+    assert.deepEqual(await ids("?archived=1"), ["S2"]);
+    assert.deepEqual(await (await h.board("/api/sessions/mac/S2/unarchive", { method: "POST", body: "{}" })).json(), { ok: true });
+    assert.deepEqual((await ids("")).sort(), ["S1", "S2"]);
+    assert.equal((await (await h.board("/api/board")).json()).columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === "S1").coordinator, true);
+  } finally { await h.s.close(); }
+});

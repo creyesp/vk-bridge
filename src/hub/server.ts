@@ -130,7 +130,7 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && url.pathname === "/api/board") {
         return send(res, 200, boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
-          machine: url.searchParams.get("machine") || undefined,
+          machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1",
         }, o.store.projectColors()));
       }
       const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
@@ -179,6 +179,11 @@ export async function startHubServer(o: HubServerOpts) {
         o.store.setProjectColor(name, body.color);
         return send(res, 200, { ok: true });
       }
+      const co = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/coordinator$/);
+      if (co) {
+        const ok = o.store.setCoordinator(decodeURIComponent(co[1]), decodeURIComponent(co[2]), body.on === true);
+        return ok ? send(res, 200, { ok: true }) : send(res, 404, { ok: false, reason: "sesión inexistente" });
+      }
       const ms = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/manual$/);
       if (ms) {
         const [machine, sessionId] = [decodeURIComponent(ms[1]), decodeURIComponent(ms[2])];
@@ -211,13 +216,14 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, r);
       }
 
-      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|decide|answer|files)$/);
+      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files)$/);
       if (!sm) return send(res, 404);
       const [machine, sessionId, action] = [decodeURIComponent(sm[1]), decodeURIComponent(sm[2]), sm[3]];
       const s = o.store.get(machine, sessionId);
       if (!s) return send(res, 404, { ok: false, reason: "sesión inexistente" });
 
       if (action === "archive") { o.store.archive(machine, sessionId, now()); return send(res, 200, { ok: true }); }
+      if (action === "unarchive") { o.store.unarchive(machine, sessionId); return send(res, 200, { ok: true }); }
       if (action === "files") {
         if (typeof body.name !== "string" || typeof body.data !== "string") return send(res, 400);
         const data = Buffer.from(body.data, "base64");

@@ -8,7 +8,7 @@ export { canMessage } from "./public-session.ts";
 export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
-  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual;
+  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; archived?: boolean;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -35,20 +35,21 @@ function toCard(r: HubSession, connected: boolean): Card {
     sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin,
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
-    manual: r.manual,
+    manual: r.manual, coordinator: r.coordinator || undefined, archived: r.archived || undefined,
   };
 }
 
 /** Arma el tablero del centro: columnas, filtros, ventana de 24 h para terminadas, proyectos y máquinas. */
 export function boardView(
   sessions: HubSession[], machines: Machine[], connected: (machine: string) => boolean, now: Date,
-  f: { project?: string; agent?: string; machine?: string },
+  f: { project?: string; agent?: string; machine?: string; archived?: boolean },
   saved: Record<string, string> = {},
 ) {
   // Un pedido de permiso gana; después, lo que marcó la persona; si no, el estado de la sesión.
   const column = (r: HubSession) => (r.pending?.actionable ? "In review" : r.manual?.state === "waiting" ? "Waiting" : r.manual?.state === "done" ? "Done" : r.status);
   const doneAt = (r: HubSession) => (r.manual?.state === "done" ? r.manual.at : r.updatedAt);
-  const visible = sessions.filter((r) => r.engaged && !r.archived && (column(r) !== "Done" || now.getTime() - Date.parse(doneAt(r)) < DAY));
+  // Las archivadas se ven aparte y sin límite de fecha.
+  const visible = sessions.filter((r) => r.engaged && (f.archived ? r.archived : !r.archived && (column(r) !== "Done" || now.getTime() - Date.parse(doneAt(r)) < DAY)));
   const projects = [...new Set(visible.map((r) => r.project))].sort((a, b) => a.localeCompare(b));
   const shown = visible.filter((r) => (!f.project || r.project === f.project) && (!f.agent || r.agent === f.agent) && (!f.machine || r.machine === f.machine));
   const by = (s: string) => shown.filter((r) => column(r) === s).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((r) => toCard(r, connected(r.machine)));

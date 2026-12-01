@@ -8,7 +8,7 @@ import type { MachineMode, Pending } from "../types.ts";
 export const MANUAL_STATES = ["waiting", "done"] as const;
 export type ManualState = (typeof MANUAL_STATES)[number];
 export type Manual = { state: ManualState; note: string; at: string };
-type Extra = { manual?: Manual; finishedAt?: string };
+type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean };
 export type HubSession = PublicSession & Extra & { machine: string; archived: boolean };
 type Stored = PublicSession & Extra & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
@@ -119,16 +119,32 @@ export class HubStore {
     this.save();
     return true;
   }
+  /** Una sesión que coordina a otras: el tablero la muestra al lado de sus hijas. */
+  setCoordinator(machine: string, sessionId: string, on: boolean): boolean {
+    const s = this.data.sessions[key(machine, sessionId)];
+    if (!s) return false;
+    if (on) s.coordinator = true; else delete s.coordinator;
+    this.save();
+    return true;
+  }
+  unarchive(machine: string, sessionId: string): boolean {
+    const s = this.data.sessions[key(machine, sessionId)];
+    if (!s) return false;
+    delete s.archivedAt;
+    this.save();
+    return true;
+  }
   sessions(): HubSession[] { return Object.values(this.data.sessions).map((s) => this.view(s)); }
 
   /** La foto nueva conserva lo que solo sabe el centro; el estado manual se va si la sesión volvió a trabajar después. */
   private merge(machine: string, s: PublicSession): Stored {
     const prev = this.data.sessions[key(machine, s.sessionId)];
     const back = prev?.manual && s.status === "In progress" && s.updatedAt > prev.manual.at;
-    const { manual: _m, finishedAt: _f, ...fromMachine } = s as Stored; // solo el centro los escribe
+    const { manual: _m, finishedAt: _f, coordinator: _c, ...fromMachine } = s as Stored; // solo el centro los escribe
     const out: Stored = { ...fromMachine, machine, archivedAt: prev?.archivedAt };
     if (prev?.manual && !back) out.manual = prev.manual;
     if (prev?.finishedAt) out.finishedAt = prev.finishedAt;
+    if (prev?.coordinator) out.coordinator = true;
     return out;
   }
   private view(s: Stored): HubSession {

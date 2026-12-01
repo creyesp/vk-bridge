@@ -116,3 +116,23 @@ test("la foto de una máquina no puede poner ni borrar el estado manual", () => 
   assert.equal(store.get("mac", "a")?.manual, undefined);
   assert.equal(store.get("mac", "a")?.finishedAt, undefined);
 });
+
+test("coordinadora: se marca y se desmarca, persiste y una foto de la máquina no la toca", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  assert.equal(store.setCoordinator("mac", "a", true), true);
+  store.upsert("mac", ses("a", T1.toISOString(), { status: "In progress", coordinator: false }), T1);
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).get("mac", "a")?.coordinator, true);
+  store.setCoordinator("mac", "a", false);
+  assert.equal(store.get("mac", "a")?.coordinator, undefined);
+  assert.equal(store.setCoordinator("mac", "nope", true), false);
+});
+
+test("desarchivar vuelve a mostrar la sesión", () => {
+  const { store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  store.archive("mac", "a", T1);
+  assert.equal(store.get("mac", "a")?.archived, true);
+  assert.equal(store.unarchive("mac", "a"), true);
+  assert.equal(store.get("mac", "a")?.archived, false);
+});

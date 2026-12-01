@@ -29,7 +29,9 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 ### Conversación y adjuntos
 
 - **La conversación queda en el centro**, así se audita aunque la máquina esté apagada. Incluye las sesiones que ya existían: el agente busca su transcript en `~/.claude*/projects` y manda la historia entera.
-- Las acciones se agrupan en bloques plegables («3 acciones · Ejecutó, Leyó · 24 s»). Las imágenes que lee Claude, como capturas o archivos, se ven sin desplegar nada.
+- Las acciones se agrupan en bloques plegables que dicen qué hizo, como la app («Ejecutó 3 comandos, leyó un archivo · 24 s»). Las imágenes que lee Claude, como capturas o archivos, se ven sin desplegar nada.
+- **Lista de tareas:** si la sesión lleva una (`update_plan` de la app o `TodoWrite`), el panel la muestra debajo del último mensaje, con cada paso hecho, en curso o pendiente.
+- Las URLs sueltas que escribe Claude se pueden clickear.
 - **Adjuntos:** se suben con el botón, arrastrando o pegando. Se aceptan hasta 5 por mensaje y 10 MB cada uno.
   - El agente los guarda en `~/.vk-bridge/inbox/<sesión>/`, con permisos 600, y el mensaje le llega a la sesión con la ruta de cada uno: Claude los abre con Read.
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
@@ -38,7 +40,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 ### Crear sesiones
 
 - **«Nueva sesión»**, arriba a la derecha, crea una sesión de Claude Code en una de las máquinas conectadas. Se elige:
-  - la carpeta: las que esa máquina ya usó con Claude, o una ruta dentro de su home;
+  - la carpeta: las que esa máquina ya usó con Claude, una ruta escrita a mano, o una elegida con **«Explorar…»**, que recorre las carpetas de la máquina dentro de su home y marca los repos;
   - el modelo;
   - el modo de permisos: Normal, Aceptar ediciones, Plan o Auto;
   - un nombre;
@@ -54,6 +56,23 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Su tarjeta dice «↳ <madre>», y el panel enlaza la madre y las hijas.
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
+
+### Estados manuales, coordinadoras y archivadas
+
+- **Estados que ponés vos**, desde el panel de la sesión:
+  - **«Esperando a otros»**, con una nota opcional («feedback de Agus»): la sesión va a su propia columna y deja de mezclarse con lo que te toca.
+  - **«Marcar terminada»**: la tarea está resuelta, se haya cerrado o no la sesión (por ejemplo, el PR está cerrado pero la tarea no).
+  - Los dos se sacan solos cuando la sesión vuelve a trabajar, y a mano con «Quitar». Un pedido de permiso la vuelve a «Te toca».
+- **Coordinadora:** «Es coordinadora» marca una sesión que orquesta a otras. Su tarjeta lo dice, con cuántas hijas tiene en cada estado, y su panel se abre ancho: la conversación a la izquierda y las sesiones que lanzó (y las que lanzaron esas) a la derecha.
+- **Archivadas:** el botón «Archivadas» de la barra de filtros muestra el tablero con lo archivado, sin límite de fecha. Desde el panel se desarchivan.
+
+### Actividad
+
+- **«Actividad»**, al lado de Tablero y Lista, muestra los últimos 7, 30 o 90 días:
+  - sesiones arrancadas, trabajadas y terminadas por vos, por día;
+  - horas activas por día y por proyecto: el tiempo del agente trabajando, sin contar las esperas de más de 10 minutos;
+  - la duración típica de una sesión (activa y de punta a punta) y cuántos mensajes tuyos lleva.
+- Sale de lo que guarda el centro, así que incluye las sesiones archivadas y las de máquinas apagadas. Se filtra por proyecto y máquina, y tiene una vista de tabla.
 
 ### Permisos y preguntas
 
