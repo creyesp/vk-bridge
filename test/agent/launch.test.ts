@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launchArgs, tmuxName } from "../../src/agent/launch.ts";
+
+const home = mkdtempSync(join(tmpdir(), "home-"));
+const repo = join(home, "Projects", "repo"); mkdirSync(repo, { recursive: true });
+writeFileSync(join(home, "archivo.txt"), "x");
+const outside = mkdtempSync(join(tmpdir(), "fuera-"));
+symlinkSync(outside, join(home, "atajo"));
+const SID = "0b9f6c1e-2d3a-4b5c-8d7e-9f0a1b2c3d4e";
+const ok = { sessionId: SID, cwd: repo, prompt: "hola; rm -rf / \"$(x)\"", permissionMode: "default", model: "", name: "" };
+const bins = { tmux: "/usr/bin/tmux", claude: "/home/x/.local/bin/claude" };
+
+test("arma tmux + claude sin shell: el mensaje va como un solo argumento", () => {
+  const r = launchArgs({ ...ok, model: "opus", name: "Mi sesión", permissionMode: "acceptEdits" }, home, { ...bins, agentUrl: "http://127.0.0.1:13302" });
+  assert.ok(r.ok);
+  assert.equal(r.file, "/usr/bin/tmux");
+  assert.deepEqual(r.args, ["new-session", "-d", "-s", "vkb-0b9f6c1e", "-c", repo, "-e", "VK_BRIDGE_AGENT_URL=http://127.0.0.1:13302", "--", "/home/x/.local/bin/claude",
+    "--session-id", SID, "--permission-mode", "acceptEdits", "--model", "opus", "-n", "Mi sesión", "hola; rm -rf / \"$(x)\""]);
+  assert.equal(tmuxName(SID), "vkb-0b9f6c1e");
+});
+
+test("sin modelo ni nombre no agrega esas opciones", () => {
+  const r = launchArgs(ok, home, bins);
+  assert.ok(r.ok);
+  assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--session-id", SID, "--permission-mode", "default", ok.prompt]);
+});
+
+test("rechaza carpetas fuera del home, relativas, inexistentes o que no son carpetas, también por symlink", () => {
+  for (const cwd of ["Projects/repo", outside, join(home, "nada"), join(home, "archivo.txt"), join(home, "atajo"), join(repo, "..", "..", "..")]) {
+    const r = launchArgs({ ...ok, cwd }, home, bins);
+    assert.equal(r.ok, false, cwd);
+  }
+});
+
+test("rechaza modo, modelo, id y mensaje inválidos, y sin tmux o claude", () => {
+  assert.deepEqual(launchArgs({ ...ok, permissionMode: "bypassPermissions" }, home, bins), { ok: false, reason: "modo de permisos inválido" });
+  assert.deepEqual(launchArgs({ ...ok, model: "gpt" }, home, bins), { ok: false, reason: "modelo inválido" });
+  assert.deepEqual(launchArgs({ ...ok, sessionId: "x" }, home, bins), { ok: false, reason: "id inválido" });
+  assert.deepEqual(launchArgs({ ...ok, prompt: "  " }, home, bins), { ok: false, reason: "falta el primer mensaje" });
+  assert.deepEqual(launchArgs(ok, home, { tmux: undefined, claude: "c" }), { ok: false, reason: "no está tmux en esta máquina" });
+  assert.deepEqual(launchArgs(ok, home, { tmux: "t", claude: undefined }), { ok: false, reason: "no está claude en esta máquina" });
+  assert.equal(launchArgs({ ...ok, name: "x".repeat(101) }, home, bins).ok, false);
+});

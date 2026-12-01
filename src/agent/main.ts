@@ -12,6 +12,9 @@ import { startAgentServer, deliverToSession } from "./server.ts";
 import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
 import { TranscriptFeed } from "./transcript-feed.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
+import { launchArgs, findBin } from "./launch.ts";
+import { execFile } from "node:child_process";
+import { handleEvent } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken } from "./config.ts";
 
 /** Arranque del agente de esta máquina: node src/agent/main.ts */
@@ -42,6 +45,25 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
     return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date());
+  }
+  if (c.type === "create-session") {
+    const port = Number(process.env.VK_BRIDGE_AGENT_PORT ?? 13302);
+    const bins = {
+      tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
+      claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
+      agentUrl: `http://127.0.0.1:${port}`,
+    };
+    const a = launchArgs(c, homedir(), bins);
+    if (!a.ok) return a;
+    const env = { ...process.env, PATH: [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin", process.env.PATH ?? "/usr/bin:/bin"].join(":") };
+    const err = await new Promise<string | null>((ok) => execFile(a.file, a.args, { env, timeout: 10_000 }, (e, _o, se) => ok(e ? (String(se).trim() || e.message).slice(0, 300) : null)));
+    if (err) { log(`no se pudo crear la sesión: ${err}`); return { ok: false, reason: `tmux: ${err}` }; }
+    // Registro previo: queda oculto hasta el primer prompt y ya sabe cómo retomarse.
+    handleEvent({ agent: "claude", hook_event_name: "SessionStart", session_id: c.sessionId, cwd: c.cwd, env: { entrypoint: "cli" } }, deps);
+    const rec = state.get(c.sessionId);
+    if (rec) { rec.tmux = a.tmux; state.save(); }
+    log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
+    return { ok: true };
   }
   if (c.type === "decision") return pending.resolve(c.requestId, c.decision) === "ok" ? { ok: true } : { ok: false, reason: "el pedido ya no está" };
   if (c.type === "set-mode") { config = { ...config, mode: c.mode }; saveAgentConfig(dir, config); log(`modo: ${c.mode}`); return { ok: true }; }

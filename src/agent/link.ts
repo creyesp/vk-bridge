@@ -5,7 +5,8 @@ import type { Decision, MachineMode } from "../types.ts";
 export type HubCommand =
   | { id: string; type: "message"; sessionId: string; text: string; attachments?: { id: string; name: string }[] }
   | { id: string; type: "decision"; sessionId: string; requestId: string; decision: Decision }
-  | { id: string; type: "set-mode"; mode: MachineMode };
+  | { id: string; type: "set-mode"; mode: MachineMode }
+  | { id: string; type: "create-session"; sessionId: string; cwd: string; prompt: string; permissionMode: string; model: string; name: string };
 export type CommandResult = { ok: true } | { ok: false; reason: string };
 
 export type HubLinkOpts = {

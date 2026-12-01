@@ -198,6 +198,18 @@
   .projname { display: flex; align-items: center; gap: 6px; } .projname .pdot { width: 9px; height: 9px; border-radius: 50%; background: var(--pc); }
   .family { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
   .family .link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; padding: 0; }
+
+  /* Nueva sesión */
+  dialog#newDlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: inherit; width: min(560px, 94vw); padding: 0; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  dialog#newDlg::backdrop { background: rgba(0,0,0,.4); }
+  #newForm { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
+  #newForm h2 { margin: 0 0 4px; font-size: 17px; }
+  #newForm label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+  #newForm input, #newForm select, #newForm textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  #newForm textarea { resize: vertical; }
+  #newForm .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  #newForm .end { justify-content: flex-end; }
+  #newBtn { margin-left: 8px; }
 </style>
 </head>
 <body>
@@ -216,11 +228,27 @@
     <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button></div>
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
     <span id="status">…</span>
+    <button class="btn primary" id="newBtn">Nueva sesión</button>
   </div>
   <div class="filters" id="filters"></div>
   <div class="content" id="content"></div>
 </main>
 <section class="drawer" id="drawer" aria-label="Sesión"></section>
+<dialog id="newDlg" aria-label="Nueva sesión">
+  <form method="dialog" id="newForm">
+    <h2>Nueva sesión de Claude</h2>
+    <label>Máquina<select id="nMachine" required></select></label>
+    <label>Carpeta<input id="nCwd" list="nFolders" required placeholder="/Users/…/Projects/repo" autocomplete="off"><datalist id="nFolders"></datalist></label>
+    <div class="two">
+      <label>Modelo<select id="nModel"><option value="">Por defecto</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+      <label>Permisos<select id="nMode"><option value="default">Normal (pregunta)</option><option value="acceptEdits">Aceptar ediciones</option><option value="plan">Plan</option><option value="auto">Auto</option></select></label>
+    </div>
+    <label>Nombre <small>(opcional)</small><input id="nName" maxlength="100" autocomplete="off"></label>
+    <label>Primer mensaje<textarea id="nPrompt" required rows="5" placeholder="¿Qué querés que haga?"></textarea></label>
+    <p class="note">Corre en tmux en esa máquina; se puede tomar después con <code>tmux attach</code>.</p>
+    <div class="row end"><button type="button" class="btn" id="nCancel">Cancelar</button><button type="submit" class="btn primary" id="nGo">Crear</button></div>
+  </form>
+</dialog>
 <script type="module">
 import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments } from "/web/conversation.js";
@@ -245,6 +273,7 @@ const LABEL = { working: "Trabajando", yours: "Te toca", done: "Terminadas" };
 const state = { view: localStorage.getItem("vkb:view") || "board", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
+let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
 let data = null, lastText = "", lastRender = 0, typing = false, openMenu = "";
 
 function ago(iso) {
@@ -676,6 +705,12 @@ const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${M
 function renderDrawer(keepComposer) {
   const d = $("#drawer");
   const c = allCards().find((x) => sidOf(x) === state.sel);
+  if (!c && pendingNew && pendingNew.sid === state.sel && Date.now() - pendingNew.at < 120_000) {
+    // Recién creada: todavía no hizo su primer prompt.
+    const w = el("div", "dbody");
+    w.append(el("h2", null, "Arrancando la sesión…"), el("p", "note", "Aparece acá apenas Claude procese el primer mensaje. Si no aparece, tomala en la máquina con tmux attach."));
+    d.replaceChildren(w); d.classList.add("open"); conv = null; return;
+  }
   if (!c) { d.classList.remove("open"); d.replaceChildren(); conv = null; return; }
   const sid = sidOf(c);
   const st = statusOf(c);
@@ -822,6 +857,44 @@ async function refresh(force = false) {
     $("#status").textContent = "sin conexión con el centro";
   }
 }
+/* ---------- Nueva sesión ---------- */
+function fillFolders() {
+  const m = data?.machines.find((x) => x.name === $("#nMachine").value);
+  $("#nFolders").replaceChildren(...(m?.folders ?? []).map((f) => { const o = el("option"); o.value = f; return o; }));
+  if (!$("#nCwd").value && m?.folders?.length) $("#nCwd").value = m.folders[0];
+}
+$("#newBtn").onclick = () => {
+  const ms = (data?.machines ?? []).filter((m) => m.connected);
+  if (!ms.length) { alert("No hay ninguna máquina conectada."); return; }
+  const last = localStorage.getItem("vkb:newMachine");
+  $("#nMachine").replaceChildren(...ms.map((m) => { const o = el("option", null, m.name); o.value = m.name; if (m.name === last) o.selected = true; return o; }));
+  $("#nCwd").value = "";
+  fillFolders();
+  $("#newDlg").showModal();
+  $("#nPrompt").focus();
+};
+$("#nMachine").onchange = () => { $("#nCwd").value = ""; fillFolders(); };
+$("#nCancel").onclick = () => $("#newDlg").close();
+$("#newForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const go = $("#nGo");
+  if (go.disabled) return;
+  go.disabled = true; go.textContent = "Creando…";
+  const machine = $("#nMachine").value;
+  try {
+    const r = await post(`/api/machines/${encodeURIComponent(machine)}/sessions`, {
+      cwd: $("#nCwd").value.trim(), prompt: $("#nPrompt").value, model: $("#nModel").value, permissionMode: $("#nMode").value, name: $("#nName").value,
+    });
+    if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status));
+    localStorage.setItem("vkb:newMachine", machine);
+    $("#newDlg").close();
+    $("#nPrompt").value = ""; $("#nName").value = "";
+    pendingNew = { sid: `${encodeURIComponent(machine)}/${encodeURIComponent(r.data.sessionId)}`, at: Date.now() };
+    select(pendingNew.sid);
+  } catch (err) { alert(`No se pudo crear la sesión: ${err.message}`); }
+  go.disabled = false; go.textContent = "Crear";
+};
+
 $("#viewSeg").onclick = (e) => { const v = e.target.dataset?.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };
 $("#q").oninput = (e) => { state.q = e.target.value; render(false); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel && !typing) select(""); });

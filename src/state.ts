@@ -33,6 +33,8 @@ export type SessionRecord = {
   parentSessionId?: string;
   /** El título que le pone la app de Claude (línea agent-name del transcript). */
   appTitle?: string;
+  /** Sesión creada desde el tablero: el nombre de su sesión tmux en esta máquina. */
+  tmux?: string;
 };
 
 const STATUSES: Status[] = ["In progress", "In review", "Done"];

@@ -51,7 +51,7 @@ test("máquina desconectada: tarjeta marcada y sin mensajes", () => {
   assert.equal(c.machine, "mac");
   assert.equal(c.machineConnected, false);
   assert.equal(c.canMessage, false);
-  assert.deepEqual(v.machines, [{ name: "mac", connected: false, mode: "away" }]);
+  assert.deepEqual(v.machines, [{ name: "mac", connected: false, mode: "away", folders: ["/Users/x/Projects/a"] }]);
 });
 
 test("las máquinas revocadas no se listan", () => {
@@ -78,4 +78,15 @@ test("la tarjeta usa el título de la app, dice su madre y trae el color del pro
   const w = boardView([r("B", { project: "otro" })], [M("mac")], all, now, {});
   assert.ok(PALETTE.includes(w.colors.otro));
   assert.equal(w.colors.otro, boardView([r("C", { project: "otro" })], [M("mac")], all, now, {}).colors.otro);
+});
+
+test("cada máquina trae sus carpetas de Claude por uso reciente; una sesión en tmux se retoma con tmux attach", () => {
+  const v = boardView([
+    r("A", { cwd: "/u/viejo", updatedAt: "2026-11-30T08:00:00Z" }),
+    r("B", { cwd: "/u/nuevo", updatedAt: "2026-11-30T11:00:00Z", tmux: "vkb-12345678" } as any),
+    r("C", { cwd: "/u/viejo", updatedAt: "2026-11-30T09:00:00Z", archived: true }),
+    r("D", { cwd: "/u/codex", agent: "codex" }),
+  ], [M("mac")], all, now, {});
+  assert.deepEqual(v.machines[0].folders, ["/u/nuevo", "/u/viejo"]);
+  assert.equal(v.columns[0].cards.find((c) => c.sessionId === "B")!.resume, "tmux attach -t vkb-12345678");
 });

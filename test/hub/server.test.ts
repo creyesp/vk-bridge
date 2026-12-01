@@ -353,3 +353,25 @@ test("color de proyecto: solo de la paleta, se guarda y vuelve en el tablero", a
     assert.equal((await (await h.board("/api/board")).json()).colors["wildfi-os"], "violet");
   } finally { await h.s.close(); }
 });
+
+test("nueva sesión: el centro asigna el id, valida y se lo manda a la máquina", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [] });
+  try {
+    const body = { cwd: "/Users/x/repo", prompt: "hola", permissionMode: "plan", model: "sonnet", name: "" };
+    const off = await h.board("/api/machines/mac/sessions", { method: "POST", body: JSON.stringify(body) });
+    assert.deepEqual(await off.json(), { ok: false, reason: "máquina desconectada" });
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    const r = await (await h.board("/api/machines/mac/sessions", { method: "POST", body: JSON.stringify(body) })).json();
+    assert.equal(r.ok, true);
+    assert.match(r.sessionId, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(a.got[0], { ...body, type: "create-session", sessionId: r.sessionId, id: a.got[0].id });
+    for (const bad of [{ ...body, prompt: "" }, { ...body, permissionMode: "bypassPermissions" }, { ...body, model: "gpt" }, { ...body, cwd: "rel" }]) {
+      assert.equal((await h.board("/api/machines/mac/sessions", { method: "POST", body: JSON.stringify(bad) })).status, 400);
+    }
+    assert.equal((await h.board("/api/machines/nadie/sessions", { method: "POST", body: JSON.stringify(body) })).status, 404);
+    a.stop();
+  } finally { await h.s.close(); }
+});

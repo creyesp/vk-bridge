@@ -10,6 +10,7 @@ import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import type { HubStore } from "./store.ts";
 import { TranscriptStore, MACHINE } from "./transcripts.ts";
+import { PERMISSION_MODES, MODELS, PROMPT_MAX } from "../agent/launch.ts";
 import { randomUUID } from "node:crypto";
 import type { CommandBus } from "./commands.ts";
 import type { CommandResult } from "../agent/link.ts";
@@ -158,6 +159,20 @@ export async function startHubServer(o: HubServerOpts) {
         if (!PALETTE.includes(body.color) || !name || name.length > 200) return send(res, 400);
         o.store.setProjectColor(name, body.color);
         return send(res, 200, { ok: true });
+      }
+      const ns = url.pathname.match(/^\/api\/machines\/([^/]+)\/sessions$/);
+      if (ns) {
+        const name = decodeURIComponent(ns[1]);
+        if (!o.store.machine(name)) return send(res, 404, { ok: false, reason: "máquina inexistente" });
+        const req2 = {
+          cwd: typeof body.cwd === "string" ? body.cwd.trim() : "", prompt: typeof body.prompt === "string" ? body.prompt.trim() : "",
+          permissionMode: String(body.permissionMode ?? "default"), model: String(body.model ?? ""), name: typeof body.name === "string" ? body.name.trim().slice(0, 100) : "",
+        };
+        if (!req2.cwd.startsWith("/") || !req2.prompt || req2.prompt.length > PROMPT_MAX || !PERMISSION_MODES.includes(req2.permissionMode) || !MODELS.includes(req2.model)) return send(res, 400, { ok: false, reason: "datos inválidos" });
+        const sessionId = randomUUID();
+        const r = await o.bus.send(name, { type: "create-session", sessionId, ...req2 }, 20_000);
+        log(`nueva sesión en ${name} (${sessionId.slice(0, 8)}): ${r.ok ? "ok" : (r as any).reason}`);
+        return send(res, 200, r.ok ? { ok: true, sessionId } : r);
       }
       const mm = url.pathname.match(/^\/api\/machines\/([^/]+)\/mode$/);
       if (mm) {

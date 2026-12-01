@@ -1,0 +1,45 @@
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, sep } from "node:path";
+
+/** Lo que se le puede pedir desde el tablero: listas cerradas, nunca «saltar permisos». */
+export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"];
+export const MODELS = ["", "opus", "sonnet", "haiku"];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const PROMPT_MAX = 20_000;
+
+export type LaunchRequest = { sessionId: string; cwd: string; prompt: string; permissionMode: string; model: string; name: string };
+export type LaunchArgs = { ok: true; file: string; args: string[]; tmux: string } | { ok: false; reason: string };
+
+export const tmuxName = (sessionId: string) => `vkb-${sessionId.slice(0, 8)}`;
+
+/** Valida el pedido y arma el comando: tmux en segundo plano corriendo claude. Sin shell: cada valor es un argumento. */
+export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string; claude?: string; agentUrl?: string }): LaunchArgs {
+  if (!UUID.test(String(r.sessionId))) return { ok: false, reason: "id inválido" };
+  if (!PERMISSION_MODES.includes(r.permissionMode)) return { ok: false, reason: "modo de permisos inválido" };
+  if (!MODELS.includes(r.model ?? "")) return { ok: false, reason: "modelo inválido" };
+  const prompt = String(r.prompt ?? "").trim();
+  if (!prompt) return { ok: false, reason: "falta el primer mensaje" };
+  if (prompt.length > PROMPT_MAX) return { ok: false, reason: "el mensaje es demasiado largo" };
+  const name = String(r.name ?? "").trim();
+  if (name.length > 100) return { ok: false, reason: "el nombre es demasiado largo" };
+  if (typeof r.cwd !== "string" || !isAbsolute(r.cwd) || !existsSync(r.cwd)) return { ok: false, reason: "la carpeta no existe" };
+  let real: string; let realHome: string;
+  try { real = realpathSync(r.cwd); realHome = realpathSync(home); } catch { return { ok: false, reason: "la carpeta no existe" }; }
+  if (real !== realHome && !real.startsWith(realHome + sep)) return { ok: false, reason: "la carpeta tiene que estar dentro del home" };
+  if (!statSync(real).isDirectory()) return { ok: false, reason: "no es una carpeta" };
+  if (!bins.tmux) return { ok: false, reason: "no está tmux en esta máquina" };
+  if (!bins.claude) return { ok: false, reason: "no está claude en esta máquina" };
+  const t = tmuxName(r.sessionId);
+  // Los hooks de la sesión le hablan al agente que la creó.
+  const env = bins.agentUrl ? ["-e", `VK_BRIDGE_AGENT_URL=${bins.agentUrl}`] : [];
+  const args = ["new-session", "-d", "-s", t, "-c", r.cwd, ...env, "--", bins.claude, "--session-id", r.sessionId, "--permission-mode", r.permissionMode];
+  if (r.model) args.push("--model", r.model);
+  if (name) args.push("-n", name);
+  args.push(prompt);
+  return { ok: true, file: bins.tmux, args, tmux: t };
+}
+
+/** El primero que existe: el servicio no siempre tiene el PATH de la terminal. */
+export function findBin(candidates: string[]): string | undefined {
+  return candidates.find((p) => existsSync(p));
+}

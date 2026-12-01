@@ -20,12 +20,13 @@ export function defaultColor(project: string): string {
   return PALETTE[h % PALETTE.length];
 }
 export type Column = { key: "working" | "yours" | "done"; label: string; cards: Card[] };
-export type MachineView = { name: string; connected: boolean; mode: MachineMode };
+export type MachineView = { name: string; connected: boolean; mode: MachineMode; folders: string[] };
 
 const DAY = 24 * 3600e3;
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-export function resumeCommand(r: { agent: Agent; cwd: string; sessionId: string }): string {
+export function resumeCommand(r: { agent: Agent; cwd: string; sessionId: string; tmux?: string }): string {
+  if (r.tmux && /^vkb-[0-9a-f]{8}$/.test(r.tmux)) return `tmux attach -t ${r.tmux}`;
   return `cd ${shq(r.cwd)} && ${r.agent === "claude" ? "claude --resume" : "codex resume"} ${r.sessionId}`;
 }
 
@@ -53,7 +54,10 @@ export function boardView(
     { key: "yours", label: "Te toca", cards: by("In review") },
     { key: "done", label: "Terminadas", cards: by("Done") },
   ];
-  const machineViews: MachineView[] = machines.filter((m) => !m.revoked).map((m) => ({ name: m.name, connected: connected(m.name), mode: m.mode }));
+  // Carpetas donde la máquina ya usó Claude (también de sesiones archivadas), de la más reciente a la más vieja.
+  const foldersOf = (name: string) => [...new Set(sessions.filter((r) => r.machine === name && r.agent === "claude" && r.cwd)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((r) => r.cwd))].slice(0, 50);
+  const machineViews: MachineView[] = machines.filter((m) => !m.revoked).map((m) => ({ name: m.name, connected: connected(m.name), mode: m.mode, folders: foldersOf(m.name) }));
   const colors = Object.fromEntries(projects.map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));
   return { columns, projects, machines: machineViews, colors, palette: PALETTE };
 }
