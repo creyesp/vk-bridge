@@ -90,13 +90,14 @@ export async function startAgentServer(o: AgentServerOpts) {
       send(res, 202);
       try {
         if (endsTurn(ev)) o.pending.clear(ev.session_id);
-        // Un pedido que solo se mostraba (sin hook esperando) termina cuando su herramienta corrió.
-        // Los que esperan se limpian solos: por decisión, vencimiento o porque Claude cortó el hook.
+        // Una pregunta que solo se mostraba (sin hook esperando) frena la sesión hasta que se contesta:
+        // cualquier acción posterior de la sesión principal prueba que ya se contestó.
+        // Los pedidos que esperan se limpian solos: por decisión, vencimiento o porque Claude cortó el hook.
         else if (ev.hook_event_name === "PostToolUse" && !ev.agent_id)
-          for (const p of o.pending.list(ev.session_id)) if (!p.actionable && p.tool === (ev as any).tool_name) o.pending.cancel(p.requestId);
+          for (const p of o.pending.list(ev.session_id)) if (!p.actionable) o.pending.cancel(p.requestId);
         handleEvent(ev, o.deps);
         notify(ev.session_id);
-        log(`${ev.agent} ${ev.hook_event_name} ${ev.session_id.slice(0, 8)}`);
+        log(`${ev.agent} ${ev.hook_event_name}${(ev as any).tool_name ? ` ${String((ev as any).tool_name).slice(0, 60)}` : ""} ${ev.session_id.slice(0, 8)}`);
       } catch (err) { log(`evento con error (${ev.hook_event_name}): ${(err as Error).message}`); }
       return;
     }

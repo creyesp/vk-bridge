@@ -229,3 +229,13 @@ test("I3: un PostToolUse de otra herramienta o de un subagente no borra el permi
     assert.equal((await resP).status, 200);
   } finally { await a.s.close(); }
 });
+
+test("una pregunta que solo se mostraba se borra con cualquier acción posterior de la sesión", async () => {
+  const a = await boot();
+  try {
+    assert.equal((await a.decision(ASK)).status, 204);
+    await a.ev({ hook_event_name: "PostToolUse", tool_name: "Bash" });
+    assert.equal(a.pending.current("S1"), undefined);
+    assert.equal(a.changes.at(-1)!.pending, undefined);
+  } finally { await a.s.close(); }
+});
