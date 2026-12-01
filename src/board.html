@@ -9,13 +9,13 @@
     color-scheme: light dark;
     --bg: #fbfbfa; --side: #f4f4f2; --rail: #efefec; --panel: #ffffff; --ink: #1d1d1b; --muted: #75746f; --faint: #a3a29c;
     --line: #e6e5e1; --hover: #ecebe8; --chip: #ffffff; --shadow: 0 1px 2px rgba(20,20,15,.06), 0 0 0 1px var(--line);
-    --working: #8a6a2f; --yours: #2f6fe4; --done: #2f8a57; --error: #c93a3a; --accent: #1d1d1b;
+    --working: #8a6a2f; --yours: #2f6fe4; --done: #2f8a57; --waiting: #7a52c7; --error: #c93a3a; --accent: #1d1d1b;
     --body: #2f2e2b; --strong: #000000; --link: #2563d4; --code-ink: #b23c17; --code-bg: #f5ede8; --code-line: #ecdcd2; --user-bg: #eef3fd; --user-line: #d9e5fb; --quote: #c9c7c0;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
             --line: #2b2b2a; --hover: #262626; --chip: #1e1e1e; --shadow: 0 0 0 1px var(--line);
-            --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --error: #f07171; --accent: #e9e9e6;
+            --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --waiting: #b294f5; --error: #f07171; --accent: #e9e9e6;
             --body: #d3d2cd; --strong: #ffffff; --link: #7fb0ff; --code-ink: #f0a582; --code-bg: #2a2320; --code-line: #3a2f2a; --user-bg: #1f2938; --user-line: #2c3a50; --quote: #4a4a47; }
   }
   * { box-sizing: border-box; }
@@ -78,12 +78,13 @@
   .content { flex: 1; overflow: auto; padding: 18px 22px 28px; }
 
   /* Tablero */
-  .board { display: grid; grid-template-columns: repeat(3, minmax(260px, 1fr)); gap: 22px; align-items: start; }
+  .board { display: grid; grid-template-columns: repeat(4, minmax(230px, 1fr)); gap: 22px; align-items: start; }
   .colhead { display: flex; align-items: center; gap: 8px; padding: 4px 4px 12px; font-weight: 600; font-size: 15px; }
   .colhead .n { color: var(--faint); font-weight: 400; }
   .col[data-key=working] .colhead svg { color: var(--working); }
   .col[data-key=yours] .colhead svg { color: var(--yours); }
   .col[data-key=done] .colhead svg { color: var(--done); }
+  .col[data-key=waiting] .colhead svg { color: var(--waiting); }
   .card { display: block; width: 100%; text-align: left; background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 12px; position: relative; }
   .card:hover { box-shadow: 0 2px 8px rgba(20,20,15,.10), 0 0 0 1px var(--line); }
   .card.sel { box-shadow: 0 0 0 2px var(--yours); }
@@ -94,7 +95,7 @@
   .card .foot { display: flex; align-items: center; gap: 6px; margin-top: 14px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
   .sep { color: var(--faint); }
   .tag { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
-  .st-working { color: var(--working); } .st-yours { color: var(--yours); } .st-done { color: var(--done); } .st-error { color: var(--error); }
+  .st-working { color: var(--working); } .st-yours { color: var(--yours); } .st-done { color: var(--done); } .st-waiting { color: var(--waiting); } .st-error { color: var(--error); }
   .empty { color: var(--faint); padding: 8px 4px; font-size: 13px; }
 
   /* Lista */
@@ -140,6 +141,14 @@
   .composer .row { justify-content: space-between; align-items: center; margin-top: 4px; }
   .sent { font-size: 12px; color: var(--muted); }
   .sent .ok { color: var(--done); } .sent .bad { color: var(--error); }
+  .manual { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
+  .manual .lbl { color: var(--muted); }
+  .manual .now { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--line); }
+  .manual .now.waiting { color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 45%, transparent); }
+  .manual .now.done { color: var(--done); border-color: color-mix(in srgb, var(--done) 45%, transparent); }
+  .manual .now svg { width: 13px; height: 13px; }
+  .manual input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; min-width: 220px; }
+  .card .mnote { font-size: 12.5px; color: var(--waiting); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
   @media (max-width: 900px) { body { grid-template-columns: 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
@@ -267,6 +276,7 @@ const ICON = {
   working: '<path d="M2.5 4h6M2.5 8h4M2.5 12h6"/><circle cx="12" cy="8" r="2.2"/>',
   yours: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5"/><path d="M8 11h.01"/>',
   done: '<path d="M3 8.5l3 3 7-7"/>',
+  waiting: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/>',
   caret: '<path d="M6 4l4 4-4 4"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   chev: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
@@ -274,7 +284,7 @@ const ICON = {
 };
 // Los íconos son constantes nuestras: nunca llevan texto de una sesión.
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
-const LABEL = { working: "Trabajando", yours: "Te toca", done: "Terminadas" };
+const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
 const state = { view: localStorage.getItem("vkb:view") || "board", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
@@ -305,6 +315,8 @@ function statusOf(c) {
   if (p && p.actionable) return { text: (p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta") + ((c.pendingCount ?? 1) > 1 ? ` (${c.pendingCount})` : ""), cls: "st-yours" };
   if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", cls: "st-yours" };
   if (c.error) return { text: `Falló: ${c.error}`, cls: "st-error" };
+  if (c.col === "waiting") return { text: "Esperando a otros", cls: "st-waiting" };
+  if (c.col === "done" && c.manual?.state === "done") return { text: `Terminada por mí ${ago(c.manual.at)}`, cls: "st-done" };
   if (c.col === "working") return { text: "Trabajando…", cls: "st-working" };
   if (c.col === "yours") return { text: "Esperando tus instrucciones", cls: "st-yours" };
   return { text: `Terminada ${ago(c.updatedAt)}`, cls: "st-done" };
@@ -335,7 +347,7 @@ let paletteFor = "";
 function renderSide() {
   const cards = allCards();
   $("#sideCount").textContent = String(cards.length);
-  const order = { yours: 0, working: 1, done: 2 };
+  const order = { yours: 0, working: 1, waiting: 2, done: 3 };
   const groups = sessionTree(cards, (a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt));
   $("#side").replaceChildren(...groups.map(({ project: proj, items }) => {
     const g = el("details", "group");
@@ -425,6 +437,45 @@ function renderFilters() {
 }
 document.addEventListener("click", () => { if (openMenu) { openMenu = ""; renderFilters(); } });
 
+/* ---------- Estado manual ---------- */
+let noteFor = ""; // sesión con el campo de nota abierto
+const noteDrafts = new Map();
+async function setManual(sid, state, note = "") {
+  const r = await post(`/api/sessions/${sid}/manual`, { state, note });
+  if (!r.data.ok) alert(r.data.reason ?? "No se pudo cambiar el estado.");
+  noteFor = ""; typing = false; refresh(true);
+}
+/** Debajo del título: el estado que puso la persona, o los botones para ponerlo. */
+function manualEl(c, sid) {
+  const box = el("div", "manual");
+  const m = c.manual;
+  if (m) {
+    const now = el("span", `now ${m.state}`);
+    now.append(svg(m.state), el("span", null, m.state === "waiting" ? `Esperando a otros${m.note ? `: ${m.note}` : ""}` : `Terminada por mí${m.note ? `: ${m.note}` : ""}`));
+    const off = el("button", "btn ghost", "Quitar");
+    off.onclick = () => setManual(sid, null);
+    box.append(now, el("span", "lbl", ago(m.at)), off);
+    return box;
+  }
+  if (noteFor === sid) {
+    const inp = el("input"); inp.placeholder = "¿A quién o qué esperás? (opcional)"; inp.maxLength = 200;
+    inp.value = noteDrafts.get(sid) ?? "";
+    inp.oninput = () => noteDrafts.set(sid, inp.value);
+    inp.onfocus = () => (typing = true); inp.onblur = () => (typing = false);
+    const save = () => { const n = inp.value; noteDrafts.delete(sid); setManual(sid, "waiting", n); };
+    inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") { e.stopPropagation(); noteFor = ""; typing = false; renderDrawer(true); } };
+    const ok = el("button", "btn", "Guardar"); ok.onclick = save;
+    const no = el("button", "btn ghost", "Cancelar"); no.onclick = () => { noteFor = ""; typing = false; renderDrawer(true); };
+    box.append(inp, ok, no);
+    setTimeout(() => inp.focus(), 0);
+    return box;
+  }
+  const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); };
+  const done = el("button", "btn ghost", "Marcar terminada"); done.onclick = () => setManual(sid, "done");
+  box.append(el("span", "lbl", "Marcar:"), wait, done);
+  return box;
+}
+
 /* ---------- Tablero y lista ---------- */
 function cardEl(c) {
   const st = statusOf(c);
@@ -434,6 +485,7 @@ function cardEl(c) {
   const mom = parentCard(c);
   if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
   card.append(el("div", "ttl", cleanTitle(c.title)));
+  if (c.col === "waiting" && c.manual?.note) card.append(el("div", "mnote", c.manual.note));
   const foot = el("div", "foot");
   foot.append(svg("agent"), el("span", st.cls, st.text), el("span", "sep", "·"), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
@@ -443,7 +495,7 @@ function cardEl(c) {
 }
 function renderBoard(cards) {
   const board = el("div", "board");
-  for (const key of ["working", "yours", "done"]) {
+  for (const key of ["working", "yours", "waiting", "done"]) {
     const list = cards.filter((c) => c.col === key);
     const col = el("section", "col"); col.dataset.key = key;
     const h = el("div", "colhead");
@@ -465,7 +517,7 @@ function renderList(cards) {
   for (const h of ["Sesión", "Estado", "Proyecto", "Máquina", "Agente", "Último movimiento"]) head.append(el("th", null, h));
   thead.append(head); t.append(thead);
   const body = el("tbody");
-  const order = { yours: 0, working: 1, done: 2 };
+  const order = { yours: 0, working: 1, waiting: 2, done: 3 };
   for (const c of [...cards].sort((a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt))) {
     const st = statusOf(c);
     const tr = el("tr", `pc-${colorOf(c.project)}`);
@@ -741,7 +793,7 @@ function renderDrawer(keepComposer) {
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
-  hwrap.append(meta);
+  hwrap.append(meta, manualEl(c, sid));
   const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
   head.append(hwrap, x);
 
