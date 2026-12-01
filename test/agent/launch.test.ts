@@ -50,3 +50,11 @@ test("cleanEnv saca las variables de otra sesión de Claude y suma rutas al PATH
   const e = cleanEnv({ HOME: "/h", PATH: "/usr/bin", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "claude-desktop", CLAUDE_CODE_MESSAGING_SOCKET: "/s", CLAUDE_CONFIG_DIR: "/c" }, ["/opt/homebrew/bin"]);
   assert.deepEqual(e, { HOME: "/h", PATH: "/opt/homebrew/bin:/usr/bin", CLAUDE_CONFIG_DIR: "/c" });
 });
+
+test("con systemd-run, tmux arranca en su propio scope: reiniciar el servicio del agente no lo cierra", () => {
+  const r = launchArgs(ok, home, { ...bins, scope: "/usr/bin/systemd-run" });
+  assert.ok(r.ok);
+  assert.equal(r.file, "/usr/bin/systemd-run");
+  assert.deepEqual(r.args.slice(0, 6), ["--user", "--scope", "--quiet", "--collect", "--", "/usr/bin/tmux"]);
+  assert.deepEqual(r.args.slice(6, 10), ["new-session", "-d", "-s", "vkb-0b9f6c1e"]);
+});

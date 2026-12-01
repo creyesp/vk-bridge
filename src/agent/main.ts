@@ -52,6 +52,8 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
       tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
       claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
       agentUrl: `http://127.0.0.1:${port}`,
+      // Solo bajo systemd (INVOCATION_ID lo pone systemd): fuera de un servicio no hace falta.
+      scope: process.platform === "linux" && process.env.INVOCATION_ID ? findBin(["/usr/bin/systemd-run", "/bin/systemd-run"]) : undefined,
     };
     const a = launchArgs(c, homedir(), bins);
     if (!a.ok) return a;

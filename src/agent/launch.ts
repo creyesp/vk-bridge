@@ -13,7 +13,7 @@ export type LaunchArgs = { ok: true; file: string; args: string[]; tmux: string 
 export const tmuxName = (sessionId: string) => `vkb-${sessionId.slice(0, 8)}`;
 
 /** Valida el pedido y arma el comando: tmux en segundo plano corriendo claude. Sin shell: cada valor es un argumento. */
-export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string; claude?: string; agentUrl?: string }): LaunchArgs {
+export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string; claude?: string; agentUrl?: string; scope?: string }): LaunchArgs {
   if (!UUID.test(String(r.sessionId))) return { ok: false, reason: "id inválido" };
   if (!PERMISSION_MODES.includes(r.permissionMode)) return { ok: false, reason: "modo de permisos inválido" };
   if (!MODELS.includes(r.model ?? "")) return { ok: false, reason: "modelo inválido" };
@@ -36,6 +36,9 @@ export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string
   if (r.model) args.push("--model", r.model);
   if (name) args.push("-n", name);
   args.push(prompt);
+  // En Linux, tmux arrancado por el servicio queda dentro de él y systemd lo cierra al reiniciar el agente.
+  // systemd-run --scope lo pone en un scope propio, así la sesión sobrevive a una actualización.
+  if (bins.scope) return { ok: true, file: bins.scope, args: ["--user", "--scope", "--quiet", "--collect", "--", bins.tmux, ...args], tmux: t };
   return { ok: true, file: bins.tmux, args, tmux: t };
 }
 
