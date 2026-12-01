@@ -8,3 +8,5 @@ agent-token
 hub-state.json
 hub-machines.json
 *.tmp
+hub-transcripts/
+hub-media/
