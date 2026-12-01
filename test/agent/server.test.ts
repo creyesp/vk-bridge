@@ -239,3 +239,8 @@ test("una pregunta que solo se mostraba se borra con cualquier acción posterior
     assert.equal(a.changes.at(-1)!.pending, undefined);
   } finally { await a.s.close(); }
 });
+
+test("/health dice si el agente está conectado al centro", async () => {
+  const a = await boot({ hubConnected: false });
+  try { assert.deepEqual(await (await fetch(`${a.base}/health`)).json(), { ok: true, hub: false }); } finally { await a.s.close(); }
+});

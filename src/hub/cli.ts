@@ -10,7 +10,14 @@ const [cmd, name] = process.argv.slice(2);
 try {
   if (cmd === "add-machine" && name) {
     const token = store.addMachine(name);
-    console.log(`Máquina «${name}» agregada. Su token:\n\n  ${token}\n\nGuardalo ahora: no se vuelve a mostrar. En esa máquina corré «vk-bridge agent join <url-del-centro>» y pegalo cuando lo pida.`);
+    const url = process.env.VK_BRIDGE_HUB_URL || "<url-del-centro>";
+    console.log([
+      `Máquina «${name}» agregada. Su token:`, "", `  ${token}`, "",
+      "Guardalo ahora: no se vuelve a mostrar. En la máquina nueva (con Tailscale, Node 24, jq y curl):", "",
+      "  git clone https://github.com/creyesp/vk-bridge.git ~/Tools/vk-bridge",
+      `  ~/Tools/vk-bridge/bin/vk-bridge setup ${url} ${name}`, "",
+      "«setup» pide este token sin mostrarlo, deja el agente como servicio e instala los hooks. Al final, «vk-bridge doctor» revisa que todo esté bien.",
+    ].join("\n"));
   } else if (cmd === "revoke-machine" && name) {
     if (!store.revokeMachine(name)) { console.error(`No hay una máquina activa llamada «${name}».`); process.exit(1); }
     console.log(`Máquina «${name}» revocada. Su token ya no sirve.`);

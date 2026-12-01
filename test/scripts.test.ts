@@ -130,3 +130,41 @@ test("I2: vk-bridge agent mode cambia el modo local sin el centro", () => {
   assert.equal(cfg.hubUrl, "https://c");
   assert.notEqual(spawnSync("bash", [join(ROOT, "bin/vk-bridge"), "agent", "mode", "otro"], { encoding: "utf8", env: { ...process.env, VK_BRIDGE_AGENT_DIR: dir } }).status, 0);
 });
+
+function runBin(args: string[], env: Record<string, string>, input = ""): Promise<{ status: number | null; stdout: string }> {
+  return new Promise((ok) => {
+    const p = spawn("bash", [join(ROOT, "bin/vk-bridge"), ...args], { env: { ...process.env, ...env } });
+    let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
+    p.on("close", (status) => ok({ status, stdout: out }));
+    p.stdin.end(input);
+  });
+}
+
+test("vk-bridge doctor marca lo que falta y sale con error en una máquina sin configurar", async () => {
+  const dir = spawnSync("mktemp", ["-d"], { encoding: "utf8" }).stdout.trim();
+  const r = await runBin(["doctor"], { VK_BRIDGE_AGENT_DIR: dir, VK_BRIDGE_AGENT_PORT: "1" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout, /✓ Node/);
+  assert.match(r.stdout, /✗ .*no está unida a un centro[\s\S]*→ .*vk-bridge setup/);
+  assert.match(r.stdout, /✗ .*agente no responde/);
+});
+
+test("vk-bridge doctor con la máquina unida y el agente conectado lo dice, sin mostrar el token", async () => {
+  const dir = spawnSync("mktemp", ["-d"], { encoding: "utf8" }).stdout.trim();
+  const fs = require("node:fs");
+  fs.writeFileSync(join(dir, "agent.json"), JSON.stringify({ machine: "mi-mac", hubUrl: "https://c.ts.net", mode: "present" }));
+  fs.writeFileSync(join(dir, "agent-token"), "vkm_nomostrar\n", { mode: 0o600 });
+  const a = await fakeAgent({ code: 200, body: '{"ok":true,"hub":true}' });
+  try {
+    const r = await runBin(["doctor"], { VK_BRIDGE_AGENT_DIR: dir, VK_BRIDGE_AGENT_PORT: a.url.split(":").pop()! });
+    assert.match(r.stdout, /✓ .*«mi-mac».*https:\/\/c\.ts\.net/);
+    assert.match(r.stdout, /✓ .*conectado al centro/);
+    assert.ok(!r.stdout.includes("vkm_nomostrar"));
+  } finally { await a.close(); }
+});
+
+test("vk-bridge setup sin URL muestra el uso", async () => {
+  const r = await runBin(["setup"], {});
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /vk-bridge setup <url-del-centro>/);
+});

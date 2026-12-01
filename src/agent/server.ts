@@ -78,7 +78,7 @@ export async function startAgentServer(o: AgentServerOpts) {
   const srv = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(String(req.headers.host))) return send(res, 403, { error: "host" });
-    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true });
+    if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, hub: o.hubConnected ? o.hubConnected() : false });
     if (req.method !== "POST" || !["/events", "/decision"].includes(url.pathname)) return send(res, 404);
     if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415);
     // Solo los hooks locales: un navegador siempre manda Origin.

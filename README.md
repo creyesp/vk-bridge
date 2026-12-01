@@ -97,7 +97,37 @@ Por cada máquina que se conecta, un token:
 
 El token se muestra una sola vez. `hub revoke-machine <nombre>` lo invalida y corta su conexión; `hub list` muestra las máquinas.
 
-## Instalar el agente (en cada máquina, también en la del centro)
+## Sumar una máquina (lo rápido)
+
+1. En el centro, creá el token de la máquina. El comando también imprime lo que hay que correr en la nueva:
+
+   ```bash
+   ~/Tools/vk-bridge/bin/vk-bridge hub add-machine <nombre>
+   ```
+
+2. En la máquina nueva, con Tailscale, Node 24, `jq` y `curl`:
+
+   ```bash
+   git clone https://github.com/creyesp/vk-bridge.git ~/Tools/vk-bridge
+   ```
+
+   ```bash
+   ~/Tools/vk-bridge/bin/vk-bridge setup https://<máquina-del-centro>.<tailnet>.ts.net <nombre>
+   ```
+
+   `setup` revisa los requisitos y pide el token sin mostrarlo. Después deja el agente como servicio, con linger en Linux, instala el plugin en cada carpeta de configuración de Claude Code (`~/.claude`, `~/.claude-personal`…) y suma los hooks de Codex si Codex está instalado. Al final corre `doctor`.
+
+3. Para revisar una máquina en cualquier momento:
+
+   ```bash
+   ~/Tools/vk-bridge/bin/vk-bridge doctor
+   ```
+
+   Marca con ✓ lo que está bien y con ✗ lo que falta, con el comando para arreglarlo. Sale con error si falta algo obligatorio. Nunca muestra el token.
+
+Los pasos a mano, por si hace falta alguno suelto, están en la sección que sigue.
+
+## Instalar el agente a mano (en cada máquina, también en la del centro)
 
 ```bash
 ~/Tools/vk-bridge/bin/vk-bridge agent join https://<máquina-del-centro>.<tailnet>.ts.net mac

@@ -30,3 +30,10 @@ test("revoke-machine y volver a agregar; list muestra el estado", () => {
   assert.notEqual(run(dir, "revoke-machine", "nadie").status, 0);
   assert.equal(run(dir, "nada").status, 2);
 });
+
+test("add-machine dice el comando exacto para configurar la máquina nueva", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vkc-"));
+  const r = spawnSync(process.execPath, [CLI, "add-machine", "notebook"], { encoding: "utf8", env: { ...process.env, VK_BRIDGE_HUB_DIR: dir, VK_BRIDGE_HUB_URL: "https://centro.tail.ts.net" } });
+  assert.match(r.stdout, /git clone https:\/\/github\.com\/creyesp\/vk-bridge\.git ~\/Tools\/vk-bridge/);
+  assert.match(r.stdout, /~\/Tools\/vk-bridge\/bin\/vk-bridge setup https:\/\/centro\.tail\.ts\.net notebook/);
+});

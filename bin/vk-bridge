@@ -5,6 +5,8 @@
 #   vk-bridge install-service agent|hub   ·   vk-bridge uninstall-service agent|hub
 #   vk-bridge install-codex-hooks   ·   vk-bridge uninstall-codex-hooks
 #   vk-bridge start|stop|status   (atajos de «agent …»)
+#   vk-bridge setup <url-del-centro> [nombre]   configura esta máquina de punta a punta
+#   vk-bridge doctor   revisa qué le falta a esta máquina
 HOME_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"  # la carpeta del repo, esté donde esté
 HOOK="$HOME_DIR/plugin/vk-bridge-hooks/hooks/vk-hook.sh"
 CODEX_HOOKS="$HOME/.codex/hooks.json"
@@ -16,8 +18,15 @@ HUB_DIR="${VK_BRIDGE_HUB_DIR:-$HOME_DIR}"
 AGENT_PORT="${VK_BRIDGE_AGENT_PORT:-13302}"
 HUB_PORT="${VK_BRIDGE_HUB_PORT:-13303}"
 
-usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//; 1s/^/uso: /'; exit 2; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//; 1s/^/uso: /'; exit 2; }
 
+# La URL con la que las otras máquinas llegan a este centro: VK_BRIDGE_HUB_HOSTS, o el nombre de Tailscale.
+hub_url() {
+  local h="${VK_BRIDGE_HUB_HOSTS%%,*}"
+  [ -z "$h" ] && [ "$(uname)" = Linux ] && h=$(systemctl --user show vk-bridge-hub -p Environment --value 2>/dev/null | tr ' ' '\n' | sed -n 's/^VK_BRIDGE_HUB_HOSTS=//p' | cut -d, -f1)
+  [ -z "$h" ] && h=$(tailscale status --json 2>/dev/null | jq -r '.Self.DNSName // empty' | sed 's/\.$//')
+  [ -n "$h" ] && echo "https://$h"
+}
 health() { curl -s --max-time 1 "http://127.0.0.1:$1/health" 2>/dev/null; }
 
 # start_role <rol> <puerto> <dir> <script>
@@ -83,7 +92,103 @@ agent_join() {
   echo "Listo: esta máquina es «$name» y se conecta a $url. Reiniciá el agente: vk-bridge agent stop && vk-bridge agent start"
 }
 
+
+# ---------- doctor y setup ----------
+OK="✓"; BAD="✗"; MEH="·"
+fails=0
+ok()   { printf '  %s %s\n' "$OK" "$1"; }
+bad()  { printf '  %s %s\n' "$BAD" "$1"; [ -n "$2" ] && printf '      → %s\n' "$2"; fails=$((fails + 1)); }
+meh()  { printf '  %s %s\n' "$MEH" "$1"; [ -n "$2" ] && printf '      → %s\n' "$2"; }
+pkg_hint() { case "$(uname)" in Darwin) echo "brew install $1";; *) echo "sudo apt install $1";; esac; }
+tailscale_bin() { command -v tailscale 2>/dev/null || { [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ] && echo /Applications/Tailscale.app/Contents/MacOS/Tailscale; }; }
+claude_bin() { command -v claude 2>/dev/null || { [ -x "$HOME/.local/bin/claude" ] && echo "$HOME/.local/bin/claude"; }; }
+# Las carpetas de configuración de Claude Code de esta persona (~/.claude, ~/.claude-personal…).
+claude_dirs() { for d in "$HOME"/.claude "$HOME"/.claude-*; do [ -d "$d/plugins" ] || [ "$d" = "$HOME/.claude" ] && [ -d "$d" ] && echo "$d"; done; }
+
+check_prereqs() {
+  local v
+  echo "Requisitos"
+  # Lo que importa es que corra TypeScript sin compilar (Node 22.18+, 23.6+ o 24).
+  if [ -z "$NODE" ]; then bad "falta Node 24" "https://nodejs.org o $(pkg_hint node)"
+  elif "$NODE" "$HOME_DIR/src/types.ts" >/dev/null 2>&1; then ok "Node $("$NODE" --version)"
+  else bad "Node $("$NODE" --version) no corre TypeScript sin compilar: hace falta Node 24" "https://nodejs.org o $(pkg_hint node)"; fi
+  command -v jq >/dev/null && ok "jq" || bad "falta jq" "$(pkg_hint jq)"
+  command -v curl >/dev/null && ok "curl" || bad "falta curl" "$(pkg_hint curl)"
+  command -v tmux >/dev/null || [ -x /opt/homebrew/bin/tmux ] && ok "tmux (para «Nueva sesión»)" || meh "falta tmux: sin él no se pueden crear sesiones desde el tablero en esta máquina" "$(pkg_hint tmux)"
+  local ts; ts=$(tailscale_bin)
+  if [ -z "$ts" ]; then bad "falta Tailscale" "https://tailscale.com/download"
+  elif "$ts" status >/dev/null 2>&1; then ok "Tailscale conectado"
+  else bad "Tailscale no está conectado" "abrí Tailscale e iniciá sesión (tailscale up)"; fi
+}
+
+doctor() {
+  fails=0
+  check_prereqs
+  echo "Esta máquina"
+  local machine url
+  if [ -f "$AGENT_DIR/agent.json" ] && [ -s "$AGENT_DIR/agent-token" ]; then
+    machine=$("$JQ" -r '.machine // empty' "$AGENT_DIR/agent.json" 2>/dev/null); url=$("$JQ" -r '.hubUrl // empty' "$AGENT_DIR/agent.json" 2>/dev/null)
+    [ -n "$url" ] && ok "unida como «$machine» al centro $url" || bad "agent.json no dice el centro" "vk-bridge setup <url-del-centro>"
+  else bad "esta máquina no está unida a un centro" "en el centro: vk-bridge hub add-machine <nombre>; acá: vk-bridge setup <url-del-centro> <nombre>"; fi
+  case "$(uname)" in
+    Linux) [ -f "$HOME/.config/systemd/user/vk-bridge-agent.service" ] && ok "servicio del agente instalado (systemd --user)" || bad "el agente no está instalado como servicio" "vk-bridge install-service agent"
+      [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = "yes" ] && ok "linger activo: corre sin sesión abierta" || meh "sin linger: el agente se para al cerrar tu sesión" "loginctl enable-linger $USER";;
+    Darwin) [ -f "$HOME/Library/LaunchAgents/com.vk-bridge.agent.plist" ] && ok "servicio del agente instalado (launchd)" || bad "el agente no está instalado como servicio" "vk-bridge install-service agent";;
+  esac
+  local h; h=$(health "$AGENT_PORT")
+  if [ -z "$h" ]; then bad "el agente no responde en 127.0.0.1:$AGENT_PORT" "vk-bridge install-service agent (o vk-bridge agent start); logs en $AGENT_DIR/logs/agent.log"
+  elif [ "$(printf '%s' "$h" | "$JQ" -r '.hub' 2>/dev/null)" = "true" ]; then ok "el agente corre y está conectado al centro"
+  else bad "el agente corre pero no está conectado al centro" "revisá la URL y el token; logs en $AGENT_DIR/logs/agent.log"; fi
+  echo "Hooks"
+  local cb; cb=$(claude_bin)
+  if [ -z "$cb" ]; then meh "no está Claude Code"
+  else
+    local d any=""
+    for d in $(claude_dirs); do
+      any=1
+      grep -qs "vk-bridge-hooks" "$d/plugins/installed_plugins.json" && ok "plugin de Claude Code en $d" || bad "falta el plugin de Claude Code en $d" "CLAUDE_CONFIG_DIR=$d claude plugin install vk-bridge-hooks@vk-bridge-local (después /reload-plugins en las sesiones abiertas)"
+    done
+    [ -z "$any" ] && meh "Claude Code todavía no tiene carpeta de configuración"
+  fi
+  if command -v codex >/dev/null; then
+    grep -qs "$HOOK" "$CODEX_HOOKS" && ok "hooks de Codex (aprobalos en /hooks dentro de codex)" || meh "Codex sin hooks: no va a aparecer en el tablero" "vk-bridge install-codex-hooks"
+  fi
+  echo
+  [ "$fails" -eq 0 ] && echo "Todo bien." || echo "Faltan $fails cosa(s): seguí las flechas."
+  [ "$fails" -eq 0 ]
+}
+
+setup() {
+  local url="$1" name="${2:-$(hostname -s)}"
+  [ -z "$url" ] && { echo "uso: vk-bridge setup <url-del-centro> [nombre]"; echo "Primero, en el centro: vk-bridge hub add-machine <nombre> (te da el token y este mismo comando)."; exit 2; }
+  echo "Configurando esta máquina como «$name» para el centro $url"; echo
+  fails=0; check_prereqs; echo
+  [ "$fails" -eq 0 ] || { echo "Instalá lo que falta y volvé a correr este comando."; exit 1; }
+  echo "1/4 Unir al centro"
+  agent_join "$url" "$name" >/dev/null && echo "  token guardado (600) en $AGENT_DIR/agent-token" || exit 1
+  echo "2/4 Agente como servicio"
+  service_install agent | sed 's/^/  /'
+  [ "$(uname)" = Linux ] && { loginctl enable-linger "$USER" 2>/dev/null && echo "  linger activo" || echo "  para que corra sin sesión abierta: loginctl enable-linger $USER (puede pedir tu contraseña)"; }
+  echo "3/4 Hooks de Claude Code"
+  local cb d; cb=$(claude_bin)
+  if [ -z "$cb" ]; then echo "  no está Claude Code: instalalo y corré de nuevo este paso con vk-bridge setup"
+  else
+    for d in $(claude_dirs); do
+      CLAUDE_CONFIG_DIR="$d" "$cb" plugin marketplace add "$HOME_DIR/plugin" >/dev/null 2>&1
+      CLAUDE_CONFIG_DIR="$d" "$cb" plugin install vk-bridge-hooks@vk-bridge-local >/dev/null 2>&1 && echo "  plugin instalado en $d" || echo "  no pude instalar el plugin en $d: probá a mano CLAUDE_CONFIG_DIR=$d claude plugin install vk-bridge-hooks@vk-bridge-local"
+    done
+    echo "  las sesiones que ya estaban abiertas aparecen después de /reload-plugins"
+  fi
+  echo "4/4 Codex"
+  if command -v codex >/dev/null; then "$0" install-codex-hooks | sed 's/^/  /'; else echo "  no está Codex: nada que hacer"; fi
+  echo; echo "Esperando que el agente se conecte…"
+  for i in $(seq 1 20); do [ "$(health "$AGENT_PORT" | "$JQ" -r '.hub' 2>/dev/null)" = "true" ] && break; sleep 0.5; done
+  echo; doctor
+}
+
 case "$1" in
+  setup) setup "$2" "$3";;
+  doctor) doctor; exit $?;;
   agent)
     case "$2" in
       start) start_role agent "$AGENT_PORT" "$AGENT_DIR" src/agent/main.ts;;
@@ -104,7 +209,7 @@ case "$1" in
       start) start_role hub "$HUB_PORT" "$HUB_DIR" src/hub/main.ts;;
       stop) stop_role hub "$HUB_DIR";;
       status) status_role hub "$HUB_PORT";;
-      add-machine|revoke-machine|list) shift; cd "$HOME_DIR" && VK_BRIDGE_HUB_DIR="$HUB_DIR" "$NODE" src/hub/cli.ts "$@";;
+      add-machine|revoke-machine|list) shift; cd "$HOME_DIR" && VK_BRIDGE_HUB_URL="$(hub_url)" VK_BRIDGE_HUB_DIR="$HUB_DIR" "$NODE" src/hub/cli.ts "$@";;
       *) usage;;
     esac;;
   start|stop|status) exec "$0" agent "$1";;
