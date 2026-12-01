@@ -565,6 +565,23 @@ function addEntry(v, e) {
     v.list.append(a); return;
   }
   if (e.kind === "compact") { closeGroup(v); v.list.append(el("div", "divider", "Conversación compactada")); return; }
+  if (e.kind === "result") {
+    // El resultado va adentro de su acción, aunque el bloque de pasos ya se haya cerrado.
+    const t = v.tools.get(e.toolUseId);
+    const g = t?._group ?? groupFor(v, e.at);
+    g.items.push(e);
+    if (t && e.isError) t.classList.add("err");
+    const host = t ?? g.inner;
+    if (e.text) host.append(el("pre", `io out${e.isError ? " err" : ""}`, e.text.length > 8000 ? e.text.slice(0, 8000) + "\n… (recortado en la vista)" : e.text));
+    touchGroup(g, e.at);
+    if (e.images?.length) {
+      // Las capturas se ven sin desplegar nada.
+      closeGroup(v);
+      const sh = el("div", "shots"); for (const id of e.images) sh.append(imgEl(v.sid, id));
+      v.list.append(sh);
+    }
+    return;
+  }
   const g = groupFor(v, e.at);
   if (e.kind === "thinking") {
     g.items.push(e);
@@ -577,22 +594,11 @@ function addEntry(v, e) {
     const t = el("details", "step tool");
     const sm = el("summary"); sm.append(el("b", null, toolLabel(e.name)), el("span", "sum", e.summary || e.name));
     t.append(sm, el("pre", "io", prettyInput(e.name, e.input)));
+    t._group = g;
     g.inner.append(t);
     v.tools.set(e.toolUseId, t);
-  } else if (e.kind === "result") {
-    g.items.push(e);
-    const t = v.tools.get(e.toolUseId);
-    if (t && e.isError) t.classList.add("err");
-    const host = t ?? g.inner;
-    if (e.text) { const pre = el("pre", `io out${e.isError ? " err" : ""}`, e.text.length > 8000 ? e.text.slice(0, 8000) + "\n… (recortado en la vista)" : e.text); host.append(pre); }
-    if (e.images?.length) {
-      // Las capturas se ven sin desplegar nada.
-      closeGroup(v);
-      const sh = el("div", "shots"); for (const id of e.images) sh.append(imgEl(v.sid, id));
-      v.list.append(sh);
-    }
   }
-  if (v.group === g) touchGroup(g, e.at);
+  touchGroup(g, e.at);
 }
 async function pollConv() {
   const v = conv;

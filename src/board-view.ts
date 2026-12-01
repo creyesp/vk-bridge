@@ -8,7 +8,7 @@ export { canMessage } from "./public-session.ts";
 export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
-  canMessage: boolean; messages: SentMessage[]; pending?: Pending;
+  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number;
 };
 export type Column = { key: "working" | "yours" | "done"; label: string; cards: Card[] };
 export type MachineView = { name: string; connected: boolean; mode: MachineMode };
@@ -24,7 +24,7 @@ function toCard(r: HubSession, connected: boolean): Card {
   return {
     sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin,
     project: r.project, title: r.title, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
-    resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending,
+    resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
   };
 }
 

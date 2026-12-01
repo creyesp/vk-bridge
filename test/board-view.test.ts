@@ -62,3 +62,9 @@ test("las máquinas revocadas no se listan", () => {
 test("resumeCommand escapa comillas", () => {
   assert.equal(resumeCommand({ agent: "claude", cwd: "/a/it's", sessionId: "S" }), `cd '/a/it'\\''s' && claude --resume S`);
 });
+
+test("la tarjeta lleva cuántos pedidos hay en cola", () => {
+  const p = { requestId: "x", kind: "permission" as const, actionable: true, tool: "Read", createdAt: "t" };
+  const v = boardView([r("A", { pending: p, pendingCount: 3 })], [M("mac")], all, now, {});
+  assert.equal(v.columns[1].cards[0].pendingCount, 3);
+});

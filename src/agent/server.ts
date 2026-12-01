@@ -22,8 +22,9 @@ export function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<
   return new Promise((ok) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on("data", (c: Buffer) => { size += c.length; if (size > limit) { ok(null); req.destroy(); } else chunks.push(c); });
-    req.on("end", () => ok(Buffer.concat(chunks).toString("utf8")));
+    // Pasado el tope se sigue leyendo sin guardar, para poder contestar (un 413) en vez de cortar la conexión.
+    req.on("data", (c: Buffer) => { size += c.length; if (size <= limit) chunks.push(c); else chunks.length = 0; });
+    req.on("end", () => ok(size > limit ? null : Buffer.concat(chunks).toString("utf8")));
     req.on("error", () => ok(null));
   });
 }

@@ -329,3 +329,15 @@ test("sirve los módulos del tablero solo de la lista y con usuario", async () =
     assert.equal((await h.board("/web/markdown.js", {}, null)).status, 403);
   } finally { await h.s.close(); }
 });
+
+test("un adjunto bastante más grande que el tope también recibe un 413 claro (no se corta la conexión)", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const big = Buffer.alloc(11 * 1024 * 1024).toString("base64");
+    const r = await h.board("/api/sessions/mac/S1/files", { method: "POST", body: JSON.stringify({ name: "x.bin", data: big }) });
+    assert.equal(r.status, 413);
+    assert.deepEqual(await r.json(), { ok: false, reason: "el archivo pasa de 10 MB" });
+  } finally { await h.s.close(); }
+});
