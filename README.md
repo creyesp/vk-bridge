@@ -35,6 +35,13 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
+### Sesiones anidadas y colores
+
+- **Sesiones anidadas:** una sesión lanzada desde otra va debajo de su madre en la barra lateral, como en la app de Claude. El dato sale de la línea `derived-from` de su transcript.
+  - Su tarjeta dice «↳ <madre>», y el panel enlaza la madre y las hijas.
+  - El título es el que le pone la app (`agent-name`), cuando lo hay.
+- **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
+
 ### Permisos y preguntas
 
 Dos hooks síncronos le pasan al agente cada pedido de permiso (`PermissionRequest`) y cada pregunta (`AskUserQuestion`), y esperan la respuesta del tablero:

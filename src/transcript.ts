@@ -28,13 +28,24 @@ function summaryOf(input: any): string {
 }
 
 /** Convierte las líneas del JSONL de Claude Code en entradas de conversación e imágenes aparte. */
-export function parseTranscript(lines: string[]): { entries: Entry[]; images: Img[] } {
+export type Meta = { parentSessionId?: string; title?: string };
+const SID = /^[A-Za-z0-9_-]{1,100}$/;
+
+export function parseTranscript(lines: string[]): { entries: Entry[]; images: Img[]; meta: Meta } {
   const entries: Entry[] = [];
   const images: Img[] = [];
+  const meta: Meta = {};
   for (const line of lines) {
     let o: any;
     try { o = JSON.parse(line); } catch { continue; }
     if (!o || typeof o !== "object") continue;
+    // De qué sesión salió esta (la lanzó otra) y el título que le pone la app.
+    if (o.type === "derived-from" && Array.isArray(o.sessions)) {
+      const id = o.sessions.find((x: any) => typeof x?.id === "string")?.id;
+      if (id && SID.test(id)) meta.parentSessionId = id;
+      continue;
+    }
+    if (o.type === "agent-name" && typeof o.agentName === "string" && o.agentName.trim()) { meta.title = o.agentName.trim().slice(0, 200); continue; }
     const base: Base = { uuid: String(o.uuid ?? ""), at: String(o.timestamp ?? ""), side: !!o.isSidechain };
     let n = 0;
     const takeImage = (b: any): string | undefined => {
@@ -79,5 +90,5 @@ export function parseTranscript(lines: string[]): { entries: Entry[]; images: Im
       }
     }
   }
-  return { entries, images };
+  return { entries, images, meta };
 }

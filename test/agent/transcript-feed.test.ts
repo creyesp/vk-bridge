@@ -147,3 +147,16 @@ test("I3: una línea más larga que el tope se saltea y el resto sigue", () => {
   writeFileSync(f, "x".repeat(5000) + "\nok\n");
   assert.deepEqual(readNew(f, 0, 100, 1000), { lines: ["ok"], to: 5004, skipped: 1 });
 });
+
+test("la madre y el título de la app se guardan en el registro y se avisa una sola vez", async () => {
+  const x = setup();
+  appendFileSync(x.tp, JSON.stringify({ type: "derived-from", sessions: [{ id: "MADRE", via: "launch" }] }) + "\n" + JSON.stringify({ type: "agent-name", agentName: "Mi sesión" }) + "\n");
+  const seen: string[] = [];
+  (x.feed as any).o.onMeta = (sid: string) => seen.push(sid);
+  await x.feed.connected(); await x.feed.sync();
+  appendFileSync(x.tp, L("d", "más"));
+  await x.feed.sync();
+  const r: any = x.state.get("S1");
+  assert.equal(r.parentSessionId, "MADRE"); assert.equal(r.appTitle, "Mi sesión");
+  assert.deepEqual(seen, ["S1"]);
+});

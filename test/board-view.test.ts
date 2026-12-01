@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardView, resumeCommand } from "../src/board-view.ts";
+import { boardView, resumeCommand, PALETTE } from "../src/board-view.ts";
 import type { HubSession } from "../src/hub/store.ts";
 import type { Machine } from "../src/hub/machines.ts";
 
@@ -67,4 +67,15 @@ test("la tarjeta lleva cuántos pedidos hay en cola", () => {
   const p = { requestId: "x", kind: "permission" as const, actionable: true, tool: "Read", createdAt: "t" };
   const v = boardView([r("A", { pending: p, pendingCount: 3 })], [M("mac")], all, now, {});
   assert.equal(v.columns[1].cards[0].pendingCount, 3);
+});
+
+test("la tarjeta usa el título de la app, dice su madre y trae el color del proyecto", () => {
+  const v = boardView([r("A", { appTitle: "Título de la app", parentSessionId: "M" } as any)], [M("mac")], all, now, {}, { a: "teal" });
+  const c = v.columns[0].cards[0];
+  assert.equal(c.title, "Título de la app");
+  assert.equal(c.parentSessionId, "M");
+  assert.equal(v.colors.a, "teal");
+  const w = boardView([r("B", { project: "otro" })], [M("mac")], all, now, {});
+  assert.ok(PALETTE.includes(w.colors.otro));
+  assert.equal(w.colors.otro, boardView([r("C", { project: "otro" })], [M("mac")], all, now, {}).colors.otro);
 });

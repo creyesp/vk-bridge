@@ -7,7 +7,7 @@ import type { MachineMode, Pending } from "../types.ts";
 export type HubSession = PublicSession & { machine: string; archived: boolean };
 type Stored = PublicSession & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
-type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored> };
+type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string> };
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
@@ -35,7 +35,7 @@ export class HubStore {
   private constructor(path: string) {
     this.path = path;
     this.machinesPath = join(dirname(path), "hub-machines.json");
-    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {} });
+    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {} });
     this.rows = readJson<{ machines: MachineRow[] }>(this.machinesPath, { machines: [] }).machines;
   }
   static load(path: string): HubStore { return new HubStore(path); }
@@ -64,6 +64,8 @@ export class HubStore {
     return true;
   }
   setMode(name: string, mode: MachineMode): void { this.data.modes[name] = mode; this.save(); }
+  projectColors(): Record<string, string> { return { ...this.data.projectColors }; }
+  setProjectColor(project: string, color: string): void { this.data.projectColors[project] = color; this.save(); }
   touch(name: string, now: Date): void { this.data.lastSeen[name] = now.toISOString(); }
 
   applySnapshot(machine: string, mode: MachineMode, sessions: PublicSession[], now: Date): void {

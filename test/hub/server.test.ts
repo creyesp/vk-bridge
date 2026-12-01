@@ -341,3 +341,15 @@ test("un adjunto bastante más grande que el tope también recibe un 413 claro (
     assert.deepEqual(await r.json(), { ok: false, reason: "el archivo pasa de 10 MB" });
   } finally { await h.s.close(); }
 });
+
+test("color de proyecto: solo de la paleta, se guarda y vuelve en el tablero", async () => {
+  const h = await boot();
+  try {
+    assert.equal((await h.board("/api/projects/wildfi-os/color", { method: "POST", body: JSON.stringify({ color: "red; x" }) })).status, 400);
+    const r = await h.board("/api/projects/wildfi-os/color", { method: "POST", body: JSON.stringify({ color: "violet" }) });
+    assert.deepEqual(await r.json(), { ok: true });
+    const tok = h.store.addMachine("mac");
+    await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { project: "wildfi-os" })] });
+    assert.equal((await (await h.board("/api/board")).json()).colors["wildfi-os"], "violet");
+  } finally { await h.s.close(); }
+});

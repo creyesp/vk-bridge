@@ -8,8 +8,17 @@ export { canMessage } from "./public-session.ts";
 export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
-  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number;
+  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string;
 };
+
+/** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
+export const PALETTE = ["blue", "teal", "green", "lime", "amber", "orange", "red", "pink", "violet", "slate"];
+/** Sin color elegido, uno estable según el nombre. */
+export function defaultColor(project: string): string {
+  let h = 0;
+  for (const ch of project) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
 export type Column = { key: "working" | "yours" | "done"; label: string; cards: Card[] };
 export type MachineView = { name: string; connected: boolean; mode: MachineMode };
 
@@ -23,7 +32,7 @@ export function resumeCommand(r: { agent: Agent; cwd: string; sessionId: string 
 function toCard(r: HubSession, connected: boolean): Card {
   return {
     sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin,
-    project: r.project, title: r.title, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
+    project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
   };
 }
@@ -32,6 +41,7 @@ function toCard(r: HubSession, connected: boolean): Card {
 export function boardView(
   sessions: HubSession[], machines: Machine[], connected: (machine: string) => boolean, now: Date,
   f: { project?: string; agent?: string; machine?: string },
+  saved: Record<string, string> = {},
 ) {
   const visible = sessions.filter((r) => r.engaged && !r.archived && (r.status !== "Done" || now.getTime() - Date.parse(r.updatedAt) < DAY));
   const projects = [...new Set(visible.map((r) => r.project))].sort((a, b) => a.localeCompare(b));
@@ -44,5 +54,6 @@ export function boardView(
     { key: "done", label: "Terminadas", cards: by("Done") },
   ];
   const machineViews: MachineView[] = machines.filter((m) => !m.revoked).map((m) => ({ name: m.name, connected: connected(m.name), mode: m.mode }));
-  return { columns, projects, machines: machineViews };
+  const colors = Object.fromEntries(projects.map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));
+  return { columns, projects, machines: machineViews, colors, palette: PALETTE };
 }

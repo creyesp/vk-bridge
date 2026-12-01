@@ -5,7 +5,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readBody } from "../agent/server.ts";
 import { answersFor } from "../agent/pending.ts";
-import { boardView } from "../board-view.ts";
+import { boardView, PALETTE } from "../board-view.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import type { HubStore } from "./store.ts";
@@ -123,13 +123,13 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && url.pathname === "/") {
         return send(res, 200, readFileSync(join(HERE, "..", "board.html"), "utf8"), "text/html; charset=utf-8");
       }
-      const wm = url.pathname.match(/^\/web\/(markdown|conversation)\.js$/);
+      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/board") {
         return send(res, 200, boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined,
-        }));
+        }, o.store.projectColors()));
       }
       const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
       if (req.method === "GET" && tm) {
@@ -152,6 +152,13 @@ export async function startHubServer(o: HubServerOpts) {
       const body = await json(req, isFile ? Math.ceil(FILE_MAX * 4 / 3) + 10_000 : 100_000);
       if (body === undefined) return isFile ? send(res, 413, { ok: false, reason: "el archivo pasa de 10 MB" }) : send(res, 400);
 
+      const pc = url.pathname.match(/^\/api\/projects\/([^/]+)\/color$/);
+      if (pc) {
+        const name = decodeURIComponent(pc[1]);
+        if (!PALETTE.includes(body.color) || !name || name.length > 200) return send(res, 400);
+        o.store.setProjectColor(name, body.color);
+        return send(res, 200, { ok: true });
+      }
       const mm = url.pathname.match(/^\/api\/machines\/([^/]+)\/mode$/);
       if (mm) {
         const name = decodeURIComponent(mm[1]);

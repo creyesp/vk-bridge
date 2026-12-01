@@ -64,6 +64,7 @@ const link = config.hubUrl && token
 if (link) {
   feed = new TranscriptFeed({
     state, roots, log, secrets: () => (token ? [token] : []),
+    onMeta: (sid) => { const r = state.get(sid); if (r) link.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
     cursors: async () => { const r = await link.request("GET", "/agent/transcript-cursors"); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
     post: async (b) => {
       const r = await link.request("POST", "/agent/transcript", b);

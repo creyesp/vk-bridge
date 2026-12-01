@@ -29,6 +29,10 @@ export type SessionRecord = {
   messages: SentMessage[];
   /** Ruta local del transcript de Claude Code; nunca viaja al centro. */
   transcriptPath?: string;
+  /** La sesión que lanzó a esta (línea derived-from del transcript). */
+  parentSessionId?: string;
+  /** El título que le pone la app de Claude (línea agent-name del transcript). */
+  appTitle?: string;
 };
 
 const STATUSES: Status[] = ["In progress", "In review", "Done"];

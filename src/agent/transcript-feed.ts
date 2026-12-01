@@ -71,6 +71,8 @@ export type FeedOpts = {
   post: (b: { sessionId: string; fromBytes: number; toBytes: number; entries: unknown[]; images: unknown[]; reset?: boolean }) => Promise<{ status: number; bytes: number }>;
   /** Secretos propios del agente (su token de máquina) que nunca deben viajar aunque aparezcan en la conversación. */
   secrets?: () => string[];
+  /** Se llama cuando cambian la madre o el título de la app de una sesión. */
+  onMeta?: (sessionId: string) => void;
   log?: (m: string) => void;
   now?: () => number;
 };
@@ -117,6 +119,15 @@ export class TranscriptFeed {
     finally { this.busy = false; }
   }
 
+  private applyMeta(sessionId: string, m: { parentSessionId?: string; title?: string }): void {
+    const rec = this.o.state.get(sessionId);
+    if (!rec) return;
+    let changed = false;
+    if (m.parentSessionId && m.parentSessionId !== sessionId && rec.parentSessionId !== m.parentSessionId) { rec.parentSessionId = m.parentSessionId; changed = true; }
+    if (m.title && rec.appTitle !== m.title) { rec.appTitle = m.title; changed = true; }
+    if (changed) { this.o.state.save(); this.o.onMeta?.(sessionId); }
+  }
+
   private async syncOne(sessionId: string, path: string): Promise<void> {
     const now = (this.o.now ?? Date.now)();
     if ((this.waitUntil.get(sessionId) ?? 0) > now) return;
@@ -130,7 +141,9 @@ export class TranscriptFeed {
       const { lines, to, skipped } = readNew(path, from, BATCH_BYTES);
       if (skipped) this.o.log?.(`conversación ${sessionId.slice(0, 8)}: ${skipped} línea(s) demasiado larga(s), salteada(s)`);
       if (to === from && !reset) return;
-      const { entries, images } = this.scrub(parseTranscript(lines));
+      const parsed = parseTranscript(lines);
+      this.applyMeta(sessionId, parsed.meta);
+      const { entries, images } = this.scrub({ entries: parsed.entries, images: parsed.images });
       const body = { sessionId, fromBytes: from, toBytes: to, entries, images, ...(reset ? { reset: true } : {}) };
       let r = await this.o.post(body);
       if (r.status === 413 && images.length) {

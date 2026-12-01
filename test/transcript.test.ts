@@ -108,3 +108,13 @@ test("una compactación da un solo divisor aunque venga con resumen", () => {
   const r = parseTranscript([L({ type: "system", subtype: "compact_boundary", uuid: "c1" }), L({ type: "user", uuid: "u", isCompactSummary: true, message: { role: "user", content: "resumen" } })]);
   assert.deepEqual(r.entries.map((e) => e.kind), ["compact"]);
 });
+
+test("meta: de qué sesión salió (derived-from) y el título que le pone la app (agent-name, el último)", () => {
+  const r = parseTranscript([
+    JSON.stringify({ type: "derived-from", sessionId: "hija", sessions: [{ type: "claude_code_session", id: "madre-123", via: "launch" }] }),
+    JSON.stringify({ type: "agent-name", agentName: "Primero", sessionId: "hija" }),
+    JSON.stringify({ type: "agent-name", agentName: "Instalar Vibe Kanban", sessionId: "hija" }),
+  ]);
+  assert.deepEqual(r.meta, { parentSessionId: "madre-123", title: "Instalar Vibe Kanban" });
+  assert.deepEqual(parseTranscript([JSON.stringify({ type: "derived-from", sessions: [{ id: "../x" }] })]).meta, {});
+});

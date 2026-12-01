@@ -183,6 +183,21 @@
   .fchip button { border-radius: 50%; width: 18px; height: 18px; line-height: 16px; color: var(--muted); }
   .btn.ghost { box-shadow: none; padding: 4px 10px; color: var(--muted); }
   .composer.drop .box { border-color: var(--accent); border-style: dashed; }
+
+  /* Colores de proyecto (tonos medios: se leen en claro y en oscuro) */
+  .pc-blue { --pc: #3b82f6; } .pc-teal { --pc: #14b8a6; } .pc-green { --pc: #22c55e; } .pc-lime { --pc: #84cc16; } .pc-amber { --pc: #f59e0b; }
+  .pc-orange { --pc: #f97316; } .pc-red { --pc: #ef4444; } .pc-pink { --pc: #ec4899; } .pc-violet { --pc: #8b5cf6; } .pc-slate { --pc: #94a3b8; }
+  .swatch { width: 12px; height: 12px; border-radius: 50%; background: var(--pc); flex: none; padding: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+  .palette { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 10px 8px 28px; }
+  .palette .swatch { width: 16px; height: 16px; } .palette .swatch.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--pc); }
+  .card[class*="pc-"] { border-left: 3px solid var(--pc); }
+  .list tr[class*="pc-"] td:first-child { box-shadow: inset 3px 0 0 var(--pc); }
+  .card .mom { font-size: 12px; color: var(--muted); margin: 2px 0 -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sitem.child { padding-left: calc(28px + var(--depth) * 14px); position: relative; }
+  .sitem.child::before { content: ""; position: absolute; left: calc(18px + var(--depth) * 14px); top: 8px; bottom: 8px; border-left: 1px solid var(--line); }
+  .projname { display: flex; align-items: center; gap: 6px; } .projname .pdot { width: 9px; height: 9px; border-radius: 50%; background: var(--pc); }
+  .family { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .family .link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; padding: 0; }
 </style>
 </head>
 <body>
@@ -209,6 +224,7 @@
 <script type="module">
 import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments } from "/web/conversation.js";
+import { sessionTree } from "/web/tree.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -278,24 +294,37 @@ function select(sid) {
 }
 
 /* ---------- Barra lateral ---------- */
+// Color del proyecto: el centro manda el nombre (de su paleta); acá es solo una clase.
+const colorOf = (project) => data?.colors?.[project] ?? "slate";
+let paletteFor = "";
 function renderSide() {
   const cards = allCards();
   $("#sideCount").textContent = String(cards.length);
-  const byProject = new Map();
-  for (const c of cards) { if (!byProject.has(c.project)) byProject.set(c.project, []); byProject.get(c.project).push(c); }
   const order = { yours: 0, working: 1, done: 2 };
-  const groups = [...byProject.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  $("#side").replaceChildren(...groups.map(([proj, list]) => {
+  const groups = sessionTree(cards, (a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt));
+  $("#side").replaceChildren(...groups.map(({ project: proj, items }) => {
     const g = el("details", "group");
     g.open = localStorage.getItem(`vkb:closed:${proj}`) !== "1";
     g.addEventListener("toggle", () => localStorage.setItem(`vkb:closed:${proj}`, g.open ? "0" : "1"));
     const sum = el("summary");
     const caret = svg("caret"); caret.classList.add("caret");
-    sum.append(caret, el("span", null, proj), el("span", "count", String(list.length)));
+    const sw = el("button", `swatch pc-${colorOf(proj)}`); sw.title = "Color del proyecto";
+    sw.onclick = (e) => { e.preventDefault(); e.stopPropagation(); paletteFor = paletteFor === proj ? "" : proj; renderSide(); };
+    sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)));
     g.append(sum);
-    for (const c of list.sort((a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt))) {
+    if (paletteFor === proj) {
+      const pal = el("div", "palette");
+      for (const col of data.palette ?? []) {
+        const b = el("button", `swatch pc-${col}${col === colorOf(proj) ? " on" : ""}`); b.title = col;
+        b.onclick = async () => { paletteFor = ""; await post(`/api/projects/${encodeURIComponent(proj)}/color`, { color: col }); refresh(true); };
+        pal.append(b);
+      }
+      g.append(pal);
+    }
+    for (const { card: c, depth } of items) {
       const st = statusOf(c);
-      const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}`);
+      const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}`);
+      it.style.setProperty("--depth", String(Math.min(depth, 4)));
       it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", "dot") : el("span"), el("span", `s ${st.cls}`, st.text));
       it.onclick = () => select(sidOf(c));
       g.append(it);
@@ -364,9 +393,12 @@ document.addEventListener("click", () => { if (openMenu) { openMenu = ""; render
 /* ---------- Tablero y lista ---------- */
 function cardEl(c) {
   const st = statusOf(c);
-  const card = el("button", `card${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
+  const card = el("button", `card pc-${colorOf(c.project)}${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
   if (c.col === "yours") card.append(el("span", "dot"));
-  card.append(el("div", "proj", c.project), el("div", "ttl", cleanTitle(c.title)));
+  card.append(el("div", "proj", c.project));
+  const mom = parentCard(c);
+  if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
+  card.append(el("div", "ttl", cleanTitle(c.title)));
   const foot = el("div", "foot");
   foot.append(svg("agent"), el("span", st.cls, st.text), el("span", "sep", "·"), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
@@ -388,6 +420,9 @@ function renderBoard(cards) {
   }
   return board;
 }
+function parentCard(c) {
+  return c.parentSessionId ? allCards().find((x) => x.machine === c.machine && x.sessionId === c.parentSessionId) : undefined;
+}
 function renderList(cards) {
   if (!cards.length) return el("div", "empty", "No hay sesiones con estos filtros.");
   const t = el("table", "list");
@@ -398,7 +433,7 @@ function renderList(cards) {
   const order = { yours: 0, working: 1, done: 2 };
   for (const c of [...cards].sort((a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt))) {
     const st = statusOf(c);
-    const tr = el("tr");
+    const tr = el("tr", `pc-${colorOf(c.project)}`);
     tr.append(el("td", "ttl", cleanTitle(c.title)), el("td", st.cls, st.text), el("td", null, c.project),
       el("td", null, c.machine), el("td", null, agentName(c.agent)), el("td", null, ago(c.updatedAt)));
     tr.onclick = () => select(sidOf(c));
@@ -647,7 +682,19 @@ function renderDrawer(keepComposer) {
   const v = convFor(c);
   const head = el("div", "dhead");
   const hwrap = el("div");
-  hwrap.append(el("div", "meta", c.project), el("h2", null, cleanTitle(c.title)));
+  const pj = el("div", `meta projname pc-${colorOf(c.project)}`); pj.append(el("span", "pdot"), el("span", null, c.project));
+  hwrap.append(pj, el("h2", null, cleanTitle(c.title)));
+  const mom = parentCard(c);
+  const kids = allCards().filter((x) => x.machine === c.machine && x.parentSessionId === c.sessionId);
+  if (mom || kids.length) {
+    const fam = el("div", "family");
+    if (mom) { fam.append(el("span", null, "Lanzada desde ")); const a = el("button", "link", cleanTitle(mom.title)); a.onclick = () => select(sidOf(mom)); fam.append(a); }
+    if (kids.length) {
+      fam.append(el("span", null, `${mom ? " · " : ""}Lanzó ${kids.length}: `));
+      kids.forEach((k, i) => { const a = el("button", "link", cleanTitle(k.title)); a.onclick = () => select(sidOf(k)); if (i) fam.append(el("span", null, ", ")); fam.append(a); });
+    }
+    hwrap.append(fam);
+  }
   const meta = el("div", "meta");
   meta.append(el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
