@@ -8,6 +8,7 @@ import { safeName, saveAttachment, withAttachments } from "../../src/agent/attac
 test("safeName saca rutas, puntos iniciales y caracteres raros", () => {
   assert.equal(safeName("../../etc/passwd"), "passwd");
   assert.equal(safeName("foto 1.png"), "foto 1.png");
+  assert.equal(safeName("mi nota (1).txt"), "mi nota (1).txt");
   assert.equal(safeName("..\\..\\x.txt"), "x.txt");
   assert.equal(safeName(".env"), "env");
   assert.equal(safeName("a\u0000b;rm -rf.csv"), "a_b_rm -rf.csv");

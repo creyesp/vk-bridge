@@ -104,7 +104,7 @@
   .list .ttl { font-weight: 600; }
 
   /* Panel de la sesión */
-  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
             box-shadow: -12px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; z-index: 30; }
   .drawer.open { transform: none; }
   .dhead { display: flex; align-items: flex-start; gap: 10px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
@@ -140,6 +140,49 @@
   details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
   @media (max-width: 900px) { body { grid-template-columns: 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
+
+  /* Conversación */
+  .conv { display: flex; flex-direction: column; gap: 14px; }
+  .tail { display: flex; flex-direction: column; gap: 12px; }
+  .msg .mt { white-space: pre-wrap; }
+  .md { line-height: 1.6; word-break: break-word; }
+  .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+  .md p { margin: 0 0 10px; } .md ul, .md ol { margin: 0 0 10px; padding-left: 22px; } .md li { margin: 3px 0; }
+  .md h3, .md h4, .md h5, .md h6 { margin: 14px 0 6px; font-size: 15px; } .md h3 { font-size: 16.5px; }
+  .md code.ic { font: 12.5px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 5px; padding: 1px 5px; }
+  .md pre.cb { background: var(--side); border-radius: 8px; padding: 10px 12px; overflow: auto; font: 12.5px/1.5 ui-monospace, Menlo, monospace; margin: 0 0 10px; }
+  .md blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+  .md a { color: var(--accent); }
+  .md .tw { overflow: auto; margin: 0 0 10px; } .md table { border-collapse: collapse; font-size: 13px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; } .md th { background: var(--side); }
+  .answer { white-space: normal; }
+  details.steps { border: 1px solid var(--line); border-radius: 10px; padding: 0; }
+  details.steps > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; color: var(--muted); font-size: 13px; }
+  details.steps > summary::-webkit-details-marker { display: none; }
+  details.steps > summary svg { width: 12px; height: 12px; transition: transform .12s; flex: none; }
+  details.steps[open] > summary svg { transform: rotate(90deg); }
+  details.steps .dur { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .steps-in { padding: 2px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+  details.step > summary { cursor: pointer; font-size: 13px; padding: 3px 0; display: flex; gap: 8px; align-items: baseline; }
+  details.step > summary b { font-weight: 600; white-space: nowrap; }
+  details.step .sum { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  details.step.err > summary b { color: var(--error); }
+  details.think > summary { color: var(--muted); font-style: italic; }
+  .think-text { white-space: pre-wrap; color: var(--muted); font-size: 13px; margin: 4px 0 6px; }
+  pre.io { font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; background: var(--side); border-radius: 6px; padding: 8px 10px; margin: 4px 0 6px; max-height: 320px; overflow: auto; }
+  pre.io.out { background: transparent; border: 1px solid var(--line); }
+  pre.io.err { color: var(--error); }
+  .shots { display: flex; flex-wrap: wrap; gap: 8px; }
+  .shot img { max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+  .msg .shots { margin: 6px 0 2px; } .msg .shot img { max-height: 200px; }
+  .divider { text-align: center; color: var(--muted); font-size: 12px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fchip { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; background: var(--side); border-radius: 999px; padding: 3px 4px 3px 10px; margin-bottom: 6px; }
+  .msg .att { margin-top: 6px; } .msg .fchip { background: var(--panel); padding-right: 10px; margin: 0; }
+  .fchip button { border-radius: 50%; width: 18px; height: 18px; line-height: 16px; color: var(--muted); }
+  .btn.ghost { box-shadow: none; padding: 4px 10px; color: var(--muted); }
+  .composer.drop .box { border-color: var(--accent); border-style: dashed; }
 </style>
 </head>
 <body>
@@ -163,8 +206,9 @@
   <div class="content" id="content"></div>
 </main>
 <section class="drawer" id="drawer" aria-label="Sesión"></section>
-<script>
-"use strict";
+<script type="module">
+import { parseMarkdown } from "/web/markdown.js";
+import { toolLabel, duration, stepsSummary, splitAttachments } from "/web/conversation.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -422,12 +466,177 @@ function pendingEl(c, sid) {
   return box;
 }
 
-function renderDrawer() {
+/* ---------- Conversación ---------- */
+// Markdown: el árbol lo arma markdown.js; acá se vuelve nodos con textContent, nunca HTML.
+function inl(nodes) {
+  return nodes.map((n) => {
+    if (n.t === "text") return document.createTextNode(n.v);
+    if (n.t === "br") return el("br");
+    if (n.t === "code") return el("code", "ic", n.v);
+    if (n.t === "a") { const a = el("a"); a.href = n.href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.append(...inl(n.c)); return a; }
+    const tag = { b: "strong", i: "em", s: "s" }[n.t] ?? "span";
+    const x = el(tag); x.append(...inl(n.c ?? [])); return x;
+  });
+}
+function blockEl(b) {
+  if (b.t === "h") { const h = el(`h${Math.min(6, b.level + 2)}`); h.append(...inl(b.c)); return h; }
+  if (b.t === "p") { const p = el("p"); p.append(...inl(b.c)); return p; }
+  if (b.t === "code") { const pre = el("pre", "cb"); pre.append(el("code", null, b.text)); return pre; }
+  if (b.t === "hr") return el("hr");
+  if (b.t === "quote") { const q = el("blockquote"); q.append(...b.blocks.map(blockEl)); return q; }
+  if (b.t === "table") {
+    const w = el("div", "tw"); const t = el("table"); const th = el("tr");
+    for (const c of b.head) { const x = el("th"); x.append(...inl(c)); th.append(x); }
+    t.append(th);
+    for (const r of b.rows) { const tr = el("tr"); for (const c of r) { const x = el("td"); x.append(...inl(c)); tr.append(x); } t.append(tr); }
+    w.append(t); return w;
+  }
+  const l = el(b.t === "ol" ? "ol" : "ul");
+  if (b.t === "ol" && b.start > 1) l.start = b.start;
+  for (const it of b.items) { const li = el("li"); li.append(...inl(it.c)); if (it.sub) li.append(blockEl(it.sub)); l.append(li); }
+  return l;
+}
+function md(text) { const d = el("div", "md"); d.append(...parseMarkdown(text).map(blockEl)); return d; }
+const hhmm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" }); };
+function imgEl(sid, id) {
+  const src = `/api/sessions/${sid}/media/${encodeURIComponent(id)}`;
+  const a = el("a", "shot"); a.href = src; a.target = "_blank"; a.rel = "noopener";
+  const i = el("img"); i.src = src; i.loading = "lazy"; i.alt = "imagen";
+  a.append(i); return a;
+}
+function prettyInput(name, raw) {
+  try {
+    const o = JSON.parse(raw);
+    if (name === "Bash" && o.command) return o.command;
+    return JSON.stringify(o, null, 2);
+  } catch { return raw; }
+}
+
+// Una vista por sesión abierta, que se conserva entre redibujos: así no se pierden el scroll ni lo desplegado.
+let conv = null;
+function convFor(c) {
+  const sid = sidOf(c);
+  if (conv && conv.sid === sid) return conv;
+  const body = el("div", "dbody");
+  const list = el("div", "conv");
+  const tail = el("div", "tail");
+  body.append(list, tail);
+  conv = { sid, agent: c.agent, body, list, tail, total: 0, loaded: false, busy: false, tools: new Map(), group: null, turnStart: null };
+  pollConv();
+  return conv;
+}
+function closeGroup(v) { v.group = null; }
+function groupFor(v, at) {
+  if (v.group) return v.group;
+  const d = el("details", "steps");
+  const sm = el("summary"); const lab = el("span"); const dur = el("span", "dur");
+  sm.append(svg("caret"), lab, dur);
+  const inner = el("div", "steps-in");
+  d.append(sm, inner);
+  v.list.append(d);
+  v.group = { d, lab, dur, inner, items: [], start: at };
+  return v.group;
+}
+function touchGroup(g, at) {
+  g.lab.textContent = stepsSummary(g.items);
+  const ms = Date.parse(at) - Date.parse(g.start);
+  g.dur.textContent = ms > 0 ? duration(ms) : "";
+}
+function addEntry(v, e) {
+  if (e.side) return;
+  if (e.kind === "user") {
+    closeGroup(v); v.turnStart = e.at;
+    const b = el("div", "msg");
+    const { text, files: att } = splitAttachments(e.text);
+    if (text) b.append(el("div", "mt", text));
+    if (att.length) { const fs = el("div", "chips att"); for (const f of att) { const ch = el("span", "fchip", f.name); ch.title = f.path; fs.append(ch); } b.append(fs); }
+    if (e.images?.length) { const g = el("div", "shots"); for (const id of e.images) g.append(imgEl(v.sid, id)); b.append(g); }
+    b.append(el("small", null, `${hhmm(e.at)}${e.origin ? " · enviado desde el tablero u otra sesión" : ""}`));
+    v.list.append(b); return;
+  }
+  if (e.kind === "assistant") {
+    closeGroup(v);
+    const a = el("div", "answer");
+    const ah = el("div", "answer-head"); ah.append(svg("agent"), el("span", null, agentName(v.agent)));
+    const ms = v.turnStart ? Date.parse(e.at) - Date.parse(v.turnStart) : 0;
+    ah.append(el("span", null, `· ${hhmm(e.at)}${ms > 1000 ? ` · a los ${duration(ms)}` : ""}`));
+    a.append(ah, md(e.text));
+    v.list.append(a); return;
+  }
+  if (e.kind === "compact") { closeGroup(v); v.list.append(el("div", "divider", "Conversación compactada")); return; }
+  const g = groupFor(v, e.at);
+  if (e.kind === "thinking") {
+    g.items.push(e);
+    const t = el("details", "step think");
+    t.append(el("summary", null, e.ms ? `Pensó ${duration(e.ms)}` : "Pensó"));
+    if (e.text) t.append(el("div", "think-text", e.text));
+    g.inner.append(t);
+  } else if (e.kind === "tool") {
+    g.items.push(e);
+    const t = el("details", "step tool");
+    const sm = el("summary"); sm.append(el("b", null, toolLabel(e.name)), el("span", "sum", e.summary || e.name));
+    t.append(sm, el("pre", "io", prettyInput(e.name, e.input)));
+    g.inner.append(t);
+    v.tools.set(e.toolUseId, t);
+  } else if (e.kind === "result") {
+    g.items.push(e);
+    const t = v.tools.get(e.toolUseId);
+    if (t && e.isError) t.classList.add("err");
+    const host = t ?? g.inner;
+    if (e.text) { const pre = el("pre", `io out${e.isError ? " err" : ""}`, e.text.length > 8000 ? e.text.slice(0, 8000) + "\n… (recortado en la vista)" : e.text); host.append(pre); }
+    if (e.images?.length) {
+      // Las capturas se ven sin desplegar nada.
+      closeGroup(v);
+      const sh = el("div", "shots"); for (const id of e.images) sh.append(imgEl(v.sid, id));
+      v.list.append(sh);
+    }
+  }
+  if (v.group === g) touchGroup(g, e.at);
+}
+async function pollConv() {
+  const v = conv;
+  if (!v || v.busy) return;
+  v.busy = true;
+  try {
+    for (let n = 0; n < 20; n++) {
+      const r = await fetch(`/api/sessions/${v.sid}/transcript?after=${v.total}`);
+      if (!r.ok) break;
+      const j = await r.json();
+      if (conv !== v) return;
+      const atBottom = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 120;
+      for (const e of j.entries) addEntry(v, e);
+      v.total += j.entries.length;
+      if (j.entries.length && (atBottom || !v.loaded)) v.body.scrollTop = v.body.scrollHeight;
+      if (!j.entries.length || v.total >= j.total) break;
+    }
+    if (!v.loaded) { v.loaded = true; renderDrawer(); }
+  } catch (err) { console.error("conversación", err); } finally { v.busy = false; }
+}
+setInterval(pollConv, 2000);
+
+/* ---------- Adjuntos ---------- */
+const FILE_MAX = 10 * 1024 * 1024;
+const files = new Map(); // sesión → archivos elegidos y todavía no enviados
+function addFiles(sid, list) {
+  const cur = files.get(sid) ?? [];
+  for (const f of list) {
+    if (f.size > FILE_MAX) { alert(`«${f.name}» pasa de 10 MB.`); continue; }
+    if (cur.length >= 5) { alert("Hasta 5 archivos por mensaje."); break; }
+    cur.push(f);
+  }
+  files.set(sid, cur);
+  renderDrawer(true);
+}
+const toBase64 = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = ko; r.readAsDataURL(f); });
+const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+function renderDrawer(keepComposer) {
   const d = $("#drawer");
   const c = allCards().find((x) => sidOf(x) === state.sel);
-  if (!c) { d.classList.remove("open"); d.replaceChildren(); return; }
+  if (!c) { d.classList.remove("open"); d.replaceChildren(); conv = null; return; }
   const sid = sidOf(c);
   const st = statusOf(c);
+  const v = convFor(c);
   const head = el("div", "dhead");
   const hwrap = el("div");
   hwrap.append(el("div", "meta", c.project), el("h2", null, cleanTitle(c.title)));
@@ -440,25 +649,20 @@ function renderDrawer() {
   const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
   head.append(hwrap, x);
 
-  // Como una conversación: lo último que le escribiste, la última respuesta y en qué está ahora.
-  const body = el("div", "dbody");
-  for (const m of (c.messages ?? []).slice(-2)) {
-    const b = el("div", "msg", m.text);
-    b.append(el("small", null, `${m.ok ? "entregado" : `no entregado: ${m.reason ?? "error"}`} · ${ago(m.at)}`));
-    body.append(b);
+  // Debajo de la conversación: lo que pasa ahora.
+  const tail = [];
+  if (v.loaded && !v.total) {
+    tail.push(el("div", "note", c.agent === "codex" ? "La conversación completa solo está para Claude." : "La conversación aparece con el próximo evento de la sesión."));
+    if (c.lastMessage) { const a = el("div", "answer"); const ah = el("div", "answer-head"); ah.append(svg("agent"), el("span", null, `${agentName(c.agent)} · última respuesta`)); a.append(ah, md(c.lastMessage)); tail.push(a); }
   }
-  if (c.lastMessage) {
-    const a = el("div");
-    const ah = el("div", "answer-head"); ah.append(svg("agent"), el("span", null, `${agentName(c.agent)} · última respuesta`));
-    a.append(ah, el("div", "answer", c.lastMessage));
-    body.append(a);
-  }
-  if (c.error) body.append(el("div", "st-error", `Error: ${c.error}`));
-  if (c.pending) body.append(pendingEl(c, sid));
+  const lastSent = (c.messages ?? []).slice(-1)[0];
+  if (lastSent && !lastSent.ok) tail.push(el("div", "st-error", `Tu último mensaje no llegó: ${lastSent.reason ?? "error"} (${ago(lastSent.at)})`));
+  if (c.error) tail.push(el("div", "st-error", `Error: ${c.error}`));
+  if (c.pending) tail.push(pendingEl(c, sid));
   const live = el("div", `live ${st.cls}`);
   if (c.col === "working") live.append(el("span", "pulse"));
   live.append(el("span", null, st.text));
-  body.append(live);
+  tail.push(live);
   const rs = el("details", "resume");
   rs.append(el("summary", null, "Retomar en la terminal o archivar"), el("code", "cmd", c.resume));
   const rrow = el("div", "row");
@@ -466,39 +670,66 @@ function renderDrawer() {
   copy.onclick = async () => { try { await navigator.clipboard.writeText(c.resume); copy.textContent = "Copiado ✓"; } catch { window.prompt("Copiá el comando:", c.resume); } setTimeout(() => (copy.textContent = "Copiar comando"), 1500); };
   const arch = el("button", "btn", "Archivar");
   arch.onclick = async () => { await post(`/api/sessions/${sid}/archive`, {}); select(""); refresh(true); };
-  rrow.append(copy, arch); rs.append(rrow); body.append(rs);
+  rrow.append(copy, arch); rs.append(rrow); tail.push(rs);
+  if (!c.canMessage) tail.push(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero." : "Esta sesión no acepta mensajes ahora."));
+  // Si el panel ya muestra el detalle desplegado, no se cierra al redibujar.
+  const wasOpen = v.tail.querySelector("details.resume")?.open;
+  if (wasOpen) rs.open = true;
+  v.tail.replaceChildren(...tail);
 
-  const parts = [head, body];
+  const parts = [head, v.body];
   if (c.canMessage) {
     const comp = el("div", "composer");
     const box = el("div", "box");
     const ta = el("textarea");
-    ta.placeholder = `Escribile a ${agentName(c.agent)}… (⌘↩ envía)`;
+    ta.placeholder = `Escribile a ${agentName(c.agent)}… (⌘↩ envía; pegá o arrastrá archivos)`;
     ta.value = drafts.get(sid) ?? "";
     ta.oninput = () => drafts.set(sid, ta.value);
     ta.onfocus = () => (typing = true);
     ta.onblur = () => (typing = false);
+    ta.onpaste = (e) => { const fl = [...(e.clipboardData?.files ?? [])]; if (fl.length) { e.preventDefault(); addFiles(sid, fl); } };
+    const chips = el("div", "chips");
+    for (const [i, f] of (files.get(sid) ?? []).entries()) {
+      const ch = el("span", "fchip", `${f.name} · ${kb(f.size)}`);
+      const rm = el("button", null, "×"); rm.title = "Quitar"; rm.onclick = () => { files.get(sid).splice(i, 1); renderDrawer(true); };
+      ch.append(rm); chips.append(ch);
+    }
+    const input = el("input"); input.type = "file"; input.multiple = true; input.hidden = true;
+    input.onchange = () => addFiles(sid, [...input.files]);
+    const clip = el("button", "btn ghost", "Adjuntar"); clip.title = "Imágenes, PDF o texto, hasta 10 MB"; clip.onclick = () => input.click();
     const btn = el("button", "btn primary", "Enviar");
     const sendIt = async () => {
       const text = ta.value.trim();
-      if (!text || btn.disabled) return; // un envío por vez
-      btn.disabled = true;
-      const r = await post(`/api/sessions/${sid}/message`, { text });
-      btn.disabled = false;
-      if (r.data.ok && ta.value.trim() === text) { drafts.delete(sid); ta.value = ""; }
-      else if (!r.data.ok) alert(`No se pudo entregar: ${r.data.reason ?? r.status}`);
+      const fl = files.get(sid) ?? [];
+      if ((!text && !fl.length) || btn.disabled) return; // un envío por vez
+      btn.disabled = true; btn.textContent = fl.length ? "Subiendo…" : "Enviando…";
+      try {
+        const ids = [];
+        for (const f of fl) {
+          const r = await post(`/api/sessions/${sid}/files`, { name: f.name, data: await toBase64(f) });
+          if (!r.data.ok) throw new Error(r.data.reason ?? `no se pudo subir ${f.name}`);
+          ids.push(r.data.id);
+        }
+        const r = await post(`/api/sessions/${sid}/message`, { text, attachments: ids });
+        if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status));
+        if (ta.value.trim() === text) { drafts.delete(sid); ta.value = ""; }
+        files.delete(sid);
+      } catch (err) { alert(`No se pudo entregar: ${err.message}`); }
+      btn.disabled = false; btn.textContent = "Enviar";
       typing = false;
       refresh(true);
     };
     btn.onclick = sendIt;
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendIt(); } };
     const row = el("div", "row");
-    row.append(el("span", "sent", `${c.machine} · el mensaje le llega como de otra sesión`), btn);
-    box.append(ta, row);
+    const left = el("div", "row"); left.style.margin = "0"; left.append(clip, el("span", "sent", `${c.machine} · le llega como de otra sesión`));
+    row.append(left, btn);
+    box.append(chips, ta, row, input);
     comp.append(box);
+    comp.ondragover = (e) => { e.preventDefault(); comp.classList.add("drop"); };
+    comp.ondragleave = () => comp.classList.remove("drop");
+    comp.ondrop = (e) => { e.preventDefault(); comp.classList.remove("drop"); addFiles(sid, [...(e.dataTransfer?.files ?? [])]); };
     parts.push(comp);
-  } else {
-    body.append(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero." : "Esta sesión no acepta mensajes ahora."));
   }
   d.replaceChildren(...parts);
   d.classList.add("open");

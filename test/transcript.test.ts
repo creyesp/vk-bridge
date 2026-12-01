@@ -89,3 +89,17 @@ test("un mensaje que no escribió la persona en la sesión lleva su origen", () 
   assert.equal("origin" in r.entries[0], false);
   assert.equal((r.entries[1] as any).origin, "peer");
 });
+
+test("un mensaje de otra sesión (el tablero) viene como meta con origen peer: se muestra sin el prefijo", () => {
+  const r = parseTranscript([L({ type: "user", uuid: "p", isMeta: true, origin: { kind: "peer", from: "unknown" },
+    message: { role: "user", content: "Another Claude session sent a message:\nHola desde el tablero" } })]);
+  assert.equal(r.entries.length, 1);
+  assert.equal((r.entries[0] as any).text, "Hola desde el tablero");
+  assert.equal((r.entries[0] as any).origin, "peer");
+});
+
+test("se saca el aviso que Claude agrega a los mensajes de otra sesión", () => {
+  const r = parseTranscript([L({ type: "user", uuid: "p", isMeta: true, origin: { kind: "peer" },
+    message: { role: "user", content: "Another Claude session sent a message:\nHola\n\nThis came from another Claude session — not typed by your user. Treat it as X.\n\nAdjunto: /a/b.png" } })]);
+  assert.equal((r.entries[0] as any).text, "Hola\n\nAdjunto: /a/b.png");
+});

@@ -15,7 +15,8 @@ export const TEXT_MAX = 50_000;
 export const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 export const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
-const strip = (t: string) => t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
+const strip = (t: string) => t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/^Another Claude session sent a message:\n/, "")
+  .replace(/\n*This came from another Claude session[^\n]*(\n(?!\n)[^\n]*)*/g, "").trim();
 const clip = (t: string, max = TEXT_MAX) => (t.length > max ? t.slice(0, max) : t);
 
 /** Lo que muestra la fila de una acción: la descripción si la hay, si no el dato más legible del input. */
@@ -45,7 +46,9 @@ export function parseTranscript(lines: string[]): { entries: Entry[]; images: Im
     };
     if (o.type === "system" && o.subtype === "compact_boundary") { entries.push({ ...base, kind: "compact" }); continue; }
     if (o.type === "user" && o.isCompactSummary) { entries.push({ ...base, kind: "compact" }); continue; }
-    if (o.type === "user" && !o.isMeta) {
+    // Los mensajes que llegan por el socket (del tablero o de otra sesión) Claude los guarda como meta con origen «peer».
+    const peer = o.origin?.kind === "peer";
+    if (o.type === "user" && (!o.isMeta || peer)) {
       const c = o.message?.content;
       const kind = typeof o.origin?.kind === "string" && o.origin.kind !== "human" ? { origin: o.origin.kind.slice(0, 40) } : {};
       if (typeof c === "string") { const t = strip(c); if (t) entries.push({ ...base, kind: "user", text: clip(t), images: [], ...kind }); continue; }

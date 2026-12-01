@@ -6,7 +6,7 @@ const SID = /^[A-Za-z0-9_-]{1,100}$/;
 /** Un nombre de archivo sin rutas ni caracteres raros, para guardarlo en la carpeta de adjuntos. */
 export function safeName(name: string): string {
   const last = String(name).split(/[\\/]/).pop() ?? "";
-  const clean = last.replace(/[^\p{L}\p{N} ._-]/gu, "_").replace(/^[.\s]+/, "").trim();
+  const clean = last.replace(/[^\p{L}\p{N} ._()-]/gu, "_").replace(/^[.\s]+/, "").trim();
   if (!clean) return "archivo";
   if (clean.length <= 120) return clean;
   const dot = clean.lastIndexOf(".");

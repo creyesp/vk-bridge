@@ -25,3 +25,11 @@ test("stepsSummary cuenta acciones y nombra las últimas herramientas sin repeti
   assert.equal(stepsSummary([{ kind: "tool", name: "Bash" }]), "1 acción · Ejecutó");
   assert.equal(stepsSummary([{ kind: "tool", name: "Bash" }, { kind: "result" }, { kind: "tool", name: "Read" }, { kind: "tool", name: "Bash" }]), "3 acciones · Ejecutó, Leyó");
 });
+
+test("splitAttachments separa las líneas «Adjunto:» y deja el nombre sin la fecha", async () => {
+  const { splitAttachments } = await import("../src/web/conversation.js");
+  assert.deepEqual(splitAttachments("mirá\n\nAdjunto: /x/inbox/S1/20261201T014054-cuadro rojo.png\nAdjunto: /x/doc.pdf"), {
+    text: "mirá", files: [{ path: "/x/inbox/S1/20261201T014054-cuadro rojo.png", name: "cuadro rojo.png" }, { path: "/x/doc.pdf", name: "doc.pdf" }],
+  });
+  assert.deepEqual(splitAttachments("sin nada"), { text: "sin nada", files: [] });
+});
