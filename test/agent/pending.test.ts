@@ -82,3 +82,25 @@ test("answersFor une la multi-selección con coma", () => {
   const qs = [{ question: "¿Cuáles?", multiSelect: true, options: [{ label: "A" }, { label: "B" }, { label: "C" }] }, ...QUESTIONS];
   assert.deepEqual(answersFor(qs, { "¿Cuáles?": ["A", "C"], "¿A o B?": ["B"] }), { "¿Cuáles?": "A, C", "¿A o B?": "B" });
 });
+
+test("PendingRegistry: varios pedidos de la misma sesión hacen cola; el tablero ve el más viejo", async () => {
+  const r = new PendingRegistry();
+  const a = pendingFromHook(PERM, NOW, true)!; const b = pendingFromHook(PERM, NOW, true)!;
+  const pa = r.wait("S1", a, 5000); const pb = r.wait("S1", b, 5000);
+  assert.equal(r.current("S1")!.requestId, a.requestId);
+  assert.equal(r.count("S1"), 2);
+  r.resolve(a.requestId, { kind: "permission", behavior: "allow" });
+  assert.deepEqual(await pa, { kind: "permission", behavior: "allow" });
+  assert.equal(r.current("S1")!.requestId, b.requestId);
+  r.cancel(b.requestId);
+  assert.equal(await pb, null);
+  assert.equal(r.current("S1"), undefined);
+  assert.equal(r.count("S1"), 0);
+});
+
+test("PendingRegistry: clear corta todos los de la sesión", async () => {
+  const r = new PendingRegistry();
+  const ps = [r.wait("S1", pendingFromHook(PERM, NOW, true)!, 5000), r.wait("S1", pendingFromHook(PERM, NOW, true)!, 5000)];
+  r.clear("S1");
+  assert.deepEqual(await Promise.all(ps), [null, null]);
+});

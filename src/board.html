@@ -251,7 +251,7 @@ async function post(path, body) {
 function statusOf(c) {
   if (!c.machineConnected) return { text: "Máquina desconectada", cls: "" };
   const p = c.pending;
-  if (p && p.actionable) return { text: p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta", cls: "st-yours" };
+  if (p && p.actionable) return { text: (p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta") + ((c.pendingCount ?? 1) > 1 ? ` (${c.pendingCount})` : ""), cls: "st-yours" };
   if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", cls: "st-yours" };
   if (c.error) return { text: `Falló: ${c.error}`, cls: "st-error" };
   if (c.col === "working") return { text: "Trabajando…", cls: "st-working" };
@@ -412,7 +412,8 @@ function renderList(cards) {
 function pendingEl(c, sid) {
   const p = c.pending;
   const box = el("div", "pending");
-  box.append(el("div", "head", p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta"));
+  const more = (c.pendingCount ?? 1) > 1 ? ` · 1 de ${c.pendingCount}` : "";
+  box.append(el("div", "head", (p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta") + more));
   if (p.description) box.append(el("div", null, p.description));
   if (p.inputPreview) box.append(el("pre", null, p.inputPreview));
   if (!p.actionable || !c.machineConnected) {

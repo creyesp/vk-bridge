@@ -46,11 +46,9 @@ export async function deliverToSession(
 
 const ENDS_TURN = new Set(["Stop", "StopFailure", "UserPromptSubmit", "SessionEnd"]);
 
-/** Un evento de la sesión principal que prueba que el pedido abierto ya no espera. */
-function endsPending(ev: HookEvent, tool: string | undefined): boolean {
-  if (ev.agent_id) return false; // los subagentes comparten session_id: sus eventos no dicen nada del pedido
-  if (ENDS_TURN.has(ev.hook_event_name)) return true;
-  return ev.hook_event_name === "PostToolUse" && !!tool && (ev as any).tool_name === tool;
+/** Un evento de la sesión principal que prueba que el turno terminó: ningún pedido sigue abierto. */
+function endsTurn(ev: HookEvent): boolean {
+  return !ev.agent_id && ENDS_TURN.has(ev.hook_event_name); // los subagentes comparten session_id
 }
 
 /** Receptor de los hooks de esta máquina. Solo 127.0.0.1; no sirve tablero. */
@@ -64,7 +62,7 @@ export async function startAgentServer(o: AgentServerOpts) {
   };
   const notify = (sessionId: string) => {
     const rec = o.state.get(sessionId);
-    if (rec) o.onChange(publicOf({ ...rec, pending: o.pending.current(sessionId) }));
+    if (rec) o.onChange(publicOf({ ...rec, pending: o.pending.current(sessionId), pendingCount: o.pending.count(sessionId) }));
   };
 
   const parseHook = async (req: http.IncomingMessage): Promise<HookEvent | null> => {
@@ -90,7 +88,11 @@ export async function startAgentServer(o: AgentServerOpts) {
     if (url.pathname === "/events") {
       send(res, 202);
       try {
-        if (endsPending(ev, o.pending.current(ev.session_id)?.tool)) o.pending.clear(ev.session_id);
+        if (endsTurn(ev)) o.pending.clear(ev.session_id);
+        // Un pedido que solo se mostraba (sin hook esperando) termina cuando su herramienta corrió.
+        // Los que esperan se limpian solos: por decisión, vencimiento o porque Claude cortó el hook.
+        else if (ev.hook_event_name === "PostToolUse" && !ev.agent_id)
+          for (const p of o.pending.list(ev.session_id)) if (!p.actionable && p.tool === (ev as any).tool_name) o.pending.cancel(p.requestId);
         handleEvent(ev, o.deps);
         notify(ev.session_id);
         log(`${ev.agent} ${ev.hook_event_name} ${ev.session_id.slice(0, 8)}`);
@@ -111,7 +113,7 @@ export async function startAgentServer(o: AgentServerOpts) {
     log(`pedido ${p.kind} ${p.tool} en ${ev.session_id.slice(0, 8)}${waits ? "" : " (sin espera)"}`);
     if (!waits) return send(res, 204);
     // Claude cancela el hook si contestaste en la sesión: el pedido deja de estar abierto.
-    res.on("close", () => { if (!res.writableEnded && o.pending.current(ev.session_id)?.requestId === p.requestId) o.pending.clear(ev.session_id); });
+    res.on("close", () => { if (!res.writableEnded) o.pending.cancel(p.requestId); });
     const d = await wait;
     notify(ev.session_id);
     if (res.destroyed || res.writableEnded) return;

@@ -147,13 +147,31 @@ test("si el hook corta la conexión, el pedido se borra", async () => {
   } finally { await a.s.close(); }
 });
 
-test("un PostToolUse de la sesión borra el pedido de permiso que quedó", async () => {
+test("un PostToolUse no corta un permiso cuyo hook sigue esperando (otro pedido en paralelo de la misma herramienta)", async () => {
   const a = await boot();
   try {
-    const resP = a.decision(PERM);
-    await sleep(50);
+    const p1 = a.decision(PERM); await sleep(30);
+    const p2 = a.decision(PERM); await sleep(30);
+    assert.equal(a.pending.count("S1"), 2);
+    const first = a.pending.current("S1")!;
+    a.pending.resolve(first.requestId, { kind: "permission", behavior: "allow" });
+    assert.equal((await p1).status, 200);
     await a.ev({ hook_event_name: "PostToolUse", tool_name: "Bash" });
-    assert.equal((await resP).status, 204);
+    await sleep(30);
+    assert.equal(a.pending.count("S1"), 1);
+    assert.equal(a.changes.at(-1)!.pending!.requestId, a.pending.current("S1")!.requestId);
+    assert.equal(a.changes.at(-1)!.pendingCount, 1);
+    a.pending.clear("S1");
+    assert.equal((await p2).status, 204);
+  } finally { await a.s.close(); }
+});
+
+test("un PostToolUse borra la pregunta que solo se mostraba (sin espera)", async () => {
+  const a = await boot();
+  try {
+    assert.equal((await a.decision(ASK)).status, 204);
+    assert.ok(a.pending.current("S1"));
+    await a.ev({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion" });
     assert.equal(a.pending.current("S1"), undefined);
   } finally { await a.s.close(); }
 });

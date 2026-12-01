@@ -46,17 +46,19 @@ export function answersFor(questions: Question[], chosen: Record<string, string[
 
 type Waiter = { sessionId: string; pending: Pending; done: (d: Decision | null) => void; timer?: NodeJS.Timeout };
 
-/** Pedidos abiertos por sesión. Un pedido se resuelve una sola vez: por decisión, por vencimiento o por clear. */
+/**
+ * Pedidos abiertos por sesión, en cola: Claude puede pedir varios permisos a la vez (p. ej. leer 5 archivos).
+ * El tablero ve el más viejo. Cada pedido se resuelve una sola vez: por decisión, vencimiento, cancelación o clear.
+ */
 export class PendingRegistry {
-  private bySession = new Map<string, Waiter>();
+  private bySession = new Map<string, Waiter[]>();
   private byRequest = new Map<string, Waiter>();
 
   /** Registra el pedido y espera la decisión hasta `ms`; con ms <= 0 lo deja visible sin esperar. */
   wait(sessionId: string, p: Pending, ms: number): Promise<Decision | null> {
-    this.clear(sessionId);
     return new Promise((resolve) => {
       const w: Waiter = { sessionId, pending: p, done: (d) => { this.drop(w); resolve(d); } };
-      this.bySession.set(sessionId, w);
+      this.bySession.set(sessionId, [...(this.bySession.get(sessionId) ?? []), w]);
       this.byRequest.set(p.requestId, w);
       if (ms > 0) w.timer = setTimeout(() => w.done(null), ms);
       else resolve(null);
@@ -68,11 +70,15 @@ export class PendingRegistry {
     w.done(d);
     return "ok";
   }
-  current(sessionId: string): Pending | undefined { return this.bySession.get(sessionId)?.pending; }
-  clear(sessionId: string): void { this.bySession.get(sessionId)?.done(null); }
+  cancel(requestId: string): void { this.byRequest.get(requestId)?.done(null); }
+  current(sessionId: string): Pending | undefined { return this.bySession.get(sessionId)?.[0]?.pending; }
+  count(sessionId: string): number { return this.bySession.get(sessionId)?.length ?? 0; }
+  list(sessionId: string): Pending[] { return (this.bySession.get(sessionId) ?? []).map((w) => w.pending); }
+  clear(sessionId: string): void { for (const w of [...(this.bySession.get(sessionId) ?? [])]) w.done(null); }
   private drop(w: Waiter): void {
     if (w.timer) clearTimeout(w.timer);
-    if (this.bySession.get(w.sessionId) === w) this.bySession.delete(w.sessionId);
+    const rest = (this.bySession.get(w.sessionId) ?? []).filter((x) => x !== w);
+    if (rest.length) this.bySession.set(w.sessionId, rest); else this.bySession.delete(w.sessionId);
     this.byRequest.delete(w.pending.requestId);
   }
 }

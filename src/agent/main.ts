@@ -25,7 +25,7 @@ const deps: HandlerDeps = {
   branchOf: (cwd) => realGit(["rev-parse", "--abbrev-ref", "HEAD"], cwd) ?? undefined,
 };
 const pending = new PendingRegistry();
-const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId) }));
+const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
 
 const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
 const FILE_MAX = 10 * 1024 * 1024;
