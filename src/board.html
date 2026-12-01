@@ -328,7 +328,7 @@
     <label>Carpeta<span class="cwdrow"><input id="nCwd" list="nFolders" required placeholder="/Users/…/Projects/repo" autocomplete="off"><button type="button" class="btn" id="nBrowseBtn">Explorar…</button></span><datalist id="nFolders"></datalist></label>
     <div id="nBrowse" class="browse" hidden></div>
     <div class="two">
-      <label>Modelo<select id="nModel"><option value="">Por defecto</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+      <label>Modelo<select id="nModel"></select></label>
       <label>Permisos<select id="nMode"><option value="default">Normal (pregunta)</option><option value="acceptEdits">Aceptar ediciones</option><option value="plan">Plan</option><option value="auto">Auto</option></select></label>
     </div>
     <label>Nombre <small>(opcional)</small><input id="nName" maxlength="100" autocomplete="off"></label>
@@ -1176,6 +1176,8 @@ $("#newBtn").onclick = () => {
   if (!ms.length) { alert("No hay ninguna máquina conectada."); return; }
   const last = localStorage.getItem("vkb:newMachine");
   $("#nMachine").replaceChildren(...ms.map((m) => { const o = el("option", null, m.name); o.value = m.name; if (m.name === last) o.selected = true; return o; }));
+  // Los modelos los manda el centro: es la misma lista que valida la máquina.
+  $("#nModel").replaceChildren(...(data?.models ?? [{ id: "", label: "Por defecto" }]).map((m) => { const o = el("option", null, m.label); o.value = m.id; return o; }));
   $("#nCwd").value = "";
   $("#nBrowse").hidden = true;
   fillFolders();

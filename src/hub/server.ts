@@ -11,7 +11,7 @@ import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import { MANUAL_STATES, type HubStore } from "./store.ts";
 import { TranscriptStore, MACHINE } from "./transcripts.ts";
-import { PERMISSION_MODES, MODELS, PROMPT_MAX } from "../agent/launch.ts";
+import { PERMISSION_MODES, MODELS, MODEL_OPTIONS, PROMPT_MAX } from "../agent/launch.ts";
 import { randomUUID } from "node:crypto";
 import type { CommandBus } from "./commands.ts";
 import type { CommandResult } from "../agent/link.ts";
@@ -128,10 +128,10 @@ export async function startHubServer(o: HubServerOpts) {
       const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/board") {
-        return send(res, 200, boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
+        return send(res, 200, { ...boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1",
-        }, o.store.projectColors()));
+        }, o.store.projectColors()), models: MODEL_OPTIONS });
       }
       const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
       if (req.method === "GET" && dm) {

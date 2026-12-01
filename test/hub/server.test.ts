@@ -359,7 +359,7 @@ test("nueva sesión: el centro asigna el id, valida y se lo manda a la máquina"
   const tok = h.store.addMachine("mac");
   await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [] });
   try {
-    const body = { cwd: "/Users/x/repo", prompt: "hola", permissionMode: "plan", model: "sonnet", name: "" };
+    const body = { cwd: "/Users/x/repo", prompt: "hola", permissionMode: "plan", model: "claude-sonnet-5-5", name: "" };
     const off = await h.board("/api/machines/mac/sessions", { method: "POST", body: JSON.stringify(body) });
     assert.deepEqual(await off.json(), { ok: false, reason: "máquina desconectada" });
     const a = fakeAgent(h.base, tok);
@@ -439,5 +439,13 @@ test("coordinadora y archivadas desde el tablero: marcar, ver archivadas y desar
     assert.deepEqual(await (await h.board("/api/sessions/mac/S2/unarchive", { method: "POST", body: "{}" })).json(), { ok: true });
     assert.deepEqual((await ids("")).sort(), ["S1", "S2"]);
     assert.equal((await (await h.board("/api/board")).json()).columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === "S1").coordinator, true);
+  } finally { await h.s.close(); }
+});
+
+test("el tablero recibe la lista de modelos que valida la máquina", async () => {
+  const h = await boot();
+  try {
+    const b = await (await h.board("/api/board")).json();
+    assert.deepEqual(b.models.map((m: any) => m.label), ["Por defecto", "Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
   } finally { await h.s.close(); }
 });

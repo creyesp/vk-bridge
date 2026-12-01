@@ -3,7 +3,15 @@ import { isAbsolute, sep } from "node:path";
 
 /** Lo que se le puede pedir desde el tablero: listas cerradas, nunca «saltar permisos». */
 export const PERMISSION_MODES = ["default", "acceptEdits", "plan", "auto"];
-export const MODELS = ["", "opus", "sonnet", "haiku"];
+/** Los modelos de la plataforma, por su nombre completo para que la versión quede fija. Se actualiza acá cuando sale uno nuevo. */
+export const MODEL_OPTIONS = [
+  { id: "", label: "Por defecto" },
+  { id: "claude-fable-5-2", label: "Fable 5.2" },
+  { id: "claude-opus-5-5", label: "Opus 5.5" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+];
+export const MODELS = MODEL_OPTIONS.map((m) => m.id);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const PROMPT_MAX = 20_000;
 

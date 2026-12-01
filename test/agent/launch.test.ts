@@ -15,11 +15,11 @@ const ok = { sessionId: SID, cwd: repo, prompt: "hola; rm -rf / \"$(x)\"", permi
 const bins = { tmux: "/usr/bin/tmux", claude: "/home/x/.local/bin/claude" };
 
 test("arma tmux + claude sin shell: el mensaje va como un solo argumento", () => {
-  const r = launchArgs({ ...ok, model: "opus", name: "Mi sesión", permissionMode: "acceptEdits" }, home, { ...bins, agentUrl: "http://127.0.0.1:13302" });
+  const r = launchArgs({ ...ok, model: "claude-opus-5-5", name: "Mi sesión", permissionMode: "acceptEdits" }, home, { ...bins, agentUrl: "http://127.0.0.1:13302" });
   assert.ok(r.ok);
   assert.equal(r.file, "/usr/bin/tmux");
   assert.deepEqual(r.args, ["new-session", "-d", "-s", "vkb-0b9f6c1e", "-c", repo, "-e", "VK_BRIDGE_AGENT_URL=http://127.0.0.1:13302", "--", "/home/x/.local/bin/claude",
-    "--session-id", SID, "--permission-mode", "acceptEdits", "--model", "opus", "-n", "Mi sesión", "hola; rm -rf / \"$(x)\""]);
+    "--session-id", SID, "--permission-mode", "acceptEdits", "--model", "claude-opus-5-5", "-n", "Mi sesión", "hola; rm -rf / \"$(x)\""]);
   assert.equal(tmuxName(SID), "vkb-0b9f6c1e");
 });
 
@@ -57,4 +57,11 @@ test("con systemd-run, tmux arranca en su propio scope: reiniciar el servicio de
   assert.equal(r.file, "/usr/bin/systemd-run");
   assert.deepEqual(r.args.slice(0, 6), ["--user", "--scope", "--quiet", "--collect", "--", "/usr/bin/tmux"]);
   assert.deepEqual(r.args.slice(6, 10), ["new-session", "-d", "-s", "vkb-0b9f6c1e"]);
+});
+
+test("los modelos son los de la plataforma, con su versión; un alias viejo ya no se acepta", async () => {
+  const { MODEL_OPTIONS, MODELS } = await import("../../src/agent/launch.ts");
+  assert.deepEqual(MODEL_OPTIONS.map((m: any) => m.label), ["Por defecto", "Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
+  assert.deepEqual(MODELS, ["", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+  assert.deepEqual(launchArgs({ ...ok, model: "opus" }, home, bins), { ok: false, reason: "modelo inválido" });
 });
