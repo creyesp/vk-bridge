@@ -316,3 +316,16 @@ test("adjunto de más de 10 MB → 413 con motivo", async () => {
     assert.deepEqual(await r.json(), { ok: false, reason: "el archivo pasa de 10 MB" });
   } finally { await h.s.close(); }
 });
+
+test("sirve los módulos del tablero solo de la lista y con usuario", async () => {
+  const h = await boot();
+  try {
+    const r = await h.board("/web/markdown.js");
+    assert.equal(r.status, 200);
+    assert.match(String(r.headers.get("content-type")), /text\/javascript/);
+    assert.match(await r.text(), /parseMarkdown/);
+    assert.equal((await h.board("/web/conversation.js")).status, 200);
+    assert.equal((await h.board("/web/otro.js")).status, 404);
+    assert.equal((await h.board("/web/markdown.js", {}, null)).status, 403);
+  } finally { await h.s.close(); }
+});

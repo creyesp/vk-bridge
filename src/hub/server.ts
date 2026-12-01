@@ -123,6 +123,8 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && url.pathname === "/") {
         return send(res, 200, readFileSync(join(HERE, "..", "board.html"), "utf8"), "text/html; charset=utf-8");
       }
+      const wm = url.pathname.match(/^\/web\/(markdown|conversation)\.js$/);
+      if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/board") {
         return send(res, 200, boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,

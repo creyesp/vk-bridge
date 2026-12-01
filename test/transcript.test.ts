@@ -80,3 +80,12 @@ test("un resumen de compactación no se muestra como mensaje tuyo", () => {
   const r = parseTranscript([L({ type: "user", uuid: "u", isCompactSummary: true, message: { role: "user", content: "This session is being continued" } })]);
   assert.deepEqual(r.entries.map((e) => e.kind), ["compact"]);
 });
+
+test("un mensaje que no escribió la persona en la sesión lleva su origen", () => {
+  const r = parseTranscript([
+    L({ type: "user", uuid: "h", origin: { kind: "human" }, message: { role: "user", content: "yo" } }),
+    L({ type: "user", uuid: "p", origin: { kind: "peer" }, message: { role: "user", content: "de afuera" } }),
+  ]);
+  assert.equal("origin" in r.entries[0], false);
+  assert.equal((r.entries[1] as any).origin, "peer");
+});

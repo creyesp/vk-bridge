@@ -3,7 +3,7 @@ import { redact, redactInput } from "./redact.ts";
 /** Una entrada de la conversación, lista para guardar en el centro (sin rutas ni claves conocidas). */
 type Base = { uuid: string; at: string; side: boolean };
 export type Entry =
-  | (Base & { kind: "user"; text: string; images: string[] })
+  | (Base & { kind: "user"; text: string; images: string[]; origin?: string })
   | (Base & { kind: "assistant"; text: string })
   | (Base & { kind: "thinking"; text: string; ms?: number })
   | (Base & { kind: "tool"; toolUseId: string; name: string; summary: string; input: string })
@@ -47,7 +47,8 @@ export function parseTranscript(lines: string[]): { entries: Entry[]; images: Im
     if (o.type === "user" && o.isCompactSummary) { entries.push({ ...base, kind: "compact" }); continue; }
     if (o.type === "user" && !o.isMeta) {
       const c = o.message?.content;
-      if (typeof c === "string") { const t = strip(c); if (t) entries.push({ ...base, kind: "user", text: clip(t), images: [] }); continue; }
+      const kind = typeof o.origin?.kind === "string" && o.origin.kind !== "human" ? { origin: o.origin.kind.slice(0, 40) } : {};
+      if (typeof c === "string") { const t = strip(c); if (t) entries.push({ ...base, kind: "user", text: clip(t), images: [], ...kind }); continue; }
       if (!Array.isArray(c)) continue;
       const results = c.filter((b: any) => b?.type === "tool_result");
       for (const r of results) {
@@ -59,7 +60,7 @@ export function parseTranscript(lines: string[]): { entries: Entry[]; images: Im
       if (results.length) continue;
       const imgs = c.filter((b: any) => b?.type === "image").map(takeImage).filter((x: any): x is string => !!x);
       const text = strip(c.filter((b: any) => b?.type === "text").map((b: any) => String(b.text ?? "")).join("\n"));
-      if (text || imgs.length) entries.push({ ...base, kind: "user", text: clip(text), images: imgs });
+      if (text || imgs.length) entries.push({ ...base, kind: "user", text: clip(text), images: imgs, ...kind });
       continue;
     }
     if (o.type === "assistant") {
