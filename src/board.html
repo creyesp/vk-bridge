@@ -43,6 +43,15 @@
   .sitem .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sitem .s { grid-column: 1; font-size: 12px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--yours); align-self: center; }
+  .dot.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--yours); }
+  .st-replied { color: var(--ink); }
+  .card.act { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--yours) 70%, transparent), var(--shadow); }
+  .card.act .foot > span:nth-child(2) { font-weight: 600; }
+  .card[draggable=true] { cursor: grab; } .card.dragging { opacity: .45; }
+  .board .col { min-height: calc(100vh - 220px); } /* se puede soltar en toda la columna, no solo sobre sus tarjetas */
+  .col.drop { background: color-mix(in srgb, var(--yours) 8%, transparent); border-radius: 12px; outline: 1.5px dashed color-mix(in srgb, var(--yours) 50%, transparent); outline-offset: 4px; }
+  .subhead { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 4px 8px; text-transform: none; }
+  .subhead .n { color: var(--faint); font-weight: 400; }
   .machines { border-top: 1px solid var(--line); padding: 10px 12px 14px; }
   .mrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; }
   .mrow .mdot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
@@ -333,6 +342,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels } from "/web/activity-view.js";
+import { dropAction, yoursKind } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -385,7 +395,7 @@ function statusOf(c) {
   if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", cls: "st-yours" };
   if (c.error) return { text: `Falló: ${c.error}`, cls: "st-error" };
   if (c.col === "working") return { text: "Trabajando…", cls: "st-working" };
-  if (c.col === "yours") return { text: "Esperando tus instrucciones", cls: "st-yours" };
+  if (c.col === "yours") return { text: `Respondió ${ago(c.updatedAt)}`, cls: "st-replied" };
   return { text: `Terminada ${ago(c.updatedAt)}`, cls: "st-done" };
 }
 
@@ -439,7 +449,7 @@ function renderSide() {
       const st = statusOf(c);
       const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}`);
       it.style.setProperty("--depth", String(Math.min(depth, 4)));
-      it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", "dot") : el("span"), el("span", `s ${st.cls}`, st.text));
+      it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
       it.onclick = () => select(sidOf(c));
       g.append(it);
     }
@@ -514,6 +524,7 @@ document.addEventListener("click", () => { if (openMenu) { openMenu = ""; render
 
 /* ---------- Estado manual ---------- */
 let noteFor = ""; // sesión con el campo de nota abierto
+let dragCard = null; // la tarjeta que se está arrastrando
 const noteDrafts = new Map();
 async function setManual(sid, state, note = "") {
   const r = await post(`/api/sessions/${sid}/manual`, { state, note });
@@ -643,7 +654,12 @@ function renderActivity() {
 function cardEl(c) {
   const st = statusOf(c);
   const card = el("button", `card pc-${colorOf(c.project)}${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
-  if (c.col === "yours") card.append(el("span", "dot"));
+  if (c.col === "yours") { const k = yoursKind(c); card.append(el("span", k === "action" ? "dot" : "dot hollow")); if (k === "action") card.classList.add("act"); }
+  if (!state.archived) {
+    card.draggable = true;
+    card.ondragstart = (e) => { dragCard = c; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", sidOf(c)); card.classList.add("dragging"); };
+    card.ondragend = () => { dragCard = null; card.classList.remove("dragging"); document.querySelectorAll(".col.drop").forEach((x) => x.classList.remove("drop")); };
+  }
   card.append(el("div", "proj", c.project));
   if (c.coordinator) {
     const kids = descendants(c), n = kidCounts(kids);
@@ -674,7 +690,23 @@ function renderBoard(cards) {
     h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
     col.append(h);
     if (!list.length) col.append(el("div", "empty", "Nada por acá"));
-    col.append(...list.map(cardEl));
+    if (key === "yours" && list.length) {
+      // Lo que espera una acción tuya va arriba y aparte de lo que solo terminó de responder.
+      for (const [kind, label] of [["action", "Necesita tu acción"], ["replied", "Respondió"]]) {
+        const part = list.filter((c) => yoursKind(c) === kind);
+        if (!part.length) continue;
+        const sh = el("div", "subhead"); sh.append(el("span", null, label), el("span", "n", String(part.length)));
+        col.append(sh, ...part.map(cardEl));
+      }
+    } else col.append(...list.map(cardEl));
+    // Soltar una tarjeta acá pone o saca el estado manual.
+    col.ondragover = (e) => { if (dragCard && dropAction(dragCard, key)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("drop"); } };
+    col.ondragleave = (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); };
+    col.ondrop = (e) => {
+      e.preventDefault(); col.classList.remove("drop");
+      const a = dragCard && dropAction(dragCard, key);
+      if (a) setManual(sidOf(dragCard), a.state);
+    };
     board.append(col);
   }
   return board;
