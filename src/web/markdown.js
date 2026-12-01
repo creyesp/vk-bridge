@@ -1,6 +1,6 @@
 // Markdown → árbol de datos. El tablero lo convierte en nodos del DOM con textContent: nunca HTML.
 // Cubre lo que escriben Claude y Codex: títulos, párrafos, listas (con un nivel anidado), código,
-// citas, tablas, separadores, negrita, cursiva, tachado, código en línea y links http(s)/mailto.
+// citas, tablas, separadores, negrita, cursiva, tachado, código en línea, links http(s)/mailto y URLs sueltas.
 
 const SAFE_HREF = /^(https?:|mailto:)/i;
 const INLINE = [
@@ -11,7 +11,11 @@ const INLINE = [
   { t: "i", re: /\*([^*\s][^*\n]*?)\*/ },
   { t: "i", re: /(?<![\w])_([^_\s][^_\n]*?)_(?![\w])/ },
   { t: "a", re: /\[([^\]\n]+)\]\(([^)\s]+)\)/ },
+  { t: "url", re: /<(https?:\/\/[^\s<>]+)>/ },
+  { t: "url", re: /https?:\/\/[^\s<>()\[\]`"'«»]+/ },
 ];
+// La puntuación que cierra la frase no es parte de la URL.
+const URL_TAIL = /[.,;:!?]+$/;
 
 /** @returns {Array<object>} */
 export function parseInline(s) {
@@ -27,6 +31,12 @@ export function parseInline(s) {
     if (!best) { text(rest); break; }
     const { p, m } = best;
     text(rest.slice(0, m.index));
+    if (p.t === "url") {
+      const href = m[1] ?? m[0].replace(URL_TAIL, "");
+      out.push({ t: "a", href, c: [{ t: "text", v: href }] });
+      rest = rest.slice(m.index + (m[1] ? m[0].length : href.length));
+      continue;
+    }
     if (p.t === "code") out.push({ t: "code", v: m[1] });
     else if (p.t === "a") {
       if (SAFE_HREF.test(m[2])) out.push({ t: "a", href: m[2], c: parseInline(m[1]) });

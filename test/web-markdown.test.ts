@@ -37,3 +37,23 @@ test("un bloque de código sin cerrar se toma hasta el final", () => {
   const b = parseMarkdown("```\nabc\ndef");
   assert.deepEqual(b, [{ t: "code", lang: "", text: "abc\ndef" }]);
 });
+
+test("inline: una URL suelta es un link, sin la puntuación que la sigue", () => {
+  assert.deepEqual(parseInline("La tarjeta: https://os.wildfi.com/brands/374e/tasks/9463?x=1&y=2. Listo"), [
+    { t: "text", v: "La tarjeta: " },
+    { t: "a", href: "https://os.wildfi.com/brands/374e/tasks/9463?x=1&y=2", c: [{ t: "text", v: "https://os.wildfi.com/brands/374e/tasks/9463?x=1&y=2" }] },
+    { t: "text", v: ". Listo" },
+  ]);
+  assert.deepEqual(parseInline("(ver http://a.b/c), y «https://d.e/f»"), [
+    { t: "text", v: "(ver " }, { t: "a", href: "http://a.b/c", c: [{ t: "text", v: "http://a.b/c" }] },
+    { t: "text", v: "), y «" }, { t: "a", href: "https://d.e/f", c: [{ t: "text", v: "https://d.e/f" }] }, { t: "text", v: "»" },
+  ]);
+  assert.deepEqual(parseInline("<https://g.h/i>"), [{ t: "a", href: "https://g.h/i", c: [{ t: "text", v: "https://g.h/i" }] }]);
+});
+
+test("inline: una URL dentro de código o de un link con texto no se vuelve a linkear", () => {
+  assert.deepEqual(parseInline("`https://a.b/c`"), [{ t: "code", v: "https://a.b/c" }]);
+  assert.deepEqual(parseInline("[PR](https://a.b/pr/1)"), [{ t: "a", href: "https://a.b/pr/1", c: [{ t: "text", v: "PR" }] }]);
+  assert.deepEqual(parseInline("**https://a.b**"), [{ t: "b", c: [{ t: "a", href: "https://a.b", c: [{ t: "text", v: "https://a.b" }] }] }]);
+  assert.deepEqual(parseInline("javascript:alert(1) y ftp://x"), [{ t: "text", v: "javascript:alert(1) y ftp://x" }]);
+});
