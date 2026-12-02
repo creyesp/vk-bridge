@@ -276,13 +276,22 @@ test("tareas programadas: el centro guarda las de cada máquina (solo los campos
   ], T0);
   store.applySnapshot("linux", "present", [ses("L", T0.toISOString(), { scheduled: "worklog-daily" })], T0); // otra máquina: no es de esta tarea
   const [t, ...rest] = store.schedules();
-  assert.equal(rest.length, 0);
+  assert.deepEqual(rest.map((x) => [x.machine, x.missing, x.runs.map((r) => r.sessionId)]), [["linux", true, ["L"]]]);
   assert.deepEqual({ ...t, runs: t.runs.map((r) => r.sessionId) }, {
     machine: "mac", id: "worklog-daily", name: "Carga de horas", description: "Carga las horas", cron: "30 8 * * *", enabled: true,
     lastRunAt: "2026-12-02T11:33:00Z", profile: "Claude", workspace: "main", runs: ["R2", "R1"],
   });
   assert.ok(!readFileSync(join(dir, "hub-state.json"), "utf8").includes("secreto"));
-  assert.equal(HubStore.load(join(dir, "hub-state.json")).schedules().length, 1); // persiste
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).schedules().filter((x) => !x.missing).length, 1); // persiste
   store.setSchedules("mac", []);
-  assert.deepEqual(store.schedules(), []);
+  assert.deepEqual(store.schedules().map((x) => [x.machine, x.missing]), [["mac", true], ["linux", true]]); // sin la tarea, sus ejecuciones siguen
+});
+
+test("tareas programadas: las ejecuciones de una tarea que la máquina ya no manda no desaparecen", () => {
+  const { store } = fresh();
+  store.addMachine("linux");
+  store.applySnapshot("linux", "present", [ses("V", T0.toISOString(), { scheduled: "vieja" }), ses("N", T0.toISOString())], T0);
+  const [t, ...rest] = store.schedules();
+  assert.equal(rest.length, 0);
+  assert.deepEqual([t.machine, t.id, t.name, t.cron, t.enabled, t.missing, t.runs.map((r) => r.sessionId)], ["linux", "vieja", "vieja", "", false, true, ["V"]]);
 });

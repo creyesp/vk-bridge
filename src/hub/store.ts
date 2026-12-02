@@ -38,7 +38,7 @@ type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, strin
 /** Una tarea programada local de una máquina (lo que manda el agente, sin prompt ni carpetas). */
 export type Schedule = { id: string; name: string; description: string; cron: string; enabled: boolean; lastRunAt?: string; profile: string };
 /** La tarea con su máquina, su workspace (el de su última ejecución) y sus ejecuciones, de la más nueva a la más vieja. */
-export type ScheduleView = Schedule & { machine: string; workspace: string; runs: HubSession[] };
+export type ScheduleView = Schedule & { machine: string; workspace: string; runs: HubSession[]; missing?: boolean };
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
@@ -330,9 +330,18 @@ export class HubStore {
   }
   schedules(): ScheduleView[] {
     const all = this.sessions();
-    return Object.entries(this.data.schedules).flatMap(([machine, list]) => list.map((t) => {
+    const lists = Object.entries(this.data.schedules).map(([machine, list]) => [machine, list.map((t) => ({ ...t, missing: false }))] as const);
+    // Las ejecuciones de una tarea que la máquina no manda (se borró, o el agente no lee tareas): una entrada «sin datos».
+    const known = new Set(lists.flatMap(([m, l]) => l.map((t) => `${m}/${t.id}`)));
+    const extra = new Map<string, Schedule[]>();
+    for (const s of all) {
+      if (!s.scheduled || known.has(`${s.machine}/${s.scheduled}`)) continue;
+      known.add(`${s.machine}/${s.scheduled}`);
+      extra.set(s.machine, [...(extra.get(s.machine) ?? []), { id: s.scheduled, name: s.scheduled, description: "", cron: "", enabled: false, profile: "" }]);
+    }
+    return [...lists, ...[...extra].map(([m, l]) => [m, l.map((t) => ({ ...t, missing: true }))] as const)].flatMap(([machine, list]) => list.map(({ missing, ...t }) => {
       const runs = all.filter((s) => s.machine === machine && s.scheduled === t.id).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-      return { machine, ...t, workspace: runs[0]?.workspace ?? MAIN_WORKSPACE, runs };
+      return { machine, ...t, workspace: runs[0]?.workspace ?? MAIN_WORKSPACE, runs, ...(missing ? { missing: true } : {}) };
     }));
   }
   sessions(): HubSession[] { return Object.values(this.data.sessions).map((s) => this.view(s)); }

@@ -237,3 +237,14 @@ test("withoutScheduled: el tablero no muestra las ejecuciones de tareas programa
   assert.equal(findCard([a, b], sched, "mac/R"), r);
   assert.equal(findCard([a, b], sched, "mac/Z"), undefined);
 });
+
+test("scheduledAttention: las tareas con alguna ejecución que te pide algo (te toca o con un pedido pendiente)", async () => {
+  const { scheduledAttention } = await import("../src/web/board.js");
+  const s = scheduledAttention([
+    { machine: "mac", scheduled: "a", col: "yours" },
+    { machine: "mac", scheduled: "b", col: "done" },
+    { machine: "linux", scheduled: "c", col: "working", pending: { kind: "permission" } },
+    { machine: "mac", col: "yours" },
+  ]);
+  assert.deepEqual([...s].sort(), ["linux/c", "mac/a"]);
+});

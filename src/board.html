@@ -43,7 +43,8 @@
   .rail .rsep { width: 24px; height: 1px; background: var(--line); margin: 6px 0; }
   .rail .grow { flex: 1; }
   .rail .badge { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 2px var(--rail); }
-  .rail .badge.warn { background: var(--error); }
+  .rail .badge.warn { background: var(--error); } .rail .badge.you { background: var(--yours, var(--error)); }
+  .scard .sn .badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--yours, var(--error)); margin-left: 6px; vertical-align: middle; }
   .rail .wsbtn { width: 36px; height: 36px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 10px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 15px; }
   .rail .wsbtn:hover { opacity: .85; }
   /* Panel de sesiones */
@@ -532,7 +533,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects, cronText, withoutScheduled, findCard } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -1122,9 +1123,15 @@ function loadSchedules(force = false) {
     .catch(() => { sched.data = null; }).finally(() => { sched.loading = false; if (state.view === "sched") render(false); });
 }
 const schedKey = (t) => `${t.machine}/${t.id}`;
+/** «Activa · frecuencia», «Pausada · …», o que la máquina ya no manda esa tarea (se borró, o su agente no lee tareas). */
+function schedState(t) {
+  if (t.missing) return [el("span", "sstate", "Sin datos de la tarea"), el("span", null, " · la máquina no la informa")];
+  return [el("span", `sstate${t.enabled ? " on" : ""}`, t.enabled ? "Activa" : "Pausada"), el("span", null, ` · ${cronText(t.cron)}`)];
+}
 function renderSchedules() {
   loadSchedules();
   const list = sched.data?.schedules ?? [];
+  const needs = scheduledAttention(boardCards());
   const box = el("div", "sched");
   if (!sched.data) { box.append(el("div", "empty", sched.loading ? "Buscando las tareas programadas…" : "No se pudieron traer las tareas programadas.")); return box; }
   const t = sched.open && list.find((x) => schedKey(x) === sched.open);
@@ -1133,10 +1140,12 @@ function renderSchedules() {
     const grid = el("div", "sgrid");
     for (const x of list) {
       const card = el("button", `scard${x.enabled ? "" : " off"}`);
-      card.append(el("div", "sn", x.name));
+      const nm = el("div", "sn", x.name);
+      if (needs.has(schedKey(x))) { const b = el("span", "badge"); b.title = "Una ejecución te pide algo"; nm.append(b); }
+      card.append(nm);
       if (x.description) card.append(el("div", "sd", x.description));
       const meta = el("div", "sm");
-      meta.append(el("span", `sstate${x.enabled ? " on" : ""}`, x.enabled ? "Activa" : "Pausada"), el("span", null, ` · ${cronText(x.cron)}`));
+      meta.append(...schedState(x));
       card.append(meta, el("div", "sf", `${x.machine}${x.profile && x.profile !== "Claude" ? ` · ${x.profile}` : ""} · ${x.runs.length ? `${x.runs.length} ejecuci${x.runs.length === 1 ? "ón" : "ones"}, la última ${ago(x.runs[0].createdAt ?? x.runs[0].updatedAt)}` : "sin ejecuciones todavía"}`));
       card.onclick = () => { sched.open = schedKey(x); render(false); };
       grid.append(card);
@@ -1149,7 +1158,7 @@ function renderSchedules() {
   head.append(back, el("h2", null, t.name));
   if (t.description) head.append(el("p", "sd", t.description));
   const meta = el("div", "sm");
-  meta.append(el("span", `sstate${t.enabled ? " on" : ""}`, t.enabled ? "Activa" : "Pausada"), el("span", null, ` · ${cronText(t.cron)} · solo en ${t.machine}${t.profile && t.profile !== "Claude" ? ` (${t.profile})` : ""}`));
+  meta.append(...schedState(t), el("span", null, ` · solo en ${t.machine}${t.profile && t.profile !== "Claude" ? ` (${t.profile})` : ""}`));
   head.append(meta);
   if (t.cron && cronText(t.cron) !== t.cron) head.append(el("div", "sf", `cron: ${t.cron}`));
   box.append(head);
@@ -1207,7 +1216,7 @@ function renderHistory(cards) {
       const head = el("div", "head");
       const label = it.kind === "finished" ? "Terminada por mí" : it.kind === "sent" ? (it.via === "coordinator" ? "Idea mandada a la coordinadora" : "Idea mandada como sesión") : null;
       const sid = it.session && `${encodeURIComponent(it.session.machine)}/${encodeURIComponent(it.session.sessionId)}`;
-      const known = sid && allCards().some((c) => sidOf(c) === sid);
+      const known = !!anyCard(sid);
       const t = known ? el("button", "link", it.title) : el("span", null, it.title);
       if (known) t.onclick = () => select(sid);
       head.append(t, el("span", "tag", it.project), el("span", "meta", hhmmOf(it.at)));
@@ -2093,6 +2102,11 @@ document.addEventListener("keydown", (e) => {
 function render(force) {
   if (!data) return;
   for (const b of $("#viewSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
+  const needs = scheduledAttention(boardCards());
+  const sb = $('#viewSeg [data-v="sched"]');
+  sb.querySelector(".badge")?.remove();
+  if (needs.size) sb.append(el("span", "badge you"));
+  sb.title = needs.size ? "Programadas · una ejecución te pide algo" : "Programadas";
   $("#viewTitle").textContent = VIEW_TITLES[state.view] ?? "Tablero";
   const side = sideVisible(state.view, JSON.parse(localStorage.getItem("vkb:side") || "{}"));
   document.body.classList.toggle("noside", !side);

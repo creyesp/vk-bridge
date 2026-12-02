@@ -230,3 +230,7 @@ export function findCard(cards, schedules, sid) {
   const key = (c) => `${encodeURIComponent(c.machine)}/${encodeURIComponent(c.sessionId)}`;
   return cards.find((c) => key(c) === sid) ?? (schedules ?? []).flatMap((t) => t.runs ?? []).find((c) => key(c) === sid);
 }
+/** `máquina/tarea` de las tareas programadas con alguna ejecución que te pide algo: el riel y la tarjeta lo marcan. */
+export function scheduledAttention(cards) {
+  return new Set(cards.filter((c) => c.scheduled && (c.col === "yours" || c.pending)).map((c) => `${c.machine}/${c.scheduled}`));
+}
