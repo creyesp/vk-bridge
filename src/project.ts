@@ -17,8 +17,18 @@ export function resolveProjectName(cwd: string, opts: { projectsRoot?: string; g
   const projectsRoot = opts.projectsRoot ?? process.env.VK_BRIDGE_PROJECTS_ROOT ?? `${homedir()}/Projects`;
   const git = opts.git ?? realGit;
   const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd);
-  // Sin git, el nombre de la carpeta dice más que «Sin repo».
-  if (!common) return basename(cwd) || "Sin repo";
+  if (!common) {
+    // Un worktree de Claude que ya se borró: su repo es lo que está antes de «/.claude/worktrees/».
+    const wt = /^(.*)\/\.claude\/worktrees\/[^/]+/.exec(cwd);
+    if (wt) {
+      const rel = relative(projectsRoot, wt[1]);
+      return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : basename(wt[1]);
+    }
+    // Las sesiones de la app que no eligieron carpeta corren en un espacio temporal: van juntas.
+    if (/\/scratch-workspaces\//.test(cwd)) return "Sin carpeta";
+    // Sin git, el nombre de la carpeta dice más que «Sin repo».
+    return basename(cwd) || "Sin repo";
+  }
   const repoRoot = basename(common) === ".git" ? dirname(common) : common;
   const rel = relative(projectsRoot, repoRoot);
   if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel;

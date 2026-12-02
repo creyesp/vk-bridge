@@ -180,3 +180,9 @@ export function wsForShortcut(e, workspaces) {
   const m = /^Digit([1-9])$/.exec(e.code ?? "");
   return m ? workspaces[Number(m[1]) - 1]?.id : undefined;
 }
+
+/** Los chips de Máquina: las que tienen sesiones en lo que se ve (el workspace elegido), más las ya elegidas. */
+export function filterMachines(cards, machines, selected) {
+  const has = new Set([...cards.map((c) => c.machine), ...vals(selected)]);
+  return machines.map((m) => m.name).filter((n) => has.has(n));
+}

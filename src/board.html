@@ -503,7 +503,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
+import { filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -901,7 +901,7 @@ function renderFilters() {
   const agents = [...new Set(cards.map((c) => c.agent))];
   $("#filters").replaceChildren(
     fgroup("project", "Proyecto", split.shown.map((p) => [p, p, `pc-${colorOf(p)}`]), split.rest.map((p) => [p, p])),
-    fgroup("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
+    fgroup("machine", "Máquina", filterMachines(cards, data?.machines ?? [], state.f.machine).map((m) => [m, m])),
     ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
     ...(cards.some((c) => c.scheduled || c.loop) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["scheduled", "Programadas"], ["loop", "Con loop"]])] : []),
     archBtn(),

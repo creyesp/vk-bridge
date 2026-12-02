@@ -190,3 +190,11 @@ test("wsForShortcut: ⌥⌘ + número elige el workspace en esa posición (por l
   assert.equal(wsForShortcut(k({ metaKey: false, ctrlKey: true }), ws), "w2"); // en Linux o Windows, ⌥ + Ctrl
   assert.equal(wsForShortcut(k({ code: "KeyA" }), ws), undefined);
 });
+
+test("filterMachines: las máquinas con sesiones en el workspace elegido, más las ya elegidas, en el orden del centro", async () => {
+  const { filterMachines } = await import("../src/web/board.js");
+  const machines = [{ name: "linux" }, { name: "mac" }, { name: "linux-reyes" }, { name: "linux-ds" }];
+  const cards = [{ machine: "mac" }, { machine: "linux" }, { machine: "mac" }];
+  assert.deepEqual(filterMachines(cards, machines, []), ["linux", "mac"]);
+  assert.deepEqual(filterMachines(cards, machines, ["linux-ds"]), ["linux", "mac", "linux-ds"]);
+});

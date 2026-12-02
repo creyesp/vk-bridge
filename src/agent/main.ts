@@ -16,7 +16,7 @@ import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
-import { importPast, markScheduled } from "./import-past.ts";
+import { importPast, markScheduled, fixProjects } from "./import-past.ts";
 import { LoopTracker } from "./loops.ts";
 const loops = new LoopTracker();
 import { execFile } from "node:child_process";
@@ -149,7 +149,7 @@ setInterval(scan, 15_000).unref();
 // Las sesiones que ya estaban en la máquina (antes de vk-bridge, o cerradas sin avisar): al arrancar y cada 10 minutos.
 const importOld = () => {
   try {
-    const added = [...importPast({ state, roots, resolveProjectName: deps.resolveProjectName }), ...markScheduled(state)];
+    const added = [...importPast({ state, roots, resolveProjectName: deps.resolveProjectName }), ...markScheduled(state), ...fixProjects(state, deps.resolveProjectName)];
     if (!added.length) return;
     state.save();
     log(`sesiones previas o programadas puestas al día: ${added.length}`);

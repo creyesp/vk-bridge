@@ -31,3 +31,12 @@ test("VK_BRIDGE_PROJECTS_ROOT cambia la carpeta raíz de los proyectos", () => {
     if (prev === undefined) delete process.env.VK_BRIDGE_PROJECTS_ROOT; else process.env.VK_BRIDGE_PROJECTS_ROOT = prev;
   }
 });
+
+test("un worktree de Claude que ya no existe cae igual en su repo; las sesiones de la app sin carpeta van juntas", () => {
+  const noGit = () => null;
+  assert.equal(resolveProjectName("/Users/x/Projects/wildfi-os/.claude/worktrees/infallible-jennings-c05f9f", { projectsRoot: "/Users/x/Projects", git: noGit }), "wildfi-os");
+  assert.equal(resolveProjectName("/Users/x/Projects/wildfi-os/.claude/worktrees/w1/apps/api", { projectsRoot: "/Users/x/Projects", git: noGit }), "wildfi-os");
+  assert.equal(resolveProjectName("/Users/x/Projects/clients/acme/.claude/worktrees/w2", { projectsRoot: "/Users/x/Projects", git: noGit }), "clients/acme");
+  assert.equal(resolveProjectName("/Users/x/Library/Application Support/Claude/scratch-workspaces/7410/779b-scratch-2026-12-01-b15c4b", { projectsRoot: "/Users/x/Projects", git: noGit }), "Sin carpeta");
+  assert.equal(resolveProjectName("/Users/x/Documents/notas", { projectsRoot: "/Users/x/Projects", git: noGit }), "notas");
+});

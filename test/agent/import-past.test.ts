@@ -53,3 +53,18 @@ test("markScheduled: a las sesiones ya conocidas les completa el nombre de su ta
   assert.equal(state.get("S")!.scheduled, "worklog-daily");
   assert.deepEqual(markScheduled(state), []);
 });
+
+test("fixProjects: corrige el proyecto de las sesiones que quedaron con el nombre de un worktree o de una carpeta temporal", async () => {
+  const { fixProjects } = await import("../../src/agent/import-past.ts");
+  const dir = mkdtempSync(join(tmpdir(), "fp-"));
+  const state = State.load(join(dir, "state.json"));
+  const rec = (id: string, cwd: string, project: string) => state.set(id, { sessionId: id, agent: "claude", cwd, project, title: "t", titleGeneric: false, status: "Done", ended: true, updatedAt: "t", createdAt: "t", archived: false, engaged: true, messages: [] } as any);
+  rec("A", "/Users/x/Projects/wildfi-os/.claude/worktrees/infallible-jennings-c05f9f", "infallible-jennings-c05f9f");
+  rec("B", "/Users/x/Projects/wildfi-os", "wildfi-os");
+  rec("C", "/Users/x/Projects/otro/.claude/worktrees/w1", "nombre-puesto-a-mano"); // ya no es el de la carpeta: no se toca
+  const resolve = (cwd: string) => cwd.includes("wildfi-os") ? "wildfi-os" : "otro";
+  assert.deepEqual(fixProjects(state, resolve), ["A"]);
+  assert.equal(state.get("A")!.project, "wildfi-os");
+  assert.equal(state.get("C")!.project, "nombre-puesto-a-mano");
+  assert.deepEqual(fixProjects(state, resolve), []);
+});

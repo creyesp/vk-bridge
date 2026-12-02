@@ -61,3 +61,19 @@ export function markScheduled(state: State): string[] {
   }
   return changed;
 }
+
+/**
+ * Las sesiones que quedaron con el nombre de un worktree ya borrado o de una carpeta temporal como proyecto (se
+ * cargaron antes de que el nombre se resolviera bien): se les vuelve a resolver. Solo si el proyecto sigue siendo
+ * el nombre de la carpeta. Devuelve las que cambió.
+ */
+export function fixProjects(state: State, resolveProjectName: (cwd: string) => string): string[] {
+  const changed: string[] = [];
+  for (const r of state.all()) {
+    if (!/\/\.claude\/worktrees\/|\/scratch-workspaces\//.test(r.cwd)) continue;
+    if (r.project !== r.cwd.split("/").filter(Boolean).pop()) continue;
+    const p = resolveProjectName(r.cwd);
+    if (p && p !== r.project) { r.project = p; changed.push(r.sessionId); }
+  }
+  return changed;
+}
