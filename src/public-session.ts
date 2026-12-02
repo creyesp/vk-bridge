@@ -2,7 +2,13 @@ import type { SessionRecord } from "./state.ts";
 import type { Pending } from "./types.ts";
 
 /** Lo que una sesión le cuenta al centro: nunca el socket ni el token de mensajería. */
-export type PublicSession = Omit<SessionRecord, "socket" | "token" | "archived" | "transcriptPath"> & { pending?: Pending; pendingCount?: number; canMessage: boolean };
+export type PublicSession = Omit<SessionRecord, "socket" | "token" | "archived" | "transcriptPath"> & { pending?: Pending; pendingCount?: number; canMessage: boolean; account?: string };
+
+/** La cuenta de Claude con la que corre: el nombre de su carpeta de configuración (~/.claude, ~/.claude-personal). */
+export function accountOf(transcriptPath: string | undefined): string | undefined {
+  const m = /\/(\.claude[\w.-]*)\/projects\//.exec(transcriptPath ?? "");
+  return m?.[1];
+}
 
 /** Sesión viva de Claude con socket: se le puede escribir. */
 export function canMessage(r: Pick<SessionRecord, "agent" | "ended" | "status" | "socket">): boolean {
@@ -11,5 +17,6 @@ export function canMessage(r: Pick<SessionRecord, "agent" | "ended" | "status" |
 
 export function publicOf(rec: SessionRecord & { pending?: Pending; pendingCount?: number }): PublicSession {
   const { socket: _s, token: _t, archived: _a, transcriptPath: _p, ...rest } = rec;
-  return { ...rest, canMessage: canMessage(rec) };
+  const account = accountOf(rec.transcriptPath);
+  return { ...rest, canMessage: canMessage(rec), ...(account ? { account } : {}) };
 }

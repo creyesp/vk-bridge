@@ -59,3 +59,9 @@ Pedidos de César mientras se construía lo de arriba:
 - **Borradores** (`drafts` en `hub-state.json`): título, pedido, máquina, carpeta, modelo, permisos y, si es de una coordinadora, `parent`. El proyecto sale de la coordinadora o de la sesión más cercana en esa carpeta. `POST /api/drafts` crea o edita, `POST /api/drafts/:id/delete` descarta, `POST /api/drafts/:id/send {via: "new" | "coordinator"}` lo manda y lo deja registrado con la sesión que lo recibió.
 - **Historial** (`GET /api/history`): los `recap` de cada `wrap_up` que guarda el centro, las sesiones marcadas «Terminada por mí» y los borradores mandados, por día. Lo pendiente se arma en el navegador con el tablero (`pendingGroups`).
 - **Sesiones sin hooks:** el agente mira los procesos de Claude Code cada 15 s y suma las sesiones que no conoce, con la etiqueta «sin hooks».
+
+## Workspaces (2026-12-03)
+
+- `workspaces` (con «Principal», id `main`), `accountWorkspace` (`<máquina>/<cuenta>` → workspace) y `projectWorkspace` (proyecto → workspace) en `hub-state.json`. Cada sesión va al workspace de su proyecto, si no al de su cuenta, si no al principal; la cuenta la manda la máquina (`account`: el nombre de la carpeta de configuración, sacado de la ruta del transcript, que no viaja).
+- Rutas: `POST /api/workspaces` crea, `POST /api/workspaces/:id` renombra, `POST /api/accounts/workspace` asigna una cuenta, `POST /api/projects/:p/workspace` mueve un proyecto (null lo devuelve a su cuenta). Actividad e historial aceptan `workspace`.
+- El tablero filtra todo por el workspace elegido y, con más de un workspace, pregunta por las cuentas sin asignar.

@@ -18,17 +18,21 @@ export type Priority = (typeof PRIORITIES)[number];
 type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; priority?: Priority; pinned?: boolean; unread?: boolean; customTitle?: string; projectOverride?: string; parentOverride?: string };
 const CENTER_KEYS = ["manual", "finishedAt", "coordinator", "priority", "pinned", "unread", "customTitle", "projectOverride", "parentOverride"] as const;
 export type MetaPatch = { pinned?: boolean; unread?: boolean; title?: string; project?: string; parent?: string | null };
-export type HubSession = PublicSession & Extra & { machine: string; archived: boolean };
+export type HubSession = PublicSession & Extra & { machine: string; archived: boolean; workspace: string };
+/** Un nivel arriba de los proyectos: cada sesión va al workspace de su proyecto, si no al de su cuenta de Claude, si no al principal. */
+export type Workspace = { id: string; name: string };
+export const MAIN_WORKSPACE = "main";
 type Stored = PublicSession & Extra & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
 /** Una idea anotada sin arrancar la sesión; cuando está lista se manda como sesión nueva o a su coordinadora. */
 export type Draft = {
   id: string; title: string; prompt: string; machine: string; cwd: string; project: string; model: string; permissionMode: string;
   parent?: { machine: string; sessionId: string }; createdAt: string; updatedAt: string;
-  sentAt?: string; sentTo?: { machine: string; sessionId: string; via: "new" | "coordinator" };
+  sentAt?: string; sentTo?: { machine: string; sessionId: string; via: "new" | "coordinator" }; workspace?: string;
 };
-export type DraftInput = { id?: string; title?: string; prompt: string; machine: string; cwd: string; model?: string; permissionMode?: string; parent?: { machine: string; sessionId: string } };
-type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft>; deleted: Record<string, string> };
+export type DraftInput = { id?: string; title?: string; prompt: string; machine: string; cwd: string; model?: string; permissionMode?: string; parent?: { machine: string; sessionId: string }; workspace?: string };
+type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft>; deleted: Record<string, string>;
+  workspaces: Workspace[]; accountWorkspace: Record<string, string>; projectWorkspace: Record<string, string> };
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
@@ -56,7 +60,7 @@ export class HubStore {
   private constructor(path: string) {
     this.path = path;
     this.machinesPath = join(dirname(path), "hub-machines.json");
-    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {} });
+    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {}, workspaces: [{ id: MAIN_WORKSPACE, name: "Principal" }], accountWorkspace: {}, projectWorkspace: {} });
     this.rows = readJson<{ machines: MachineRow[] }>(this.machinesPath, { machines: [] }).machines;
   }
   static load(path: string): HubStore { return new HubStore(path); }
@@ -181,11 +185,58 @@ export class HubStore {
       project: mom?.project ?? near?.project ?? (cwd.split("/").filter(Boolean).pop() || "Sin repo"),
       model: String(i.model ?? "").slice(0, 80), permissionMode: String(i.permissionMode ?? "").slice(0, 40),
       ...(parent ? { parent } : {}), createdAt: prev?.createdAt ?? now.toISOString(), updatedAt: now.toISOString(),
+      workspace: prev?.workspace ?? (i.workspace && this.hasWorkspace(i.workspace) ? i.workspace : MAIN_WORKSPACE),
     };
     this.data.drafts[d.id] = d;
     this.save();
     return d;
   }
+  /* ---------- Workspaces ---------- */
+  workspaces(): Workspace[] { return this.data.workspaces.map((w) => ({ ...w })); }
+  hasWorkspace(id: string): boolean { return this.data.workspaces.some((w) => w.id === id); }
+  createWorkspace(name: string): Workspace {
+    const n = String(name ?? "").trim().slice(0, 60);
+    if (!n) throw new Error("falta el nombre");
+    const w = { id: randomUUID().replace(/-/g, "").slice(0, 12), name: n };
+    this.data.workspaces.push(w); this.save();
+    return { ...w };
+  }
+  renameWorkspace(id: string, name: string): boolean {
+    const w = this.data.workspaces.find((x) => x.id === id); const n = String(name ?? "").trim().slice(0, 60);
+    if (!w || !n) return false;
+    w.name = n; this.save(); return true;
+  }
+  /** La cuenta de Claude de una máquina va a un workspace (se pregunta la primera vez que aparece). */
+  setAccountWorkspace(machine: string, account: string, ws: string): void {
+    if (!this.hasWorkspace(ws)) throw new Error("ese workspace no existe");
+    this.data.accountWorkspace[`${machine}/${account}`] = ws; this.save();
+  }
+  /** Un proyecto entero a otro workspace; null vuelve a lo que diga la cuenta. */
+  setProjectWorkspace(project: string, ws: string | null): void {
+    if (ws === null) delete this.data.projectWorkspace[project];
+    else { if (!this.hasWorkspace(ws)) throw new Error("ese workspace no existe"); this.data.projectWorkspace[project] = ws; }
+    this.save();
+  }
+  /** Las cuentas de Claude que mandaron sesiones, con su workspace si ya se eligió. */
+  accounts(): { machine: string; account: string; workspace?: string }[] {
+    const seen = new Map<string, { machine: string; account: string; workspace?: string }>();
+    for (const s of Object.values(this.data.sessions)) if (s.account) {
+      const k = `${s.machine}/${s.account}`;
+      if (!seen.has(k)) seen.set(k, { machine: s.machine, account: s.account, ...(this.data.accountWorkspace[k] ? { workspace: this.data.accountWorkspace[k] } : {}) });
+    }
+    return [...seen.values()].sort((a, b) => `${a.machine}/${a.account}`.localeCompare(`${b.machine}/${b.account}`));
+  }
+  private wsFor(project: string, machine?: string, account?: string): string {
+    const byProject = this.data.projectWorkspace[project];
+    if (byProject && this.hasWorkspace(byProject)) return byProject;
+    const byAccount = account && this.data.accountWorkspace[`${machine}/${account}`];
+    return byAccount && this.hasWorkspace(byAccount) ? byAccount : MAIN_WORKSPACE;
+  }
+  draftWorkspace(d: Draft): string {
+    const byProject = this.data.projectWorkspace[d.project];
+    return byProject && this.hasWorkspace(byProject) ? byProject : d.workspace && this.hasWorkspace(d.workspace) ? d.workspace : MAIN_WORKSPACE;
+  }
+
   /** Queda en el historial como mandado, con la sesión que lo recibió. */
   markDraftSent(id: string, to: NonNullable<Draft["sentTo"]>, now: Date): boolean {
     const d = this.data.drafts[id];
@@ -247,10 +298,11 @@ export class HubStore {
   }
   private view(s: Stored): HubSession {
     const { archivedAt, ...rest } = s;
-    const v: HubSession = { ...rest, archived: !!archivedAt && archivedAt >= s.updatedAt };
+    const v = { ...rest, archived: !!archivedAt && archivedAt >= s.updatedAt } as HubSession;
     if (s.customTitle) { v.title = s.customTitle; v.appTitle = s.customTitle; }
     if (s.projectOverride) v.project = s.projectOverride;
     if (s.parentOverride !== undefined) v.parentSessionId = s.parentOverride || undefined;
+    v.workspace = this.wsFor(v.project, s.machine, s.account);
     return v;
   }
   private save(): void { writeJson(this.path, this.data); }

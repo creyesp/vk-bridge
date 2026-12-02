@@ -60,6 +60,15 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
 
+### Workspaces
+
+- **Un nivel arriba de los proyectos.** El selector de arriba de la barra lateral cambia de workspace: el tablero, la barra lateral, las vistas, el historial y la actividad muestran solo lo de ese workspace. Se crean y se renombran desde el mismo selector; arranca con uno, «Principal», que tiene todo lo de antes.
+- **A cuál va cada sesión**, la primera regla que aplique:
+  1. **Su proyecto**, si se movió a un workspace (el «⋯» del proyecto en la barra lateral → «Mover al workspace»).
+  2. **Su cuenta de Claude** en esa máquina (la carpeta de configuración: `~/.claude`, `~/.claude-personal`). Con más de un workspace, la primera vez que aparece una cuenta el tablero pregunta a cuál va, y queda así.
+  3. Si no, el principal.
+- **Los borradores** quedan en el workspace donde se anotan, salvo que su proyecto tenga otro.
+
 ### Filtros
 
 Arriba del tablero, a la vista: Estado, Proyecto, Máquina (y Agente si hay más de uno) como chips, más «Archivadas». Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.

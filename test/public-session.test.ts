@@ -20,3 +20,11 @@ test("publicOf dice si la sesión acepta mensajes, sin mandar el socket", () => 
   assert.equal(publicOf({ ...base, socket: undefined }).canMessage, false);
   assert.equal(publicOf({ ...base, ended: true }).canMessage, false);
 });
+
+test("publicOf dice con qué cuenta de Claude corre (la carpeta de configuración), sin mandar la ruta", () => {
+  assert.equal(publicOf({ ...base, transcriptPath: "/Users/x/.claude-personal/projects/-Users-x-repo/S.jsonl" }).account, ".claude-personal");
+  assert.equal(publicOf({ ...base, transcriptPath: "/home/x/.claude/projects/-home-x/S.jsonl" }).account, ".claude");
+  assert.equal(publicOf({ ...base, transcriptPath: "/raro/S.jsonl" }).account, undefined);
+  assert.equal(publicOf(base).account, undefined);
+  assert.ok(!JSON.stringify(publicOf({ ...base, transcriptPath: "/Users/x/.claude/projects/p/S.jsonl" })).includes("/Users/x"));
+});

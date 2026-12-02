@@ -43,6 +43,14 @@
   .sitem { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 10px 6px 28px; border-radius: 7px; cursor: pointer; }
   .sitem:hover, .sitem.sel { background: var(--hover); }
   .sitem .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Workspaces */
+  .wsbtn { display: flex; align-items: center; gap: 8px; width: calc(100% - 20px); margin: 4px 10px 10px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+  .wsbtn:hover { border-color: var(--muted); } .wsbtn .wsic { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-size: 11px; flex: none; }
+  .wsbtn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wsbtn .chev { color: var(--faint); }
+  .askacct { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--yours) 45%, transparent);
+    background: color-mix(in srgb, var(--yours) 8%, transparent); font-size: 13.5px; } .askacct b { font-weight: 600; } .askacct .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .group > summary .pmore { opacity: 0; } .group > summary:hover .pmore, .group > summary .pmore.open { opacity: 1; }
   /* Menú «⋯» de la sesión */
   .more { display: inline-grid; place-items: center; width: 24px; height: 22px; border-radius: 6px; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; letter-spacing: 1px; }
   .more:hover, .more.open { background: var(--hover); color: var(--ink); }
@@ -387,6 +395,7 @@
 <body>
 <aside>
   <div class="brand">vk-bridge <small>Claude Code y Codex</small></div>
+  <button class="wsbtn" id="wsBtn" type="button" title="Cambiar de workspace"></button>
   <div class="side-head"><span>Sesiones</span><span id="sideCount"></span></div>
   <nav class="side-scroll" id="side"></nav>
   <div class="machines">
@@ -428,7 +437,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -450,7 +459,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -487,9 +496,86 @@ function statusOf(c) {
   return { text: `Terminada ${ago(c.updatedAt)}`, cls: "st-done" };
 }
 
+/** Todo lo que se ve es del workspace elegido: tablero, barra lateral, vistas, historial y actividad. */
 function allCards() {
   if (!data) return [];
-  return data.columns.flatMap((col) => col.cards.map((c) => ({ ...c, col: col.key })));
+  return data.columns.flatMap((col) => col.cards.map((c) => ({ ...c, col: col.key }))).filter((c) => inWorkspace(c, state.ws));
+}
+function wsDrafts() { return (data?.drafts ?? []).filter((d) => inWorkspace(d, state.ws)); }
+function wsName(id) { return data?.workspaces?.find((w) => w.id === id)?.name ?? "Principal"; }
+function renderWorkspace() {
+  if (data && !data.workspaces?.some((w) => w.id === state.ws)) { state.ws = "main"; localStorage.setItem("vkb:ws", "main"); }
+  const b = $("#wsBtn"); const name = wsName(state.ws);
+  b.replaceChildren(el("span", "wsic", name.slice(0, 1).toUpperCase()), el("span", "nm", name), el("span", "chev", "▾"));
+  b.onclick = (e) => { e.stopPropagation(); if (ctxFor === "ws") return closeCtx(); openWsMenu(b); };
+}
+function switchWs(id) {
+  state.ws = id; localStorage.setItem("vkb:ws", id);
+  state.f = { status: [], project: [], machine: [], agent: [] }; state.coordSel = "";
+  act.key = ""; hist.key = ""; // la actividad y el historial se vuelven a pedir para este workspace
+  select("");
+}
+function openWsMenu(anchor) {
+  closeCtx(); ctxFor = "ws"; anchor.classList.add("open");
+  const m = el("div", "ctx");
+  for (const w of data?.workspaces ?? []) { const b = mi(w.name, "", () => switchWs(w.id)); if (w.id === state.ws) b.append(el("span", "k", "✓")); m.append(b); }
+  m.append(el("hr"), mi("Nuevo workspace…", "", () => (wsForm(anchor, "new"), false)), mi(`Cambiar nombre de «${wsName(state.ws)}»…`, "", () => (wsForm(anchor, "rename"), false)));
+  ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
+  m.style.left = `${anchor.getBoundingClientRect().left}px`;
+}
+function wsForm(anchor, kind) {
+  closeCtx(); ctxFor = "ws";
+  const m = el("div", "ctx"); const f = el("form", "form");
+  const input = el("input"); input.maxLength = 60; input.placeholder = "Nombre del workspace"; if (kind === "rename") input.value = wsName(state.ws);
+  const ok = el("button", "btn primary", kind === "new" ? "Crear" : "Guardar"); ok.type = "submit";
+  const no = el("button", "btn ghost", "Cancelar"); no.type = "button"; no.onclick = closeCtx;
+  const row = el("div", "row"); row.append(no, ok);
+  f.append(el("div", "lbl", kind === "new" ? "Workspace nuevo" : "Nombre del workspace"), input, row);
+  input.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeCtx(); } };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const r = kind === "new" ? await post("/api/workspaces", { name: input.value }) : await post(`/api/workspaces/${state.ws}`, { name: input.value });
+    if (!r.data.ok) { alert(r.data.reason ?? "No se pudo"); return; }
+    closeCtx();
+    if (kind === "new") { await refresh(true); switchWs(r.data.workspace.id); } else refresh(true);
+  };
+  m.append(f); ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
+  m.style.left = `${anchor.getBoundingClientRect().left}px`;
+  typing = true; input.onblur = () => (typing = false);
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+}
+/** La primera vez que aparece una cuenta de Claude (con más de un workspace), se pregunta a cuál va. */
+function askAccountsEl() {
+  const ask = accountsToAsk(data?.accounts ?? [], data?.workspaces ?? []);
+  return ask.map((a) => {
+    const box = el("div", "askacct");
+    box.append(el("span", null, "Cuenta de Claude nueva: "), el("b", null, `${a.machine} · ${a.account}`), el("span", null, "¿A qué workspace va?"));
+    const opts = el("div", "opts");
+    for (const w of data.workspaces) {
+      const b = el("button", "fchip", w.name);
+      b.onclick = async () => { const r = await post("/api/accounts/workspace", { machine: a.machine, account: a.account, workspace: w.id }); if (!r.data.ok) alert(r.data.reason); refresh(true); };
+      opts.append(b);
+    }
+    box.append(opts);
+    return box;
+  });
+}
+/** El «⋯» de un proyecto en la barra lateral: moverlo entero a otro workspace. */
+function projectMoreBtn(proj) {
+  const b = el("span", "more pmore", "⋯"); b.setAttribute("role", "button"); b.title = "Opciones del proyecto";
+  b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (ctxFor === `p:${proj}`) return closeCtx();
+    closeCtx(); ctxFor = `p:${proj}`; b.classList.add("open");
+    const m = el("div", "ctx");
+    m.append(subMi("Mover al workspace", (sub) => {
+      for (const w of data?.workspaces ?? []) { const x = mi(w.name, "", () => post(`/api/projects/${encodeURIComponent(proj)}/workspace`, { workspace: w.id }).then(() => refresh(true))); if (w.id === state.ws) x.append(el("span", "meta", "actual")); sub.append(x); }
+      sub.append(el("hr"), mi("El de su cuenta de Claude", "", () => post(`/api/projects/${encodeURIComponent(proj)}/workspace`, { workspace: null }).then(() => refresh(true))));
+    }));
+    m.append(mi("Nueva sesión acá", "", () => openNew(newSessionDefaults(allCards(), proj))));
+    ctxEl = m; ctxEl.anchor = b; placeMenu(m, b);
+  };
+  return b;
 }
 function visible() {
   const q = state.q.trim().toLowerCase();
@@ -524,7 +610,7 @@ function renderSide() {
     sw.onclick = (e) => { e.preventDefault(); e.stopPropagation(); paletteFor = paletteFor === proj ? "" : proj; renderSide(); };
     const add = el("button", "addp", "+"); add.title = `Nueva sesión en ${proj}`;
     add.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openNew(newSessionDefaults(allCards(), proj)); };
-    sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)), add);
+    sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)), projectMoreBtn(proj), add);
     g.append(sum);
     if (paletteFor === proj) {
       const pal = el("div", "palette");
@@ -673,6 +759,7 @@ function loadActivity() {
   const q = new URLSearchParams({ days: String(act.days), tz: TZ });
   for (const p of state.f.project) q.append("project", p);
   for (const m of state.f.machine) q.append("machine", m);
+  q.set("workspace", state.ws);
   const key = q.toString();
   if (act.loading || (act.key === key && Date.now() - act.at < 60_000)) return;
   act.loading = true;
@@ -685,6 +772,7 @@ function loadHistory() {
   const q = new URLSearchParams({ days: String(hist.days), tz: TZ });
   for (const p of state.f.project) q.append("project", p);
   for (const m of state.f.machine) q.append("machine", m);
+  q.set("workspace", state.ws);
   const key = q.toString();
   if (hist.loading || (hist.key === key && Date.now() - hist.at < 30_000)) return;
   hist.loading = true;
@@ -963,7 +1051,7 @@ document.addEventListener("keydown", (e) => {
 addEventListener("resize", closeCtx);
 
 /* ---------- Tablero y lista ---------- */
-function draftsNow() { return visibleDrafts(data?.drafts ?? [], state.f, state.q); }
+function draftsNow() { return visibleDrafts(wsDrafts(), state.f, state.q); }
 function draftCard(d) {
   const card = el("button", `card draft pc-${colorOf(d.project)}`);
   const top = el("div", "chead"); top.append(el("div", "proj", d.project)); card.append(top);
@@ -1023,7 +1111,7 @@ function renderCoordinators(cards) {
     const row = el("section", "cgroup");
     const lead = el("div", "lead"); lead.append(cardEl(g.coord), el("div", "sub", g.total ? `${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : "Todavía no lanzó sesiones."));
     const kc = el("div", "kcols");
-    const dcol = el("div", "kcol"); const dh = el("h4"); const kds = draftsOf(visibleDrafts(data?.drafts ?? [], {}, ""), g.coord);
+    const dcol = el("div", "kcol"); const dh = el("h4"); const kds = draftsOf(visibleDrafts(wsDrafts(), {}, ""), g.coord);
     dh.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(kds.length)));
     const nb = el("button", "btn ghost newdraft", "+ Idea"); nb.onclick = () => openNew({ parent: { machine: g.coord.machine, sessionId: g.coord.sessionId }, machine: g.coord.machine, cwd: g.coord.cwd });
     dcol.append(dh, nb, ...kds.map(draftCard));
@@ -1563,7 +1651,7 @@ function renderDrawer(keepComposer) {
     const side = el("aside", "kids");
     side.append(el("h3", null, `Sesiones hijas · ${kids.length}`), el("div", "sub", kids.length ? `${n.working} trabajando · ${n.yours} te tocan · ${n.waiting} esperando · ${n.done} terminadas` : "Todavía no lanzó otras sesiones."));
     for (const { card, lvl } of kids) { const ce = cardEl(card); if (lvl > 1) ce.classList.add("lvl2"); side.append(ce); }
-    const kds = draftsOf(data?.drafts ?? [], c);
+    const kds = draftsOf(wsDrafts(), c);
     if (kds.length) { side.append(el("h3", null, `Borradores · ${kds.length}`)); for (const x of kds) side.append(draftCard(x)); }
     const cols = el("div", "dcols"); cols.append(main, side);
     d.replaceChildren(parts[0], cols);
@@ -1580,12 +1668,13 @@ function renderDrawer(keepComposer) {
 function render(force) {
   if (!data) return;
   for (const b of $("#viewSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
+  renderWorkspace();
   renderSide();
   renderMachines();
   renderFilters();
   const cards = visible();
   const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : renderBoard(cards);
-  $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
+  $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     ...(state.view === "activity" || state.view === "history" ? [] : [sortBar()]), view);
   if (force || !typing) renderDrawer();
 }
@@ -1647,7 +1736,7 @@ function openNew(o = {}) {
 async function saveDraftFromDlg() {
   const r = await post("/api/drafts", {
     id: dlg.draft?.id, title: $("#nName").value, prompt: $("#nPrompt").value, machine: $("#nMachine").value, cwd: $("#nCwd").value.trim(),
-    model: $("#nModel").value, permissionMode: $("#nMode").value, ...(dlg.parent ? { parent: dlg.parent } : {}),
+    model: $("#nModel").value, permissionMode: $("#nMode").value, ...(dlg.parent ? { parent: dlg.parent } : {}), workspace: state.ws,
   });
   if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status));
   return r.data.draft;

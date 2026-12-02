@@ -116,3 +116,10 @@ export function parentCandidates(cards, card) {
   const rankOf = (c) => (c.coordinator ? 0 : c.project === card.project ? 1 : 2);
   return same.filter((c) => !below.has(c.sessionId)).sort((a, b) => rankOf(a) - rankOf(b) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
+
+/** Si una tarjeta o un borrador es del workspace elegido (sin dato, es del principal). */
+export function inWorkspace(x, ws) { return (x.workspace ?? "main") === ws; }
+/** Las cuentas de Claude que todavía no tienen workspace; con un solo workspace no hay nada que preguntar. */
+export function accountsToAsk(accounts, workspaces) {
+  return workspaces.length > 1 ? accounts.filter((a) => !a.workspace) : [];
+}

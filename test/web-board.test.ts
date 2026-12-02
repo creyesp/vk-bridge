@@ -120,3 +120,13 @@ test("filtros con selección múltiple: dentro de un filtro es «o», entre filt
   assert.equal(filtersActive(g), true);
   assert.deepEqual(visibleDrafts([{ id: "a", project: "dl", machine: "linux", title: "", prompt: "" }, { id: "b", project: "um", machine: "linux", title: "", prompt: "" }], f, "").map((d) => d.id), ["a"]);
 });
+
+test("workspaces: qué está en el elegido, y qué cuentas preguntar (solo si hay más de un workspace)", async () => {
+  const { inWorkspace, accountsToAsk } = await import("../src/web/board.js");
+  assert.equal(inWorkspace({ workspace: "w2" }, "w2"), true);
+  assert.equal(inWorkspace({}, "main"), true); // sin dato: el principal
+  assert.equal(inWorkspace({ workspace: "main" }, "w2"), false);
+  const accounts = [{ machine: "mac", account: ".claude", workspace: "main" }, { machine: "mac", account: ".claude-personal" }];
+  assert.deepEqual(accountsToAsk(accounts, [{ id: "main" }]), []);
+  assert.deepEqual(accountsToAsk(accounts, [{ id: "main" }, { id: "w2" }]).map((a) => a.account), [".claude-personal"]);
+});

@@ -209,3 +209,35 @@ test("eliminar: la sesión se va del centro y una foto nueva de la máquina no l
   assert.equal(HubStore.load(join(dir, "hub-state.json")).get("mac", "a"), undefined);
   assert.equal(store.deleteSession("mac", "a", T2), false);
 });
+
+test("workspaces: hay uno principal; la sesión va al de su proyecto, si no al de su cuenta, si no al principal", () => {
+  const { dir, store } = fresh();
+  assert.deepEqual(store.workspaces(), [{ id: "main", name: "Principal" }]);
+  const pers = store.createWorkspace("  Personal  ");
+  assert.equal(pers.name, "Personal");
+  assert.throws(() => store.createWorkspace(" "), /nombre/);
+  store.upsert("mac", ses("a", T0.toISOString(), { project: "os", account: ".claude" }), T0);
+  store.upsert("mac", ses("b", T0.toISOString(), { project: "casa", account: ".claude-personal" }), T0);
+  store.upsert("linux", ses("c", T0.toISOString(), { project: "os" }), T0);
+  // Cuentas vistas, y cuáles todavía no tienen workspace (el tablero pregunta).
+  assert.deepEqual(store.accounts(), [{ machine: "mac", account: ".claude" }, { machine: "mac", account: ".claude-personal" }]);
+  assert.equal(store.get("mac", "b")!.workspace, "main");
+  store.setAccountWorkspace("mac", ".claude-personal", pers.id);
+  store.setAccountWorkspace("mac", ".claude", "main");
+  assert.deepEqual(store.accounts().map((a) => a.workspace), ["main", pers.id]);
+  assert.equal(store.get("mac", "b")!.workspace, pers.id);
+  // El proyecto le gana a la cuenta.
+  store.setProjectWorkspace("os", pers.id);
+  assert.equal(store.get("mac", "a")!.workspace, pers.id);
+  assert.equal(store.get("linux", "c")!.workspace, pers.id);
+  store.setProjectWorkspace("os", null);
+  assert.equal(store.get("mac", "a")!.workspace, "main");
+  assert.throws(() => store.setProjectWorkspace("os", "nope"), /workspace/);
+  assert.equal(store.renameWorkspace(pers.id, "Casa"), true);
+  const again = HubStore.load(join(dir, "hub-state.json"));
+  assert.deepEqual(again.workspaces().map((w) => w.name), ["Principal", "Casa"]);
+  assert.equal(again.get("mac", "b")!.workspace, pers.id);
+  // Un borrador va al workspace donde se anotó, salvo que su proyecto tenga otro.
+  const d = again.saveDraft({ prompt: "x", machine: "mac", cwd: "/tmp/casa", workspace: pers.id }, T1);
+  assert.equal(again.draftWorkspace(d), pers.id);
+});

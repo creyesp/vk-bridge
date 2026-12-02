@@ -549,3 +549,33 @@ test("menú «⋯»: cambia lo de la sesión, la bifurca en su máquina y la eli
     a.stop();
   } finally { await h.s.close(); }
 });
+
+test("workspaces desde el tablero: crear, renombrar, asignar cuenta y proyecto; tarjetas, borradores y actividad dicen su workspace", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  const t = new Date().toISOString();
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { project: "os", account: ".claude", createdAt: t, updatedAt: t }), SES("S2", { project: "casa", account: ".claude-personal", createdAt: t, updatedAt: t })] });
+  try {
+    const post = (p: string, b: unknown) => h.board(p, { method: "POST", body: JSON.stringify(b) });
+    const board = async () => (await h.board("/api/board")).json();
+    let b = await board();
+    assert.deepEqual(b.workspaces, [{ id: "main", name: "Principal" }]);
+    assert.deepEqual(b.accounts.map((a: any) => [a.account, a.workspace]), [[".claude", undefined], [".claude-personal", undefined]]);
+    const ws = (await (await post("/api/workspaces", { name: "Personal" })).json()).workspace;
+    assert.equal((await post("/api/workspaces", { name: "" })).status, 400);
+    assert.deepEqual(await (await post("/api/accounts/workspace", { machine: "mac", account: ".claude-personal", workspace: ws.id })).json(), { ok: true });
+    assert.equal((await post("/api/accounts/workspace", { machine: "mac", account: ".claude", workspace: "nope" })).status, 400);
+    b = await board();
+    const card = (id: string) => b.columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === id);
+    assert.deepEqual([card("S1").workspace, card("S2").workspace], ["main", ws.id]);
+    assert.deepEqual(await (await post("/api/projects/os/workspace", { workspace: ws.id })).json(), { ok: true });
+    await post(`/api/workspaces/${ws.id}`, { name: "Casa" });
+    b = await board();
+    assert.equal(card("S1").workspace, ws.id);
+    assert.equal(b.workspaces[1].name, "Casa");
+    const d = (await (await post("/api/drafts", { prompt: "x", machine: "mac", cwd: "/tmp/y", workspace: ws.id })).json()).draft;
+    assert.equal((await board()).drafts.find((x: any) => x.id === d.id).workspace, ws.id);
+    const act = async (w: string) => (await (await h.board(`/api/activity?days=7&tz=UTC&workspace=${w}`)).json()).totals.started;
+    assert.deepEqual([await act("main"), await act(ws.id)], [0, 2]);
+  } finally { await h.s.close(); }
+});

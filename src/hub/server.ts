@@ -139,7 +139,8 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, { ...boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1",
-        }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt) });
+        }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt).map((d) => ({ ...d, workspace: o.store.draftWorkspace(d) })),
+          workspaces: o.store.workspaces(), accounts: o.store.accounts() });
       }
       const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
       if (req.method === "GET" && dm) {
@@ -152,7 +153,8 @@ export async function startHubServer(o: HubServerOpts) {
         const days = Number(url.searchParams.get("days") ?? 30), tz = url.searchParams.get("tz") || "UTC";
         if (!Number.isInteger(days) || days < 1 || days > 90) return send(res, 400, { error: "días" });
         try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { return send(res, 400, { error: "zona horaria" }); }
-        const list = o.store.sessions().filter((r) => r.engaged).map((r) => ({
+        const ws = url.searchParams.get("workspace");
+        const list = o.store.sessions().filter((r) => r.engaged && (!ws || r.workspace === ws)).map((r) => ({
           project: r.project, machine: r.machine, createdAt: r.createdAt, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId), usage: transcripts.usage(r.machine, r.sessionId),
         }));
         const saved = o.store.projectColors();
@@ -163,10 +165,11 @@ export async function startHubServer(o: HubServerOpts) {
         const days = Number(url.searchParams.get("days") ?? 30), tz = url.searchParams.get("tz") || "UTC";
         if (!Number.isInteger(days) || days < 1 || days > 90) return send(res, 400, { error: "días" });
         try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { return send(res, 400, { error: "zona horaria" }); }
-        const list = o.store.sessions().filter((r) => r.engaged).map((r) => ({
+        const ws = url.searchParams.get("workspace");
+        const list = o.store.sessions().filter((r) => r.engaged && (!ws || r.workspace === ws)).map((r) => ({
           machine: r.machine, sessionId: r.sessionId, project: r.project, title: r.appTitle ?? r.title, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId),
         }));
-        return send(res, 200, history(list, o.store.drafts(), { days, tz, now: now(), project: url.searchParams.getAll("project").filter(Boolean), machine: url.searchParams.getAll("machine").filter(Boolean) }));
+        return send(res, 200, history(list, o.store.drafts().filter((d) => !ws || o.store.draftWorkspace(d) === ws), { days, tz, now: now(), project: url.searchParams.getAll("project").filter(Boolean), machine: url.searchParams.getAll("machine").filter(Boolean) }));
       }
       const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
       if (req.method === "GET" && tm) {
@@ -216,10 +219,28 @@ export async function startHubServer(o: HubServerOpts) {
         const ok = o.store.setManual(machine, sessionId, state, typeof body.note === "string" ? body.note : "", now());
         return ok ? send(res, 200, { ok: true }) : send(res, 404, { ok: false, reason: "sesión inexistente" });
       }
+      // Workspaces: un nivel arriba de los proyectos.
+      if (url.pathname === "/api/workspaces") {
+        try { return send(res, 200, { ok: true, workspace: o.store.createWorkspace(String(body.name ?? "")) }); }
+        catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+      }
+      const wr = url.pathname.match(/^\/api\/workspaces\/([A-Za-z0-9]{1,40})$/);
+      if (wr) return o.store.renameWorkspace(wr[1], String(body.name ?? "")) ? send(res, 200, { ok: true }) : send(res, 400, { ok: false, reason: "workspace o nombre inválido" });
+      if (url.pathname === "/api/accounts/workspace") {
+        if (!MACHINE.test(String(body.machine)) || !/^\.claude[\w.-]*$/.test(String(body.account))) return send(res, 400, { ok: false, reason: "cuenta inválida" });
+        try { o.store.setAccountWorkspace(String(body.machine), String(body.account), String(body.workspace)); return send(res, 200, { ok: true }); }
+        catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+      }
+      const pw = url.pathname.match(/^\/api\/projects\/([^/]+)\/workspace$/);
+      if (pw) {
+        try { o.store.setProjectWorkspace(decodeURIComponent(pw[1]).slice(0, 100), body.workspace === null ? null : String(body.workspace)); return send(res, 200, { ok: true }); }
+        catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+      }
       // Borradores: ideas anotadas sin arrancar la sesión.
       if (url.pathname === "/api/drafts") {
         try {
           const d = o.store.saveDraft({ id: typeof body.id === "string" ? body.id : undefined, title: body.title, prompt: body.prompt, machine: body.machine, cwd: body.cwd,
+            workspace: typeof body.workspace === "string" ? body.workspace : undefined,
             model: MODELS.includes(String(body.model ?? "")) ? String(body.model ?? "") : "", permissionMode: PERMISSION_MODES.includes(String(body.permissionMode)) ? String(body.permissionMode) : "",
             parent: body.parent && typeof body.parent === "object" ? { machine: String(body.parent.machine), sessionId: String(body.parent.sessionId) } : undefined }, now());
           return send(res, 200, { ok: true, draft: d });
