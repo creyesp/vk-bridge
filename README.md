@@ -37,6 +37,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
+- **Cerrar el panel:** con la cruz, con Esc o con un click afuera. Un click en otra sesión (tarjeta, fila o barra lateral) la abre en su lugar. El borrador del mensaje queda guardado.
 - **El cuadro de cierre de la app** (lo que quedó hecho, la pregunta y sus botones) aparece debajo de la lista de tareas. Cada botón le manda su respuesta a la sesión; los de la app, como «Hacer commit», le mandan el pedido escrito. Desaparece cuando le escribís a la sesión.
 
 ### Crear sesiones

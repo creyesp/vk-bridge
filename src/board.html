@@ -1371,6 +1371,15 @@ $("#newForm").onsubmit = async (e) => {
 $("#viewSeg").onclick = (e) => { const v = e.target.dataset?.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };
 $("#q").oninput = (e) => { state.q = e.target.value; render(false); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel && !typing) select(""); });
+// Un click afuera del panel lo cierra, para ver lo que tapaba. Lo que abre otra sesión (tarjeta, fila, barra
+// lateral) la abre en su lugar, y los diálogos y el tooltip no cuentan. El borrador del mensaje queda guardado.
+document.addEventListener("pointerdown", (e) => {
+  if (!state.sel || e.button !== 0) return;
+  const t = e.target;
+  if (!(t instanceof Element) || !t.isConnected) return;
+  if (t.closest("#drawer, dialog, .card, table.list tr, .sitem, .tip, .menu")) return;
+  select("");
+});
 refresh(true);
 setInterval(refresh, 2000);
 </script>
