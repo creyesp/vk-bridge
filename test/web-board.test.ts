@@ -198,3 +198,22 @@ test("filterMachines: las máquinas con sesiones en el workspace elegido, más l
   assert.deepEqual(filterMachines(cards, machines, []), ["linux", "mac"]);
   assert.deepEqual(filterMachines(cards, machines, ["linux-ds"]), ["linux", "mac", "linux-ds"]);
 });
+
+test("homeSections: necesita tu acción, te toca, coordinadoras, ideas y recientes; con tope y sin repetir", async () => {
+  const { homeSections } = await import("../src/web/board.js");
+  const c = (id, col, o = {}) => ({ sessionId: id, machine: "mac", col, updatedAt: `2026-12-02T1${id.length}:00:00Z`, ...o });
+  const cards = [c("a", "yours", { pending: { kind: "permission" } }), c("bb", "yours"), c("k", "working", { coordinator: true }), c("w", "working"), c("d", "done")];
+  const drafts = [{ id: "i1", updatedAt: "2026-12-02T10:00:00Z" }];
+  const s = homeSections(cards, drafts, 3);
+  assert.deepEqual(s.map((x) => [x.key, x.items.map((i) => i.sessionId ?? i.id)]), [
+    ["action", ["a"]], ["replied", ["bb"]], ["coord", ["k"]], ["ideas", ["i1"]], ["recent", ["w", "d"]],
+  ]);
+});
+
+test("homeFolders: las carpetas recientes de una máquina, una por proyecto, con el repo en lugar del worktree", async () => {
+  const { homeFolders } = await import("../src/web/board.js");
+  const c = (machine, project, cwd, updatedAt) => ({ machine, project, cwd, updatedAt });
+  const cards = [c("mac", "os", "/u/os/.claude/worktrees/w1", "2026-12-02T12:00:00Z"), c("mac", "os", "/u/os", "2026-12-01T10:00:00Z"),
+    c("mac", "dl", "/u/dl", "2026-12-02T09:00:00Z"), c("linux", "x", "/h/x", "2026-12-02T13:00:00Z")];
+  assert.deepEqual(homeFolders(cards, "mac", 5), [{ project: "os", cwd: "/u/os" }, { project: "dl", cwd: "/u/dl" }]);
+});

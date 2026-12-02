@@ -61,6 +61,12 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
 
+### Inicio del workspace
+
+- **El primer ícono del riel** abre el inicio del workspace elegido: un cuadro grande («¿Qué querés hacer en …?») para arrancar una sesión, con la máquina arriba (las conectadas, primero las que tienen algo en el workspace), modelo y permisos al pie, y las carpetas recientes de esa máquina como chips («Otra carpeta…» abre el explorador). ⌘↩ crea la sesión; «Guardar como idea» la deja como borrador del workspace.
+- **Debajo:** lo que necesita tu acción, lo que te toca, las coordinadoras, las ideas sin arrancar y lo reciente, sin repetir.
+- Lo elegido en el cuadro (máquina, carpeta, modelo, permisos) se recuerda por workspace.
+
 ### Diseño de la pantalla
 
 - **Riel de íconos a la izquierda:** arriba, el workspace (su inicial; un click lo cambia) y las vistas Tablero, Lista, Coordinadoras, Historial y Actividad; abajo, las máquinas (con un punto rojo si alguna está sin conexión; un click abre el panel para cambiar Presente o Fuera) y el modo claro u oscuro.

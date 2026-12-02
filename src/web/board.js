@@ -152,7 +152,7 @@ export function sideGroups(cards, folders, ws, compare) {
 }
 
 /** Las vistas donde el panel de sesiones ayuda a moverse; en las de resumen (Historial, Actividad) queda oculto. */
-const SIDE_BY_VIEW = { board: true, list: true, coord: true, history: false, activity: false };
+const SIDE_BY_VIEW = { home: true, board: true, list: true, coord: true, history: false, activity: false };
 /** Si se ve el panel de sesiones en una vista: lo que eligió la persona para esa vista, si no el de la vista. */
 export function sideVisible(view, prefs) {
   return typeof prefs?.[view] === "boolean" ? prefs[view] : SIDE_BY_VIEW[view] ?? true;
@@ -185,4 +185,27 @@ export function wsForShortcut(e, workspaces) {
 export function filterMachines(cards, machines, selected) {
   const has = new Set([...cards.map((c) => c.machine), ...vals(selected)]);
   return machines.map((m) => m.name).filter((n) => has.has(n));
+}
+
+/** La Home del workspace: lo que pide algo de vos primero, después coordinadoras, ideas y lo reciente; sin repetir y con tope. */
+export function homeSections(cards, drafts, limit = 6) {
+  const used = new Set();
+  const take = (xs) => { const out = xs.filter((c) => !used.has(c.sessionId)).slice(0, limit); for (const c of out) used.add(c.sessionId); return out; };
+  const recent = (a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt));
+  const yours = cards.filter((c) => c.col === "yours").sort(recent);
+  return [
+    { key: "action", label: "Necesita tu acción", items: take(yours.filter((c) => c.pending)) },
+    { key: "replied", label: "Te toca", items: take(yours.filter((c) => !c.pending)) },
+    { key: "coord", label: "Coordinadoras", items: take(cards.filter((c) => c.coordinator && c.col !== "done").sort(recent)) },
+    { key: "ideas", label: "Ideas sin arrancar", items: [...drafts].sort(recent).slice(0, limit) },
+    { key: "recent", label: "Recientes", items: take([...cards].sort(recent)) },
+  ].filter((s) => s.items.length);
+}
+/** Las carpetas para arrancar en una máquina: la más reciente de cada proyecto (el repo, no el worktree). */
+export function homeFolders(cards, machine, limit = 8) {
+  const seen = new Map();
+  for (const c of [...cards].filter((x) => x.machine === machine && x.cwd).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) {
+    if (!seen.has(c.project)) seen.set(c.project, c.cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, ""));
+  }
+  return [...seen].slice(0, limit).map(([project, cwd]) => ({ project, cwd }));
 }

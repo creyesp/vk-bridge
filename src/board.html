@@ -250,6 +250,21 @@
   .kids .card { margin-bottom: 10px; } .kids .lvl2 { margin-left: 16px; }
   @media (max-width: 900px) { .dcols { flex-direction: column; } .kids { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; } }
   /* Actividad */
+  /* Inicio */
+  .home { max-width: 980px; margin: 4vh auto 40px; display: flex; flex-direction: column; gap: 14px; }
+  .hhead { display: flex; align-items: center; gap: 12px; } .hhead h2 { margin: 0; font-size: 26px; font-weight: 650; flex: 1; }
+  .hlogo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 700; }
+  .hcomp { border: 1px solid var(--line); border-radius: 20px; background: var(--panel); padding: 16px 16px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .hcomp:focus-within { border-color: var(--muted); }
+  .hcomp textarea { width: 100%; border: 0; outline: 0; resize: vertical; background: transparent; font-size: 16px; min-height: 80px; color: var(--ink); }
+  .hbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+  .hleft, .hright { display: flex; align-items: center; gap: 6px; }
+  .hpick { color: var(--muted); padding: 5px 10px; border-radius: 8px; font-size: 13.5px; } .hpick:hover { background: var(--hover); color: var(--ink); }
+  .hgo { border-radius: 999px; padding: 8px 16px; }
+  .hfolders { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .hfolders .flabel { color: var(--faint); font-size: 12px; margin-right: 4px; }
+  .hfolders .fchip.more { border-style: dashed; color: var(--muted); }
+  .hsec h3 { margin: 18px 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+  .hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; } .hgrid .card { margin: 0; }
   /* Historial */
   .hist { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 26px; align-items: start; max-width: 1200px; }
   .hist h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; } .hist h2 .n { color: var(--faint); font-weight: 400; font-size: 13px; }
@@ -453,6 +468,7 @@
 <nav class="rail" aria-label="Vistas">
   <button class="wsbtn" id="wsBtn" type="button" title="Cambiar de workspace"></button>
   <div id="viewSeg" style="display:contents">
+    <button class="rbtn" data-v="home" title="Inicio"></button>
     <button class="rbtn" data-v="board" title="Tablero"></button>
     <button class="rbtn" data-v="list" title="Lista"></button>
     <button class="rbtn" data-v="coord" title="Coordinadoras"></button>
@@ -503,12 +519,13 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  vhome: '<path d="M2.5 7.2 8 2.8l5.5 4.4V13a.6.6 0 0 1-.6.6H9.6V10H6.4v3.6H3.1a.6.6 0 0 1-.6-.6z"/>',
   rows1: '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>',
   rows2: '<path d="M3 3.5h10M3 6h6M3 10h10M3 12.5h6"/>',
   loop: '<path d="M13 6.5A5 5 0 0 0 4 4.5L3 5.5"/><path d="M3 2.5v3h3"/><path d="M3 9.5a5 5 0 0 0 9 2l1-1"/><path d="M13 13.5v-3h-3"/>',
@@ -544,7 +561,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -979,6 +996,90 @@ function loadActivity() {
   fetch(`/api/activity?${key}`).then((r) => r.json()).then((d) => { act.data = d; act.key = key; act.at = Date.now(); })
     .catch(() => { act.data = null; }).finally(() => { act.loading = false; if (state.view === "activity") render(false); });
 }
+/* ---------- Inicio del workspace ---------- */
+/** Lo elegido en el cuadro de la Home (máquina, carpeta, modelo, permisos), por workspace. */
+function homePrefs() { try { return JSON.parse(localStorage.getItem(`vkb:home:${state.ws}`) || "{}"); } catch { return {}; } }
+function setHomePrefs(p) { localStorage.setItem(`vkb:home:${state.ws}`, JSON.stringify({ ...homePrefs(), ...p })); }
+let homeText = "";
+function renderHome(cards) {
+  const box = el("div", "home");
+  const hp = homePrefs();
+  // Las máquinas: primero las que tienen algo en este workspace; solo las conectadas sirven para arrancar.
+  const wsMachines = filterMachines(cards, data?.machines ?? [], []);
+  const machines = [...new Set([...wsMachines, ...(data?.machines ?? []).map((m) => m.name)])].filter((n) => data.machines.find((m) => m.name === n)?.connected);
+  const machine = machines.includes(hp.machine) ? hp.machine : machines[0];
+  const folders = machine ? homeFolders(cards, machine, 8) : [];
+  const cwd = hp.machine === machine && hp.cwd ? hp.cwd : folders[0]?.cwd ?? "";
+  const head = el("div", "hhead"); head.append(el("div", "hlogo", wsName(state.ws).slice(0, 1).toUpperCase()), el("h2", null, wsName(state.ws)));
+  const seg = el("div", "seg");
+  for (const m of machines) { const b = el("button", m === machine ? "on" : "", m); b.onclick = () => { setHomePrefs({ machine: m, cwd: "" }); render(false); }; seg.append(b); }
+  if (machines.length) head.append(seg); else head.append(el("span", "note", "No hay máquinas conectadas: podés anotarlo como idea."));
+  box.append(head);
+  const comp = el("div", "hcomp");
+  const ta = el("textarea"); ta.placeholder = `¿Qué querés hacer en ${wsName(state.ws)}?`; ta.value = homeText; ta.rows = 4;
+  ta.oninput = () => { homeText = ta.value; };
+  ta.onfocus = () => (typing = true); ta.onblur = () => (typing = false);
+  const bar = el("div", "hbar");
+  const left = el("div", "hleft");
+  const model = el("button", "hpick"); const models = data?.models ?? [{ id: "", label: "Por defecto" }];
+  const curModel = models.find((m) => m.id === (hp.model ?? "")) ?? models[0];
+  model.textContent = curModel.label; model.title = "Modelo";
+  model.onclick = (e) => { e.stopPropagation(); closeCtx(); ctxFor = "hm"; const m = el("div", "ctx"); for (const x of models) { const b = mi(x.label, "", () => { setHomePrefs({ model: x.id }); render(false); }); if (x.id === curModel.id) b.append(el("span", "meta", "✓")); m.append(b); } ctxEl = m; ctxEl.anchor = model; placeMenu(m, model); };
+  const MODES = [["default", "Normal"], ["acceptEdits", "Aceptar ediciones"], ["plan", "Plan"], ["auto", "Auto"]];
+  const mode = el("button", "hpick"); const curMode = MODES.find((x) => x[0] === (hp.mode ?? "default")) ?? MODES[0];
+  mode.textContent = curMode[1]; mode.title = "Permisos";
+  mode.onclick = (e) => { e.stopPropagation(); closeCtx(); ctxFor = "hp"; const m = el("div", "ctx"); for (const [id, l] of MODES) { const b = mi(l, "", () => { setHomePrefs({ mode: id }); render(false); }); if (id === curMode[0]) b.append(el("span", "meta", "✓")); m.append(b); } ctxEl = m; ctxEl.anchor = mode; placeMenu(m, mode); };
+  left.append(model, mode);
+  const idea = el("button", "btn ghost", "Guardar como idea");
+  const go = el("button", "btn primary hgo", "Crear sesión"); go.disabled = !machine;
+  const prompt = () => ta.value.trim();
+  idea.onclick = async () => {
+    if (!prompt()) return ta.focus();
+    const r = await post("/api/drafts", { prompt: prompt(), machine: machine ?? (data?.machines?.[0]?.name ?? ""), cwd: cwd || "/", model: hp.model ?? "", permissionMode: hp.mode ?? "", workspace: state.ws });
+    if (!r.data.ok) return alert(`No se pudo guardar: ${r.data.reason}`);
+    homeText = ""; refresh(true);
+  };
+  go.onclick = async () => {
+    if (!prompt()) return ta.focus();
+    if (!cwd) return alert("Elegí una carpeta.");
+    go.disabled = true; go.textContent = "Creando…";
+    const r = await post(`/api/machines/${encodeURIComponent(machine)}/sessions`, { cwd, prompt: prompt(), model: hp.model ?? "", permissionMode: hp.mode ?? "default", name: "" });
+    if (!r.data.ok) { alert(`No se pudo crear la sesión: ${r.data.reason ?? r.status}`); go.disabled = false; go.textContent = "Crear sesión"; return; }
+    homeText = ""; setHomePrefs({ machine, cwd });
+    pendingNew = { sid: `${encodeURIComponent(machine)}/${encodeURIComponent(r.data.sessionId)}`, at: Date.now() };
+    select(pendingNew.sid);
+  };
+  ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go.click(); } };
+  const right = el("div", "hright"); right.append(idea, go);
+  bar.append(left, right);
+  comp.append(ta, bar);
+  box.append(comp);
+  // La carpeta: las recientes de esa máquina en este workspace, o cualquier otra con el explorador.
+  const fl = el("div", "hfolders"); fl.append(el("span", "flabel", "Carpeta"));
+  for (const f of folders) {
+    const b = el("button", `fchip${f.cwd === cwd ? " on" : ""} pc-${colorOf(f.project)}`); b.title = f.cwd;
+    if (f.cwd === cwd) b.append(el("span", "ck", "✓"));
+    b.append(el("span", null, f.project));
+    b.onclick = () => { setHomePrefs({ machine, cwd: f.cwd }); render(false); };
+    fl.append(b);
+  }
+  if (cwd && !folders.some((f) => f.cwd === cwd)) { const b = el("button", "fchip on"); b.append(el("span", "ck", "✓"), el("span", null, cwd.split("/").pop())); b.title = cwd; fl.append(b); }
+  const other = el("button", "fchip more", "Otra carpeta…");
+  other.onclick = () => openNew({ machine, cwd });
+  fl.append(other);
+  if (machine) box.append(fl);
+  // Debajo, como en la app: lo que pide algo de vos, coordinadoras, ideas y lo reciente.
+  for (const sec of homeSections(cards, wsDrafts(), 6)) {
+    const s = el("section", "hsec"); s.append(el("h3", null, sec.label));
+    const grid = el("div", "hgrid");
+    for (const x of sec.items) grid.append(sec.key === "ideas" ? draftCard(x) : cardEl(x));
+    s.append(grid); box.append(s);
+  }
+  if (!cards.length) box.append(el("div", "empty", "Todavía no hay sesiones en este workspace."));
+  setTimeout(() => { if (state.view === "home" && !state.sel && document.activeElement === document.body) ta.focus(); }, 0);
+  return box;
+}
+
 /* ---------- Historial ---------- */
 const hist = { days: Number(localStorage.getItem("vkb:histDays")) || 30, data: null, key: "", at: 0, loading: false };
 function loadHistory() {
@@ -1928,7 +2029,10 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : renderBoard(cards);
+  $("#filters").style.display = state.view === "home" ? "none" : "";
+  // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
+  if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
+  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);
   if (force || !typing) renderDrawer();
@@ -2098,7 +2202,7 @@ $("#sideBtn").onclick = () => {
   render(false);
 };
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
-const VIEW_TITLES = { board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad" };
+const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */
 function applyTheme() {
   const t = localStorage.getItem("vkb:theme");
