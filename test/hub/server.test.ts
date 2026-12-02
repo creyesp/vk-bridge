@@ -449,6 +449,14 @@ test("coordinadora y archivadas desde el tablero: marcar, ver archivadas y desar
     assert.deepEqual(await (await h.board("/api/sessions/mac/S2/unarchive", { method: "POST", body: "{}" })).json(), { ok: true });
     assert.deepEqual((await ids("")).sort(), ["S1", "S2"]);
     assert.equal((await (await h.board("/api/board")).json()).columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === "S1").coordinator, true);
+    // Prioridad: alta, media o baja; null la saca.
+    const pr = (p: unknown, sid = "S1") => h.board(`/api/sessions/mac/${sid}/priority`, { method: "POST", body: JSON.stringify({ priority: p }) });
+    assert.equal((await pr("urgentísima")).status, 400);
+    assert.equal((await pr("high", "NO")).status, 404);
+    assert.deepEqual(await (await pr("high")).json(), { ok: true });
+    assert.equal((await (await h.board("/api/board")).json()).columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === "S1").priority, "high");
+    await pr(null);
+    assert.equal(h.store.get("mac", "S1")?.priority, undefined);
   } finally { await h.s.close(); }
 });
 

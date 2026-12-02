@@ -136,3 +136,14 @@ test("desarchivar vuelve a mostrar la sesión", () => {
   assert.equal(store.unarchive("mac", "a"), true);
   assert.equal(store.get("mac", "a")?.archived, false);
 });
+
+test("prioridad: se pone y se saca, persiste y una foto de la máquina no la toca", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  assert.equal(store.setPriority("mac", "a", "high"), true);
+  store.upsert("mac", ses("a", T1.toISOString(), { status: "In progress", priority: "low" }), T1);
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).get("mac", "a")?.priority, "high");
+  store.setPriority("mac", "a", null);
+  assert.equal(store.get("mac", "a")?.priority, undefined);
+  assert.equal(store.setPriority("mac", "nope", "low"), false);
+});

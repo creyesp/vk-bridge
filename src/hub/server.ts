@@ -9,7 +9,7 @@ import { boardView, PALETTE, defaultColor } from "../board-view.ts";
 import { activity } from "../activity.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
-import { MANUAL_STATES, type HubStore } from "./store.ts";
+import { MANUAL_STATES, PRIORITIES, type HubStore } from "./store.ts";
 import { TranscriptStore, MACHINE } from "./transcripts.ts";
 import { PERMISSION_MODES, MODELS, MODEL_OPTIONS, PROMPT_MAX } from "../agent/launch.ts";
 import { randomUUID } from "node:crypto";
@@ -182,6 +182,13 @@ export async function startHubServer(o: HubServerOpts) {
         if (!PALETTE.includes(body.color) || !name || name.length > 200) return send(res, 400);
         o.store.setProjectColor(name, body.color);
         return send(res, 200, { ok: true });
+      }
+      const pm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/priority$/);
+      if (pm) {
+        const p = body.priority ?? null;
+        if (p !== null && !PRIORITIES.includes(p)) return send(res, 400, { ok: false, reason: "prioridad inválida" });
+        const ok = o.store.setPriority(decodeURIComponent(pm[1]), decodeURIComponent(pm[2]), p);
+        return ok ? send(res, 200, { ok: true }) : send(res, 404, { ok: false, reason: "sesión inexistente" });
       }
       const co = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/coordinator$/);
       if (co) {

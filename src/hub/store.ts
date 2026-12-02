@@ -8,7 +8,9 @@ import type { MachineMode, Pending } from "../types.ts";
 export const MANUAL_STATES = ["waiting", "done"] as const;
 export type ManualState = (typeof MANUAL_STATES)[number];
 export type Manual = { state: ManualState; note: string; at: string };
-type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean };
+export const PRIORITIES = ["high", "medium", "low"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; priority?: Priority };
 export type HubSession = PublicSession & Extra & { machine: string; archived: boolean };
 type Stored = PublicSession & Extra & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
@@ -127,6 +129,14 @@ export class HubStore {
     this.save();
     return true;
   }
+  /** Prioridad que pone la persona para ordenar el tablero; null la saca. */
+  setPriority(machine: string, sessionId: string, p: Priority | null): boolean {
+    const s = this.data.sessions[key(machine, sessionId)];
+    if (!s) return false;
+    if (p) s.priority = p; else delete s.priority;
+    this.save();
+    return true;
+  }
   unarchive(machine: string, sessionId: string): boolean {
     const s = this.data.sessions[key(machine, sessionId)];
     if (!s) return false;
@@ -140,11 +150,12 @@ export class HubStore {
   private merge(machine: string, s: PublicSession): Stored {
     const prev = this.data.sessions[key(machine, s.sessionId)];
     const back = prev?.manual && s.status === "In progress" && s.updatedAt > prev.manual.at;
-    const { manual: _m, finishedAt: _f, coordinator: _c, ...fromMachine } = s as Stored; // solo el centro los escribe
+    const { manual: _m, finishedAt: _f, coordinator: _c, priority: _p, ...fromMachine } = s as Stored; // solo el centro los escribe
     const out: Stored = { ...fromMachine, machine, archivedAt: prev?.archivedAt };
     if (prev?.manual && !back) out.manual = prev.manual;
     if (prev?.finishedAt) out.finishedAt = prev.finishedAt;
     if (prev?.coordinator) out.coordinator = true;
+    if (prev?.priority) out.priority = prev.priority;
     return out;
   }
   private view(s: Stored): HubSession {

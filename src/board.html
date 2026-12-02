@@ -71,7 +71,7 @@
 
   /* Zona principal */
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .top { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+  .top { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; row-gap: 8px; }
   .top h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
   .search { flex: 1; max-width: 420px; margin-left: auto; display: flex; align-items: center; gap: 8px; background: var(--hover); border-radius: 9px; padding: 7px 12px; color: var(--muted); }
   .search input { border: 0; outline: 0; background: transparent; flex: 1; }
@@ -110,6 +110,25 @@
   .archnote { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
   /* Coordinadora */
   .card.coord { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--yours) 55%, transparent), var(--shadow); }
+  /* Prioridad: barras (3, 2 o 1 llenas) más el texto, para que no dependa del color. */
+  .prio { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px 1px 6px; border: 1px solid var(--line); color: var(--muted); }
+  .prio .bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+  .prio .bars i { width: 3px; border-radius: 1px; background: currentColor; opacity: .25; } .prio .bars i:nth-child(1) { height: 4px; } .prio .bars i:nth-child(2) { height: 7px; } .prio .bars i:nth-child(3) { height: 10px; }
+  .prio.high { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, transparent); } .prio.high .bars i { opacity: 1; }
+  .prio.medium { color: var(--working); border-color: color-mix(in srgb, var(--working) 40%, transparent); } .prio.medium .bars i:nth-child(-n+2) { opacity: 1; }
+  .prio.low .bars i:nth-child(1) { opacity: 1; }
+  .card .chead { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 2px; padding-right: 12px; } .card .chead .proj { margin-bottom: 0; }
+  .sortbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  .prioset { display: inline-flex; gap: 4px; align-items: center; }
+  .prioset button.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  /* Coordinadoras */
+  .cgroups { display: flex; flex-direction: column; gap: 18px; }
+  .cgroup { display: flex; flex-direction: column; gap: 14px; background: var(--side); border-radius: 14px; padding: 12px; }
+  .cgroup .lead { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; } .cgroup .lead .card { width: min(380px, 100%); margin: 0; }
+  .cgroup .lead .sub { color: var(--muted); font-size: 12.5px; padding-bottom: 6px; }
+  .cgroup .kcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .cgroup .kcol h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; gap: 6px; align-items: center; } .cgroup .kcol h4 svg { width: 13px; height: 13px; }
+  .cgroup .kcol .card { margin-bottom: 8px; } .cgroup .kcol .none { color: var(--faint); font-size: 12.5px; }
   .coordtag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--yours); margin-bottom: 4px; }
   .coordtag svg { width: 12px; height: 12px; }
   .kidsum { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; color: var(--muted); }
@@ -312,7 +331,7 @@
 <main>
   <div class="top">
     <h1>Sesiones</h1>
-    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button><button data-v="activity">Actividad</button></div>
+    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button><button data-v="coord">Coordinadoras</button><button data-v="activity">Actividad</button></div>
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
     <span id="status">…</span>
     <button class="btn primary" id="newBtn">Nueva sesión</button>
@@ -342,7 +361,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -362,7 +381,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { archived: false, view: localStorage.getItem("vkb:view") || "board", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -532,6 +551,16 @@ async function setManual(sid, state, note = "") {
   noteFor = ""; typing = false; refresh(true);
 }
 /** Debajo del título: el estado que puso la persona, o los botones para ponerlo. */
+function prioSetEl(c, sid) {
+  const box = el("div", "manual"); const set = el("div", "prioset");
+  for (const [p, label] of [["high", "Alta"], ["medium", "Media"], ["low", "Baja"], [null, "Sin"]]) {
+    const b = el("button", `btn ghost${(c.priority ?? null) === p ? " on" : ""}`, label);
+    b.onclick = async () => { await post(`/api/sessions/${sid}/priority`, { priority: p }); refresh(true); };
+    set.append(b);
+  }
+  box.append(el("span", "lbl", "Prioridad:"), set);
+  return box;
+}
 function manualEl(c, sid) {
   const box = el("div", "manual");
   const co = el("button", "btn ghost", c.coordinator ? "Dejar de coordinar" : "Es coordinadora");
@@ -682,6 +711,36 @@ function renderActivity() {
 }
 
 /* ---------- Tablero y lista ---------- */
+function prioEl(p) {
+  const t = el("span", `prio ${p}`); const b = el("span", "bars"); b.append(el("i"), el("i"), el("i"));
+  t.append(b, el("span", null, PRIORITY_LABELS[p] ?? p)); t.title = `Prioridad ${String(PRIORITY_LABELS[p] ?? p).toLowerCase()}`;
+  return t;
+}
+function sortBar() {
+  const bar = el("div", "sortbar"); const seg = el("div", "seg");
+  for (const [k, label] of Object.entries(SORTS)) { const b = el("button", k === state.sort ? "on" : "", label); b.onclick = () => { state.sort = k; localStorage.setItem("vkb:sort", k); render(false); }; seg.append(b); }
+  bar.append(el("span", null, "Ordenar:"), seg);
+  if (state.sort === "priority") bar.append(el("span", null, "La prioridad se pone desde el panel de cada sesión."));
+  return bar;
+}
+function renderCoordinators(cards) {
+  const shown = new Set(cards.map(sidOf));
+  const groups = coordinatorGroups(allCards(), state.sort).filter((g) => shown.has(sidOf(g.coord)));
+  const box = el("div", "cgroups");
+  if (!groups.length) { box.append(el("div", "empty", "No hay coordinadoras con estos filtros. Marcá una sesión como coordinadora desde su panel con «Es coordinadora».")); return box; }
+  for (const g of groups) {
+    const row = el("section", "cgroup");
+    const lead = el("div", "lead"); lead.append(cardEl(g.coord), el("div", "sub", g.total ? `${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : "Todavía no lanzó sesiones."));
+    const kc = el("div", "kcols");
+    for (const key of ["working", "yours", "waiting", "done"]) {
+      const col = el("div", "kcol"); const h = el("h4"); h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(g.byCol[key].length)));
+      col.append(h, ...(g.byCol[key].length ? g.byCol[key].map(cardEl) : [el("div", "none", "—")]));
+      kc.append(col);
+    }
+    row.append(lead, kc); box.append(row);
+  }
+  return box;
+}
 function cardEl(c) {
   const st = statusOf(c);
   const card = el("button", `card pc-${colorOf(c.project)}${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
@@ -691,7 +750,9 @@ function cardEl(c) {
     card.ondragstart = (e) => { dragCard = c; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", sidOf(c)); card.classList.add("dragging"); };
     card.ondragend = () => { dragCard = null; card.classList.remove("dragging"); document.querySelectorAll(".col.drop").forEach((x) => x.classList.remove("drop")); };
   }
-  card.append(el("div", "proj", c.project));
+  const top = el("div", "chead"); top.append(el("div", "proj", c.project));
+  if (c.priority) top.append(prioEl(c.priority));
+  card.append(top);
   if (c.coordinator) {
     const kids = descendants(c), n = kidCounts(kids);
     card.classList.add("coord");
@@ -715,7 +776,7 @@ function cardEl(c) {
 function renderBoard(cards) {
   const board = el("div", "board");
   for (const key of ["working", "yours", "waiting", "done"]) {
-    const list = cards.filter((c) => c.col === key);
+    const list = sortCards(cards.filter((c) => c.col === key), state.sort);
     const col = el("section", "col"); col.dataset.key = key;
     const h = el("div", "colhead");
     h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
@@ -765,14 +826,15 @@ function renderList(cards) {
   if (!cards.length) return el("div", "empty", "No hay sesiones con estos filtros.");
   const t = el("table", "list");
   const thead = el("thead"); const head = el("tr");
-  for (const h of ["Sesión", "Estado", "Proyecto", "Máquina", "Agente", "Último movimiento"]) head.append(el("th", null, h));
+  for (const h of ["Sesión", "Prioridad", "Estado", "Proyecto", "Máquina", "Agente", "Último movimiento"]) head.append(el("th", null, h));
   thead.append(head); t.append(thead);
   const body = el("tbody");
   const order = { yours: 0, working: 1, waiting: 2, done: 3 };
-  for (const c of [...cards].sort((a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt))) {
+  for (const c of sortCards(cards, state.sort).sort((a, b) => order[a.col] - order[b.col])) { // estable: dentro de cada columna queda el orden elegido
     const st = statusOf(c);
     const tr = el("tr", `pc-${colorOf(c.project)}`);
-    tr.append(el("td", "ttl", cleanTitle(c.title)), el("td", st.cls, st.text), el("td", null, c.project),
+    const pt = el("td"); if (c.priority) pt.append(prioEl(c.priority));
+    tr.append(el("td", "ttl", cleanTitle(c.title)), pt, el("td", st.cls, st.text), el("td", null, c.project),
       el("td", null, c.machine), el("td", null, agentName(c.agent)), el("td", null, ago(c.updatedAt)));
     tr.onclick = () => select(sidOf(c));
     body.append(tr);
@@ -1060,7 +1122,7 @@ function renderDrawer(keepComposer) {
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
-  hwrap.append(meta, manualEl(c, sid));
+  hwrap.append(meta, manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
   const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
   head.append(hwrap, x);
 
@@ -1177,8 +1239,9 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : renderBoard(cards);
-  $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []), view);
+  const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : renderBoard(cards);
+  $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
+    ...(state.view === "activity" ? [] : [sortBar()]), view);
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {

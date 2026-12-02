@@ -43,3 +43,9 @@ Pedidos de César mientras se construía lo de arriba:
 - **Archivadas:** `GET /api/board?archived=1` devuelve solo lo archivado, sin límite de fecha. `POST …/unarchive` lo devuelve al tablero.
 - **Explorar carpetas** al crear una sesión: el centro le manda a la máquina `list-dirs`. La máquina responde solo dentro de su home (con `realpath`, sin ocultas ni atajos que salgan del home) y marca los repos. El resultado de un comando ahora puede traer `data`.
 - **El detalle de la app en la conversación:** los bloques dicen «Ejecutó 3 comandos, leyó un archivo». La lista de tareas (`update_plan` o `TodoWrite`, más `wrap_up` que la cierra) se arma con el último estado y se muestra debajo del último mensaje.
+
+## Sumado el 2026-12-02
+
+- **Tokens y costo en la actividad.** La máquina cuenta el uso de cada respuesta del modelo (una vez por id de mensaje, porque Claude Code repite el uso en cada bloque) desde el JSONL de la sesión y de `subagents/*.jsonl`, por hora y modelo, y manda el total con `POST /agent/usage`. El centro lo guarda en `<sesión>.usage.json` y la actividad suma tokens y costo por día, proyecto y modelo. El costo es a precio de lista de la API (escritura de caché a 1,25× la entrada en 5 min y 2× en 1 h; la lectura con el precio de cada modelo); con la suscripción no se paga.
+- **Vista «Coordinadoras».** Cada coordinadora con sus descendientes de la misma máquina, repartidas por columna.
+- **Prioridad y orden.** Alta, Media o Baja, la pone la persona (`POST /api/sessions/:m/:s/priority`) y la guarda el centro como el estado manual. El orden dentro de cada columna se elige en el tablero: prioridad, más reciente, más vieja o proyecto. No hay orden a mano por arrastre: arrastrar sigue moviendo entre columnas.

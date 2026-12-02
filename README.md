@@ -64,6 +64,9 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - **«Marcar terminada»**: la tarea está resuelta, se haya cerrado o no la sesión (por ejemplo, el PR está cerrado pero la tarea no).
   - Los dos se sacan solos cuando la sesión vuelve a trabajar, y a mano con «Quitar». Un pedido de permiso la vuelve a «Te toca».
 - **Coordinadora:** «Es coordinadora» marca una sesión que orquesta a otras. Su tarjeta lo dice, con cuántas hijas tiene en cada estado, y su panel se abre ancho: la conversación a la izquierda y las sesiones que lanzó (y las que lanzaron esas) a la derecha.
+- **Vista «Coordinadoras»**, al lado de Tablero y Lista: cada coordinadora arriba y, debajo, todas sus descendientes de la misma máquina repartidas en Trabajando, Te toca, Esperando a otros y Terminadas.
+- **Prioridad:** Alta, Media o Baja, desde el panel de la sesión. La tarjeta la muestra con barras y texto. Como los estados manuales, la guarda el centro y la máquina no la pisa.
+- **Ordenar:** arriba del tablero, la lista y las coordinadoras se elige el orden dentro de cada columna: por prioridad (y lo más reciente primero), más reciente, más vieja o por proyecto. El navegador recuerda la elección.
 - **Archivadas:** el botón «Archivadas» de la barra de filtros muestra el tablero con lo archivado, sin límite de fecha. Desde el panel se desarchivan.
 
 ### Actividad
@@ -71,7 +74,10 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 - **«Actividad»**, al lado de Tablero y Lista, muestra los últimos 7, 30 o 90 días:
   - sesiones arrancadas, trabajadas y terminadas por vos, por día;
   - horas activas por día y por proyecto: el tiempo del agente trabajando, sin contar las esperas de más de 10 minutos;
-  - la duración típica de una sesión (activa y de punta a punta) y cuántos mensajes tuyos lleva.
+  - la duración típica de una sesión (activa y de punta a punta) y cuántos mensajes tuyos lleva;
+  - los tokens y el costo estimado por día y por proyecto, y una tabla por modelo con entrada, salida, escritura y lectura de caché.
+- **El costo es a precio de lista de la API de Anthropic** (los precios están en `src/usage.ts`). Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API. Los modelos sin precio conocido cuentan tokens pero no costo.
+- **De dónde salen los tokens:** cada máquina lee el JSONL de la sesión y el de sus subagentes, cuenta cada respuesta una vez y le manda al centro el total cuando cambia. Al arrancar el agente se relee todo, así que también cuentan las sesiones viejas que la máquina todavía tiene. Las sesiones de Codex no tienen tokens.
 - Sale de lo que guarda el centro, así que incluye las sesiones archivadas y las de máquinas apagadas. Se filtra por proyecto y máquina, y tiene una vista de tabla.
 
 ### Permisos y preguntas
@@ -213,7 +219,7 @@ En el centro, además `uninstall-service hub` y `tailscale serve --https=443 off
 - Centro:
   - `hub-machines.json`, con el nombre y el hash de cada token;
   - `hub-state.json`, con la foto de las sesiones y los modos, sin secretos;
-  - `hub-transcripts/<máquina>/<sesión>.jsonl`, con la conversación;
+  - `hub-transcripts/<máquina>/<sesión>.jsonl`, con la conversación, y `<sesión>.usage.json`, con los tokens por hora y modelo;
   - `hub-media/<máquina>/<sesión>/`, con sus imágenes.
 
   Todo con permisos 600. Archivar una sesión no borra su conversación. Logs en `logs/hub.log`.
