@@ -1,6 +1,6 @@
 // Historial: lo que se fue haciendo, por día. Sale de los cierres que deja cada sesión (wrap_up), de las
 // sesiones marcadas «Terminada por mí» y de los borradores que se mandaron.
-import { dayKey, type Summary } from "./activity.ts";
+import { dayKey, passes, type Summary, type Pick1 } from "./activity.ts";
 
 export type HistorySession = { machine: string; sessionId: string; project: string; title: string; finishedAt?: string; summary?: Pick<Summary, "recaps"> };
 export type HistoryDraft = { id: string; title: string; prompt: string; project: string; machine: string; sentAt?: string; sentTo?: { machine: string; sessionId: string; via: string } };
@@ -11,10 +11,10 @@ export type HistoryItem = {
 
 const firstLine = (d: HistoryDraft) => d.title.trim() || d.prompt.split("\n")[0].trim().slice(0, 120);
 
-export function history(sessions: HistorySession[], drafts: HistoryDraft[], o: { days: number; tz: string; now: Date; project?: string; machine?: string }) {
+export function history(sessions: HistorySession[], drafts: HistoryDraft[], o: { days: number; tz: string; now: Date; project?: Pick1; machine?: Pick1 }) {
   const from = o.now.getTime() - o.days * 86400e3;
   const keep = (at: string | undefined, project: string, machine: string) =>
-    !!at && Date.parse(at) >= from && Date.parse(at) <= o.now.getTime() && (!o.project || project === o.project) && (!o.machine || machine === o.machine);
+    !!at && Date.parse(at) >= from && Date.parse(at) <= o.now.getTime() && passes(o.project, project) && passes(o.machine, machine);
   const items: HistoryItem[] = [];
   for (const s of sessions) {
     const session = { machine: s.machine, sessionId: s.sessionId };

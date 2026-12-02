@@ -65,11 +65,29 @@ export function newSessionDefaults(cards, project) {
 export function draftTitle(d) {
   return String(d.title || "").trim() || String(d.prompt ?? "").split("\n")[0].trim().slice(0, 120);
 }
+/** Un filtro es una lista de valores (vacía = todos); un valor suelto también se acepta. */
+const vals = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+const passes = (v, x) => { const xs = vals(v); return !xs.length || xs.includes(x); };
+/** Dentro de un filtro alcanza con uno de sus valores; entre filtros tienen que cumplirse todos. */
+export function matchesFilters(c, f, q) {
+  const s = String(q ?? "").trim().toLowerCase();
+  return passes(f.status, c.col) && passes(f.project, c.project) && passes(f.machine, c.machine) && passes(f.agent, c.agent)
+    && (!s || `${c.title} ${c.project} ${c.branch ?? ""} ${c.machine}`.toLowerCase().includes(s));
+}
+/** Prende o apaga un valor de un filtro (una copia: no toca el original). */
+export function toggleFilter(f, key, v) {
+  const xs = vals(f[key]);
+  return { ...f, [key]: xs.includes(v) ? xs.filter((x) => x !== v) : [...xs, v] };
+}
+export function filtersActive(f) { return Object.values(f).some((v) => vals(v).length); }
+/** El único valor de un filtro, si hay exactamente uno (para prellenar). */
+export function onlyValue(f, key) { const xs = vals(f[key]); return xs.length === 1 ? xs[0] : undefined; }
+
 /** Los borradores con los filtros del tablero (proyecto, máquina, búsqueda), lo más nuevo arriba. */
 export function visibleDrafts(drafts, f, q) {
   const s = String(q ?? "").trim().toLowerCase();
   return drafts
-    .filter((d) => (!f.project || d.project === f.project) && (!f.machine || d.machine === f.machine)
+    .filter((d) => passes(f.project, d.project) && passes(f.machine, d.machine)
       && (!s || `${d.title} ${d.prompt} ${d.project}`.toLowerCase().includes(s)))
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }

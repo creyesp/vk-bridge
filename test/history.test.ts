@@ -35,3 +35,9 @@ test("history: por día, lo más nuevo arriba: cierres, terminadas a mano y borr
   assert.equal(history(sessions as any, drafts as any, { days: 7, tz: "UTC", now, project: "dl" }).days.length, 0);
   assert.equal(history(sessions as any, drafts as any, { days: 30, tz: "UTC", now, machine: "linux" }).days[0].items[0].text, "Viejo.");
 });
+
+test("history: varios proyectos a la vez", () => {
+  const now = new Date("2026-12-02T15:00:00Z");
+  const ss = ["os", "dl", "um"].map((p) => ({ machine: "mac", sessionId: p, project: p, title: p, finishedAt: "2026-12-02T10:00:00Z" }));
+  assert.equal(history(ss as any, [], { days: 1, tz: "UTC", now, project: ["os", "um"] }).days[0].items.length, 2);
+});

@@ -43,7 +43,11 @@ const median = (v: number[]) => {
 };
 
 /** Los últimos `days` días (hoy incluido) en la zona `tz`, con totales y medianas de las sesiones que tuvieron actividad. */
-export function activity(sessions: ActivitySession[], o: { days: number; tz: string; now: Date; project?: string; machine?: string }) {
+/** Un filtro de proyecto o máquina: un valor, varios, o ninguno (todos). */
+export type Pick1 = string | string[] | undefined;
+export const passes = (f: Pick1, v: string) => { const xs = Array.isArray(f) ? f : f ? [f] : []; return !xs.length || xs.includes(v); };
+
+export function activity(sessions: ActivitySession[], o: { days: number; tz: string; now: Date; project?: Pick1; machine?: Pick1 }) {
   const dates: string[] = [];
   for (let i = o.days - 1; i >= 0; i--) {
     const d = dayKey(new Date(o.now.getTime() - i * 86400e3).toISOString(), o.tz);
@@ -54,7 +58,7 @@ export function activity(sessions: ActivitySession[], o: { days: number; tz: str
   const models = new Map<string, ModelTotal>();
   let unpricedTokens = 0;
   for (const s of sessions) {
-    if ((o.project && s.project !== o.project) || (o.machine && s.machine !== o.machine)) continue;
+    if (!passes(o.project, s.project) || !passes(o.machine, s.machine)) continue;
     let touched = false;
     const at = (iso: string | undefined) => (iso ? byDate.get(dayKey(iso, o.tz)) : undefined);
     const st = at(s.createdAt); if (st) { st.started++; touched = true; }

@@ -157,7 +157,7 @@ export async function startHubServer(o: HubServerOpts) {
         }));
         const saved = o.store.projectColors();
         const colors = Object.fromEntries([...new Set(list.map((x) => x.project))].map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));
-        return send(res, 200, { ...activity(list, { days, tz, now: now(), project: url.searchParams.get("project") || undefined, machine: url.searchParams.get("machine") || undefined }), colors });
+        return send(res, 200, { ...activity(list, { days, tz, now: now(), project: url.searchParams.getAll("project").filter(Boolean), machine: url.searchParams.getAll("machine").filter(Boolean) }), colors });
       }
       if (req.method === "GET" && url.pathname === "/api/history") {
         const days = Number(url.searchParams.get("days") ?? 30), tz = url.searchParams.get("tz") || "UTC";
@@ -166,7 +166,7 @@ export async function startHubServer(o: HubServerOpts) {
         const list = o.store.sessions().filter((r) => r.engaged).map((r) => ({
           machine: r.machine, sessionId: r.sessionId, project: r.project, title: r.appTitle ?? r.title, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId),
         }));
-        return send(res, 200, history(list, o.store.drafts(), { days, tz, now: now(), project: url.searchParams.get("project") || undefined, machine: url.searchParams.get("machine") || undefined }));
+        return send(res, 200, history(list, o.store.drafts(), { days, tz, now: now(), project: url.searchParams.getAll("project").filter(Boolean), machine: url.searchParams.getAll("machine").filter(Boolean) }));
       }
       const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
       if (req.method === "GET" && tm) {

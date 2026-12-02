@@ -60,6 +60,10 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
 
+### Filtros
+
+Arriba del tablero, a la vista: Estado, Proyecto, Máquina (y Agente si hay más de uno) como chips, más «Archivadas». Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.
+
 ### Menú «⋯» de cada sesión
 
 En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mientras el menú está abierto):

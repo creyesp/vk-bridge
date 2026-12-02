@@ -103,3 +103,20 @@ test("parentCandidates: sesiones de la misma máquina, sin ella misma ni sus des
     c("linux", { machine: "linux" }), c("dl", { project: "dl", updatedAt: "2026-12-02T11:00:00Z" })];
   assert.deepEqual(parentCandidates(cards, me).map((x) => x.sessionId), ["K", "otra", "dl"]);
 });
+
+test("filtros con selección múltiple: dentro de un filtro es «o», entre filtros es «y»; prender y apagar un chip", async () => {
+  const { matchesFilters, toggleFilter, filtersActive, visibleDrafts } = await import("../src/web/board.js");
+  const c = (o) => ({ col: "working", project: "os", machine: "mac", agent: "claude", title: "t", branch: "", ...o });
+  const f = { status: [], project: ["os", "dl"], machine: ["linux"], agent: [] };
+  assert.equal(matchesFilters(c({ machine: "linux" }), f, ""), true);
+  assert.equal(matchesFilters(c({ machine: "linux", project: "um" }), f, ""), false);
+  assert.equal(matchesFilters(c({}), f, ""), false); // mac
+  assert.equal(matchesFilters(c({ title: "Historial" }), { status: [], project: [], machine: [], agent: [] }, "histo"), true);
+  assert.equal(matchesFilters(c({}), { status: "", project: "os", machine: "", agent: "" }, ""), true); // un valor suelto también sirve
+  const g = toggleFilter(toggleFilter(f, "project", "um"), "project", "os");
+  assert.deepEqual(g.project, ["dl", "um"]);
+  assert.deepEqual(f.project, ["os", "dl"]); // no toca el original
+  assert.equal(filtersActive({ status: [], project: [], machine: [], agent: [] }), false);
+  assert.equal(filtersActive(g), true);
+  assert.deepEqual(visibleDrafts([{ id: "a", project: "dl", machine: "linux", title: "", prompt: "" }, { id: "b", project: "um", machine: "linux", title: "", prompt: "" }], f, "").map((d) => d.id), ["a"]);
+});

@@ -72,3 +72,11 @@ test("activity: tokens y costo estimado por día, por proyecto y por modelo", ()
   ]);
   assert.equal(r.median.cost, 12.5); // a: 24, b: 1
 });
+
+test("activity: varios proyectos o máquinas a la vez", () => {
+  const now = new Date("2026-12-01T15:00:00Z");
+  const s = (project: string, machine: string) => ({ project, machine, createdAt: "2026-12-01T10:00:00Z" });
+  const all = [s("os", "mac"), s("dl", "mac"), s("um", "linux")];
+  assert.equal(activity(all, { days: 1, tz: "UTC", now, project: ["os", "um"] }).totals.started, 2);
+  assert.equal(activity(all, { days: 1, tz: "UTC", now, machine: ["mac"], project: [] }).totals.started, 2);
+});

@@ -101,6 +101,16 @@
   #status { color: var(--faint); font-size: 12px; white-space: nowrap; }
   .filters { display: flex; align-items: center; gap: 8px; padding: 12px 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
   .filters .clear { margin-left: auto; color: var(--muted); }
+  .fgroup { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--line); }
+  .fgroup .flabel { color: var(--faint); font-size: 12px; margin-right: 2px; }
+  .fchip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: none; color: var(--body); font: inherit; font-size: 12.5px;
+    border-radius: 999px; padding: 3px 11px; cursor: pointer; line-height: 1.4; }
+  .fchip:hover { border-color: var(--muted); }
+  .fchip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
+  .fchip .ck { font-size: 11px; }
+  .fchip[class*="pc-"]:not(.on)::before, .fchip[class*="st-"]:not(.on)::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pc, currentColor); }
+  .fchip.st-working::before { background: var(--working); } .fchip.st-yours::before { background: var(--yours); } .fchip.st-waiting::before { background: var(--waiting); } .fchip.st-done::before { background: var(--done); }
+  .fchip.st-working, .fchip.st-yours, .fchip.st-waiting, .fchip.st-done { color: var(--body); }
   .filters .clear:hover { color: var(--ink); }
   .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 200px; max-height: 320px; overflow: auto; background: var(--panel);
           border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18), 0 0 0 1px var(--line); padding: 5px; color: var(--ink); text-align: left; }
@@ -418,7 +428,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -440,11 +450,11 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
-let data = null, lastText = "", lastRender = 0, typing = false, openMenu = "";
+let data = null, lastText = "", lastRender = 0, typing = false;
 
 function ago(iso) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -483,10 +493,7 @@ function allCards() {
 }
 function visible() {
   const q = state.q.trim().toLowerCase();
-  return allCards().filter((c) =>
-    (!state.f.status || c.col === state.f.status) && (!state.f.project || c.project === state.f.project) &&
-    (!state.f.machine || c.machine === state.f.machine) && (!state.f.agent || c.agent === state.f.agent) &&
-    (!q || `${c.title} ${c.project} ${c.branch ?? ""} ${c.machine}`.toLowerCase().includes(q)));
+  return allCards().filter((c) => matchesFilters(c, state.f, q));
 }
 function select(sid) {
   // Abrirla la marca como leída.
@@ -563,48 +570,47 @@ function renderMachines() {
 }
 
 /* ---------- Filtros ---------- */
-function chip(key, label, options) {
-  const cur = state.f[key];
-  const c = el("button", `chip${cur ? " set" : ""}`);
-  const curLabel = options.find((o) => o[0] === cur)?.[1];
-  const lab = el("span", null, cur ? `${label}: ` : label);
-  if (cur) lab.append(el("b", null, curLabel ?? cur));
-  c.append(lab, svg("chev"));
-  c.onclick = (e) => { e.stopPropagation(); openMenu = openMenu === key ? "" : key; renderFilters(); };
-  if (openMenu === key) {
-    const m = el("div", "menu");
-    for (const [v, l] of [["", "Todos"], ...options]) {
-      const b = el("button", v === cur ? "on" : "", l);
-      b.onclick = (e) => { e.stopPropagation(); state.f[key] = v; openMenu = ""; render(false); };
-      m.append(b);
-    }
-    c.append(m);
+/** Un grupo de chips: el nombre del filtro y un chip por valor. Click prende o apaga (con ✓); varios a la vez valen. */
+function fgroup(key, label, options) {
+  const g = el("div", "fgroup"); g.append(el("span", "flabel", label));
+  const cur = Array.isArray(state.f[key]) ? state.f[key] : [];
+  for (const [v, l, cls] of options) {
+    const on = cur.includes(v);
+    const b = el("button", `fchip${on ? " on" : ""}${cls ? ` ${cls}` : ""}`);
+    b.setAttribute("aria-pressed", String(on));
+    if (on) b.append(el("span", "ck", "✓"));
+    b.append(el("span", null, l));
+    b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); };
+    g.append(b);
   }
-  return c;
+  return g;
 }
 /** Ver las archivadas: el mismo tablero, solo con lo archivado y sin límite de fecha. */
 function archBtn() {
-  const b = el("button", `chip${state.archived ? " on" : ""}`, state.archived ? "Archivadas ✓" : "Archivadas");
+  const b = el("button", `fchip${state.archived ? " on" : ""}`);
+  if (state.archived) b.append(el("span", "ck", "✓"));
+  b.append(el("span", null, "Archivadas"));
   b.title = state.archived ? "Volver a las sesiones activas" : "Ver las sesiones archivadas";
   b.onclick = (e) => { e.stopPropagation(); state.archived = !state.archived; select(""); refresh(true); };
   return b;
 }
 function renderFilters() {
   const cards = allCards();
-  const uniq = (k) => [...new Set(cards.map((c) => c[k]))].sort().map((v) => [v, v]);
-  const clear = el("button", "clear", "Limpiar filtros");
-  clear.hidden = !(Object.values(state.f).some(Boolean) || state.q);
-  clear.onclick = () => { state.f = { status: "", project: "", machine: "", agent: "" }; state.q = ""; $("#q").value = ""; render(false); };
+  const projects = [...new Set(cards.map((c) => c.project))].sort((a, b) => a.localeCompare(b));
+  const clear = el("button", "clear", "Limpiar");
+  clear.hidden = !(filtersActive(state.f) || state.q);
+  clear.onclick = () => { state.f = { status: [], project: [], machine: [], agent: [] }; state.q = ""; $("#q").value = ""; render(false); };
+  const agents = [...new Set(cards.map((c) => c.agent))];
   $("#filters").replaceChildren(
-    chip("status", "Estado", Object.entries(LABEL)),
-    chip("project", "Proyecto", uniq("project")),
-    chip("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
-    chip("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]]),
+    fgroup("status", "Estado", Object.entries(LABEL).map(([k, l]) => [k, l, `st-${k}`])),
+    fgroup("project", "Proyecto", projects.map((p) => [p, p, `pc-${colorOf(p)}`])),
+    fgroup("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
+    ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
     archBtn(),
     clear,
   );
 }
-document.addEventListener("click", () => { if (openMenu) { openMenu = ""; renderFilters(); } });
+
 
 /* ---------- Estado manual ---------- */
 let noteFor = ""; // sesión con el campo de nota abierto
@@ -665,8 +671,8 @@ const act = { days: Number(localStorage.getItem("vkb:actDays")) || 30, table: fa
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 function loadActivity() {
   const q = new URLSearchParams({ days: String(act.days), tz: TZ });
-  if (state.f.project) q.set("project", state.f.project);
-  if (state.f.machine) q.set("machine", state.f.machine);
+  for (const p of state.f.project) q.append("project", p);
+  for (const m of state.f.machine) q.append("machine", m);
   const key = q.toString();
   if (act.loading || (act.key === key && Date.now() - act.at < 60_000)) return;
   act.loading = true;
@@ -677,8 +683,8 @@ function loadActivity() {
 const hist = { days: Number(localStorage.getItem("vkb:histDays")) || 30, data: null, key: "", at: 0, loading: false };
 function loadHistory() {
   const q = new URLSearchParams({ days: String(hist.days), tz: TZ });
-  if (state.f.project) q.set("project", state.f.project);
-  if (state.f.machine) q.set("machine", state.f.machine);
+  for (const p of state.f.project) q.append("project", p);
+  for (const m of state.f.machine) q.append("machine", m);
   const key = q.toString();
   if (hist.loading || (hist.key === key && Date.now() - hist.at < 30_000)) return;
   hist.loading = true;
@@ -1072,7 +1078,7 @@ function renderBoard(cards) {
     const ds = draftsNow();
     const col = el("section", "col drafts");
     const h = el("div", "colhead"); h.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(ds.length)));
-    const nb = el("button", "btn ghost newdraft", "+ Anotar una idea"); nb.onclick = () => openNew({ asDraft: true, ...(state.f.project ? newSessionDefaults(allCards(), state.f.project) : {}) });
+    const nb = el("button", "btn ghost newdraft", "+ Anotar una idea"); nb.onclick = () => openNew({ asDraft: true, ...(onlyValue(state.f, "project") ? newSessionDefaults(allCards(), onlyValue(state.f, "project")) : {}) });
     col.append(h, nb, ...(ds.length ? ds.map(draftCard) : [el("div", "hint", "Lo que querés hacer, sin arrancar todavía la sesión.")]));
     board.append(col);
   }
