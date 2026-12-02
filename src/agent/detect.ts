@@ -77,7 +77,7 @@ function tail(path: string, bytes = 64 * 1024): string[] {
 }
 
 /** El principio y el final del archivo, en líneas completas: un JSONL de varios MB no se lee entero cada vez. */
-function headTail(path: string): string[] {
+export function headTail(path: string): string[] {
   const fd = openSync(path, "r");
   try {
     const size = fstatSync(fd).size;

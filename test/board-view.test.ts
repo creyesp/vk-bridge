@@ -120,3 +120,10 @@ test("una sesión detectada sin hooks lleva la marca en la tarjeta", () => {
   assert.equal(cards.find((c) => c.sessionId === "A")!.detected, true);
   assert.equal(cards.find((c) => c.sessionId === "B")!.detected, undefined);
 });
+
+test("con allDone se ven todas las terminadas, no solo las de las últimas 24 h", () => {
+  const old = r("V", { status: "Done", ended: true, updatedAt: "2026-10-01T09:00:00Z" });
+  const ids = (f: object) => boardView([old, r("A")], [M("mac")], all, now, f).columns.flatMap((c) => c.cards).map((c) => c.sessionId);
+  assert.deepEqual(ids({}), ["A"]);
+  assert.deepEqual(ids({ allDone: true }).sort(), ["A", "V"]);
+});

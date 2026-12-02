@@ -84,7 +84,8 @@ export async function startHubServer(o: HubServerOpts) {
       return res.end(u.data);
     }
     if (req.method !== "POST") return send(res, 404);
-    const body = await json(req, url.pathname === "/agent/transcript" ? 60_000_000 : 2_000_000);
+    // La foto puede traer más de mil sesiones (las previas a vk-bridge): tope propio.
+    const body = await json(req, url.pathname === "/agent/transcript" ? 60_000_000 : url.pathname === "/agent/snapshot" ? 30_000_000 : 2_000_000);
     if (body === undefined) return url.pathname === "/agent/transcript" ? send(res, 413) : send(res, 400);
     if (url.pathname === "/agent/transcript") {
       const ok = typeof body.sessionId === "string" && SID.test(body.sessionId) && Number.isInteger(body.fromBytes) && Number.isInteger(body.toBytes)
@@ -138,7 +139,7 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && url.pathname === "/api/board") {
         return send(res, 200, { ...boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
-          machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1",
+          machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1", allDone: url.searchParams.get("done") === "all",
         }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt).map((d) => ({ ...d, workspace: o.store.draftWorkspace(d) })),
           workspaces: o.store.workspaces(), accounts: o.store.accounts() });
       }

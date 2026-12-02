@@ -43,6 +43,8 @@
   .sitem { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 10px 6px 28px; border-radius: 7px; cursor: pointer; }
   .sitem:hover, .sitem.sel { background: var(--hover); }
   .sitem .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mtoggle { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
+  .mtoggle .msum { color: var(--faint); font-weight: 400; font-size: 12px; margin-left: auto; } .mtoggle.warn .msum { color: var(--error); } .mtoggle .chev { color: var(--faint); }
   /* Workspaces */
   .wsbtn { display: flex; align-items: center; gap: 8px; width: calc(100% - 20px); margin: 4px 10px 10px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line);
     background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
@@ -403,7 +405,7 @@
   <div class="side-head"><span>Sesiones</span><span id="sideCount"></span></div>
   <nav class="side-scroll" id="side"></nav>
   <div class="machines">
-    <div class="side-head" style="padding:0 6px 6px">Máquinas</div>
+    <button class="side-head mtoggle" id="mToggle" type="button" style="padding:0 6px 6px"></button>
     <div id="machines"></div>
   </div>
 </aside>
@@ -651,6 +653,14 @@ function renderSide() {
 }
 
 function renderMachines() {
+  // Oculto en general: un botón con el resumen («Máquinas · 4 conectadas») lo despliega.
+  const open = localStorage.getItem("vkb:machinesOpen") === "1";
+  const on = data.machines.filter((m) => m.connected).length, off = data.machines.length - on;
+  const t = $("#mToggle");
+  t.replaceChildren(el("span", null, "Máquinas"), el("span", "msum", `${on} conectada${on === 1 ? "" : "s"}${off ? ` · ${off} sin conexión` : ""}`), el("span", "chev", open ? "▾" : "▸"));
+  t.classList.toggle("warn", off > 0);
+  t.onclick = () => { localStorage.setItem("vkb:machinesOpen", open ? "0" : "1"); renderMachines(); };
+  $("#machines").hidden = !open;
   $("#machines").replaceChildren(...data.machines.map((m) => {
     const row = el("div", `mrow ${m.connected ? "on" : "off"}`);
     row.title = m.connected ? "conectada" : "desconectada";
@@ -682,7 +692,7 @@ function fgroup(key, label, options) {
     b.setAttribute("aria-pressed", String(on));
     if (on) b.append(el("span", "ck", "✓"));
     b.append(el("span", null, l));
-    b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); };
+    b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); if (key === "status" && v === "done") refresh(true); };
     g.append(b);
   }
   return g;
@@ -1709,7 +1719,8 @@ function render(force) {
 }
 async function refresh(force = false) {
   try {
-    const r = await fetch(state.archived ? "/api/board?archived=1" : "/api/board");
+    // Con el chip «Terminadas» prendido se piden todas las terminadas, no solo las de las últimas 24 h.
+    const r = await fetch(state.archived ? "/api/board?archived=1" : state.f.status.includes("done") ? "/api/board?done=all" : "/api/board");
     const text = await r.text();
     if (!r.ok) throw new Error(String(r.status));
     // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»), y nunca mientras escribís.

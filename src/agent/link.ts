@@ -109,6 +109,13 @@ export class HubLink {
     this.connected = false;
   }
 
+  /** Vuelve a mandar la foto entera (por ejemplo, después de sumar muchas sesiones de una vez). */
+  async resnapshot(): Promise<void> {
+    if (!this.connected) return;
+    const snap = this.o.snapshot();
+    await this.post("/agent/snapshot", { machine: this.o.machine, mode: snap.mode, sessions: snap.sessions }).catch(() => {});
+  }
+
   private async onEvent(event: string, data: string): Promise<void> {
     if (event === "hello") {
       // Conectado desde antes del snapshot: un cambio que llegue mientras tanto también viaja.

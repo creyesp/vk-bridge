@@ -16,6 +16,7 @@ import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
+import { importPast } from "./import-past.ts";
 import { execFile } from "node:child_process";
 import { handleEvent } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken, agentPort } from "./config.ts";
@@ -136,6 +137,18 @@ const scan = () => {
 };
 scan();
 setInterval(scan, 15_000).unref();
+// Las sesiones que ya estaban en la máquina (antes de vk-bridge, o cerradas sin avisar): al arrancar y cada 10 minutos.
+const importOld = () => {
+  try {
+    const added = importPast({ state, roots, resolveProjectName: deps.resolveProjectName });
+    if (!added.length) return;
+    state.save();
+    log(`sesiones previas sumadas: ${added.length}`);
+    void link?.resnapshot().then(() => syncSoon());
+  } catch (e) { log(`sesiones previas: ${(e as Error).message}`); }
+};
+setTimeout(importOld, 5_000).unref();
+setInterval(importOld, 10 * 60_000).unref();
 const stop = async () => { link?.stop(); await s.close(); process.exit(0); };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

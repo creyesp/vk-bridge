@@ -37,6 +37,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
+- **Máquinas:** el panel de abajo de la barra lateral queda plegado con un resumen («4 conectadas»); un click lo abre para cambiar Presente o Fuera.
 - **Pantalla completa:** el botón al lado de la cruz (o ⇧F) agranda el panel de la sesión a toda la ventana; se recuerda para la próxima.
 - **Cerrar el panel:** con la cruz, con Esc o con un click afuera. Un click en otra sesión (tarjeta, fila o barra lateral) la abre en su lugar. El borrador del mensaje queda guardado.
 - **El cuadro de cierre de la app** (lo que quedó hecho, la pregunta y sus botones) aparece debajo de la lista de tareas. Cada botón le manda su respuesta a la sesión; los de la app, como «Hacer commit», le mandan el pedido escrito. Desaparece cuando le escribís a la sesión.
@@ -91,6 +92,11 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 - **Borradores:** la columna «Borradores» guarda ideas sin arrancar la sesión. Se anotan con «+ Anotar una idea» o con «Guardar borrador» en el diálogo de nueva sesión, aunque la máquina esté apagada. Al abrir uno se edita, se descarta o se manda con «Crear sesión».
 - **En una coordinadora:** «Anotar una idea» (en su panel o en la vista Coordinadoras) la cuelga de ella. Al mandarla se puede crear la sesión o pasársela a la coordinadora como mensaje.
 - **Vista «Historial»:** a la izquierda lo pendiente (lo que necesita tu acción, lo que respondió, lo que espera a otros, lo que trabaja y las ideas sin arrancar); a la derecha lo hecho por día: lo que cada sesión dejó dicho al cerrar una tarea, las marcadas como terminadas y las ideas que se mandaron. Respeta los filtros de proyecto y máquina.
+
+### Sesiones previas
+
+- **Cada agente carga las conversaciones que ya estaban en la máquina** (las de antes de vk-bridge, o las que se cerraron sin avisar): al arrancar y cada 10 minutos revisa cada `~/.claude*` y suma como terminadas las sesiones interactivas que no conocía (terminal o app, con algún mensaje tuyo), con su título, carpeta y fechas. Después suben su conversación y sus tokens como las demás, así que cuentan en el Historial y en la Actividad.
+- **En el tablero**, las terminadas se ven 24 h; prendiendo el chip «Terminadas» se ven todas.
 
 ### Sesiones sin hooks
 

@@ -42,14 +42,14 @@ function toCard(r: HubSession, connected: boolean): Card {
 /** Arma el tablero del centro: columnas, filtros, ventana de 24 h para terminadas, proyectos y máquinas. */
 export function boardView(
   sessions: HubSession[], machines: Machine[], connected: (machine: string) => boolean, now: Date,
-  f: { project?: string; agent?: string; machine?: string; archived?: boolean },
+  f: { project?: string; agent?: string; machine?: string; archived?: boolean; allDone?: boolean },
   saved: Record<string, string> = {},
 ) {
   // Un pedido de permiso gana; después, lo que marcó la persona; si no, el estado de la sesión.
   const column = (r: HubSession) => (r.pending?.actionable ? "In review" : r.manual?.state === "waiting" ? "Waiting" : r.manual?.state === "done" ? "Done" : r.status);
   const doneAt = (r: HubSession) => (r.manual?.state === "done" ? r.manual.at : r.updatedAt);
   // Las archivadas se ven aparte y sin límite de fecha.
-  const visible = sessions.filter((r) => r.engaged && (f.archived ? r.archived : !r.archived && (column(r) !== "Done" || now.getTime() - Date.parse(doneAt(r)) < DAY)));
+  const visible = sessions.filter((r) => r.engaged && (f.archived ? r.archived : !r.archived && (column(r) !== "Done" || f.allDone || now.getTime() - Date.parse(doneAt(r)) < DAY)));
   const projects = [...new Set(visible.map((r) => r.project))].sort((a, b) => a.localeCompare(b));
   const shown = visible.filter((r) => (!f.project || r.project === f.project) && (!f.agent || r.agent === f.agent) && (!f.machine || r.machine === f.machine));
   const by = (s: string) => shown.filter((r) => column(r) === s).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((r) => toCard(r, connected(r.machine)));

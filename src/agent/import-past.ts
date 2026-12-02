@@ -1,0 +1,49 @@
+import { readdirSync, statSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { headTail, transcriptInfo } from "./detect.ts";
+import type { State, SessionRecord } from "../state.ts";
+
+const SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Los archivos ya revisados que no eran una sesión interactiva: no se vuelven a abrir mientras no cambien. */
+const skipped = new Map<string, number>();
+
+/**
+ * Las sesiones que ya estaban en la máquina antes de vk-bridge (o que se cerraron sin avisar): las conversaciones
+ * de cada `~/.claude*` que el agente no conoce. Entran como terminadas, con su título, carpeta y fechas; después
+ * suben su conversación y sus tokens como las demás. Solo las interactivas (terminal o app, con un mensaje tuyo).
+ * Devuelve las que sumó.
+ */
+export function importPast(d: { state: State; roots: string[]; resolveProjectName: (cwd: string) => string }): string[] {
+  const added: string[] = [];
+  const projectOf = new Map<string, string>();
+  for (const root of d.roots) {
+    const base = join(root, "projects");
+    if (!existsSync(base)) continue;
+    for (const dir of readdirSync(base)) {
+      let files: string[];
+      try { files = readdirSync(join(base, dir)); } catch { continue; }
+      for (const f of files) {
+        if (!f.endsWith(".jsonl")) continue;
+        const sid = f.slice(0, -6);
+        if (!SID.test(sid) || d.state.get(sid)) continue;
+        const path = join(base, dir, f);
+        let mtime: Date;
+        try { mtime = statSync(path).mtime; } catch { continue; }
+        if (skipped.get(path) === mtime.getTime()) continue;
+        const info = transcriptInfo(headTail(path));
+        if (!info.engaged || !info.origin || !info.cwd) { skipped.set(path, mtime.getTime()); continue; }
+        if (!projectOf.has(info.cwd)) projectOf.set(info.cwd, d.resolveProjectName(info.cwd));
+        const at = mtime.toISOString();
+        const rec: SessionRecord = {
+          sessionId: sid, agent: "claude", cwd: info.cwd, project: projectOf.get(info.cwd)!,
+          title: info.title ?? `[Claude] Sesión ${sid.slice(0, 8)}`, titleGeneric: !info.title, ...(info.title ? { appTitle: info.title } : {}),
+          status: "Done", origin: info.origin, ended: true, endedAt: at, updatedAt: at, createdAt: info.firstAt ?? at,
+          archived: false, engaged: true, messages: [], transcriptPath: path,
+        };
+        d.state.set(sid, rec);
+        added.push(sid);
+      }
+    }
+  }
+  return added;
+}
