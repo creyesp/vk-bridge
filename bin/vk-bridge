@@ -15,7 +15,9 @@ JQ=jq
 NODE="$(command -v node)"
 AGENT_DIR="${VK_BRIDGE_AGENT_DIR:-$HOME_DIR}"
 HUB_DIR="${VK_BRIDGE_HUB_DIR:-$HOME_DIR}"
-AGENT_PORT="${VK_BRIDGE_AGENT_PORT:-13302}"
+# Un puerto por usuario si varios usuarios de la máquina tienen su agente: el archivo agent-port del clon.
+AGENT_PORT="${VK_BRIDGE_AGENT_PORT:-$( [ -f "$HOME_DIR/agent-port" ] && tr -dc '0-9' < "$HOME_DIR/agent-port" )}"
+AGENT_PORT="${AGENT_PORT:-13302}"
 HUB_PORT="${VK_BRIDGE_HUB_PORT:-13303}"
 
 usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//; 1s/^/uso: /'; exit 2; }

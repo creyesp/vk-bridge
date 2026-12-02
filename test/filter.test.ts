@@ -24,3 +24,10 @@ test("exclusiones generales", () => {
   assert.equal(shouldTrack(base({ agent_id: "x" }, { entrypoint: "cli" })), false);
   assert.equal(shouldTrack(base({ cwd: "/var/folders/ab/T/vibe-kanban/worktrees/vk-1" }, { entrypoint: "cli" })), false);
 });
+
+test("un evento de otro usuario del sistema queda afuera (cada usuario tiene su agente)", () => {
+  const me = String(process.getuid!());
+  assert.equal(shouldTrack(base({}, { entrypoint: "cli", uid: me })), true);
+  assert.equal(shouldTrack(base({}, { entrypoint: "cli", uid: String(Number(me) + 1) })), false);
+  assert.equal(shouldTrack(base({}, { entrypoint: "cli" })), true); // hooks viejos, sin uid
+});

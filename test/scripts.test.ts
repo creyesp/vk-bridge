@@ -168,3 +168,21 @@ test("vk-bridge setup sin URL muestra el uso", async () => {
   assert.equal(r.status, 2);
   assert.match(r.stdout, /vk-bridge setup <url-del-centro>/);
 });
+
+test("vk-hook.sh sin VK_BRIDGE_AGENT_URL usa el puerto del archivo agent-port de su clon, y manda el uid", async () => {
+  const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const root = mkdtempSync(join(tmpdir(), "clon-"));
+  const hooks = join(root, "plugin/vk-bridge-hooks/hooks"); mkdirSync(hooks, { recursive: true });
+  copyFileSync(HOOK, join(hooks, "vk-hook.sh"));
+  const a = await fakeAgent();
+  writeFileSync(join(root, "agent-port"), a.url.split(":").pop() + "\n");
+  const env: Record<string, string> = { ...process.env as any }; delete env.VK_BRIDGE_AGENT_URL;
+  await new Promise<void>((ok) => {
+    const p = spawn("bash", [join(hooks, "vk-hook.sh"), "claude"], { env });
+    p.on("close", () => ok()); p.stdin.end(EVENT);
+  });
+  await a.close();
+  assert.equal(a.got.path, "/events");
+  assert.equal(a.got.body.env.uid, String(process.getuid!()));
+});

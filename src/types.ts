@@ -21,7 +21,7 @@ export type HookEvent = {
     messagingSocket?: string;
     messagingToken?: string;
     codexExec?: string;
-  };
+   uid?: string; };
 };
 
 export type MachineMode = "present" | "away";

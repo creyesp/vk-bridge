@@ -4,7 +4,10 @@
 # Con «decision» espera la respuesta del agente e imprime el JSON de la decisión; sin respuesta, no imprime nada.
 agent="${1:-claude}"
 mode="${2:-event}"
-AGENT_URL="${VK_BRIDGE_AGENT_URL:-http://127.0.0.1:13302}"
+# El puerto sale del archivo agent-port del clon de este usuario (si varios usuarios de la máquina tienen su agente).
+PORT_FILE="$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)/agent-port"
+port=13302; [ -f "$PORT_FILE" ] && p="$(tr -dc '0-9' < "$PORT_FILE")" && [ -n "$p" ] && port="$p"
+AGENT_URL="${VK_BRIDGE_AGENT_URL:-http://127.0.0.1:$port}"
 [ -d /opt/homebrew/bin ] && PATH="/opt/homebrew/bin:$PATH"
 input="$(cat 2>/dev/null)"
 [ -z "$input" ] && exit 0
@@ -20,7 +23,8 @@ payload="$(printf '%s' "$input" | jq -c \
   --arg sock "${CLAUDE_CODE_MESSAGING_SOCKET:-}" \
   --arg tok "${CLAUDE_CODE_MESSAGING_TOKEN:-}" \
   --arg cexec "$codex_exec" \
-  '. + {agent: $agent, env: {entrypoint: $entrypoint, claudecode: $claudecode, ignore: $ignore, messagingSocket: $sock, messagingToken: $tok, codexExec: $cexec}}' 2>/dev/null)" || exit 0
+  --arg uid "$(id -u)" \
+  '. + {agent: $agent, env: {entrypoint: $entrypoint, claudecode: $claudecode, ignore: $ignore, messagingSocket: $sock, messagingToken: $tok, codexExec: $cexec, uid: $uid}}' 2>/dev/null)" || exit 0
 [ -z "$payload" ] && exit 0
 if [ "$mode" = "decision" ]; then
   wait_s="${VK_BRIDGE_WAIT_AWAY:-540}"

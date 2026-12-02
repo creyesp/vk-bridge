@@ -18,7 +18,7 @@ import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
 import { execFile } from "node:child_process";
 import { handleEvent } from "../handler.ts";
-import { loadAgentConfig, saveAgentConfig, readAgentToken } from "./config.ts";
+import { loadAgentConfig, saveAgentConfig, readAgentToken, agentPort } from "./config.ts";
 
 /** Arranque del agente de esta máquina: node src/agent/main.ts */
 const dir = process.env.VK_BRIDGE_AGENT_DIR ?? join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -54,7 +54,7 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     return r.ok ? { ok: true, data: r } : r;
   }
   if (c.type === "create-session") {
-    const port = Number(process.env.VK_BRIDGE_AGENT_PORT ?? 13302);
+    const port = agentPort(dir, process.env);
     const bins = {
       tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
       claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
@@ -115,7 +115,7 @@ let soon: NodeJS.Timeout | undefined;
 const syncSoon = () => { if (soon) clearTimeout(soon); soon = setTimeout(() => void feed?.sync(), 400); };
 
 const s = await startAgentServer({
-  port: Number(process.env.VK_BRIDGE_AGENT_PORT ?? 13302), state, deps, pending,
+  port: agentPort(dir, process.env), state, deps, pending,
   getMode: () => config.mode, waitAwayMs: Number(process.env.VK_BRIDGE_WAIT_AWAY ?? 540) * 1000,
   onChange: (x) => { link?.push(x); syncSoon(); }, hubConnected: () => !!link?.isConnected(), log,
 });

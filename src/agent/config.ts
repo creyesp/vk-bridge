@@ -28,3 +28,15 @@ export function readAgentToken(dir: string): string | undefined {
   const t = readFileSync(p, "utf8").trim();
   return t || undefined;
 }
+
+/**
+ * El puerto del agente: VK_BRIDGE_AGENT_PORT, o el archivo `agent-port` del clon (uno por usuario cuando
+ * varios usuarios de la misma máquina tienen su agente), o 13302. Los hooks y `vk-bridge` leen el mismo archivo.
+ */
+export function agentPort(dir: string, env: Record<string, string | undefined>): number {
+  const ok = (v: unknown) => { const n = Number(String(v ?? "").trim()); return Number.isInteger(n) && n > 1024 && n < 65536 ? n : undefined; };
+  const fromEnv = ok(env.VK_BRIDGE_AGENT_PORT);
+  if (fromEnv) return fromEnv;
+  const p = join(dir, "agent-port");
+  return (existsSync(p) && ok(readFileSync(p, "utf8"))) || 13302;
+}

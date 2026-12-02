@@ -192,6 +192,16 @@ El token se muestra una sola vez. `hub revoke-machine <nombre>` lo invalida y co
 
 Los pasos a mano, por si hace falta alguno suelto, están en la sección que sigue.
 
+## Varios usuarios en la misma máquina
+
+Cada usuario del sistema tiene su propio Claude (`~/.claude` en su home), así que necesita su propio agente, como si fuera otra máquina del tablero (por ejemplo `linux-ds`):
+
+- **Su clon y su puerto:** cada usuario clona el repo en su home y escribe un puerto libre en `agent-port`, en la raíz del clon (`13312`, `13322`…). El agente, `vk-bridge` y los hooks de ese usuario leen el puerto de ahí; sin el archivo usan 13302.
+- **Cada agente solo acepta a su usuario:** los hooks mandan su uid y el agente descarta los de otro usuario, aunque le lleguen por error.
+- **Pasos**, con el nombre que va a tener en el tablero:
+  1. En el centro: `vk-bridge hub add-machine linux-ds` (imprime el token).
+  2. Como ese usuario: clonar, `echo 13312 > ~/Tools/vk-bridge/agent-port` y `~/Tools/vk-bridge/bin/vk-bridge setup <url-del-centro> linux-ds`.
+
 ## Instalar el agente a mano (en cada máquina, también en la del centro)
 
 ```bash
