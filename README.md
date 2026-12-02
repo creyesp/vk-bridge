@@ -64,6 +64,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 ### Diseño de la pantalla
 
 - **Riel de íconos a la izquierda:** arriba, el workspace (su inicial; un click lo cambia) y las vistas Tablero, Lista, Coordinadoras, Historial y Actividad; abajo, las máquinas (con un punto rojo si alguna está sin conexión; un click abre el panel para cambiar Presente o Fuera) y el modo claro u oscuro.
+- **Compacto:** el botón de líneas al lado del título del panel deja una línea por sesión (solo el título); se recuerda.
 - **Panel de sesiones:** el nombre del workspace, «+ Nueva sesión» y las sesiones por proyecto. Se ve en Tablero, Lista y Coordinadoras, y no en Historial ni Actividad; el botón del riel lo muestra u oculta en la vista donde estás, y se recuerda. Oculto, el riel suma un «+» para crear una sesión.
 - **Claro u oscuro:** arranca con el del sistema y recuerda lo que elijas.
 
@@ -79,7 +80,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 
 ### Filtros
 
-Arriba del tablero, a la vista: Proyecto y Máquina (y Agente si hay más de uno) como chips, más «Archivadas». El estado no es un filtro: ya lo dicen las columnas. Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.
+Arriba del tablero, en una sola fila: Proyecto y Máquina (y Agente o Tipo si hacen falta) como chips, «Archivadas» y, a la derecha, «Ordenar». Proyecto muestra solo los que tienen sesiones abiertas (trabajando, te toca o esperando) más los elegidos, hasta 6; el resto va a «+N más». El estado no es un filtro: ya lo dicen las columnas. Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.
 
 ### Barra lateral: acciones rápidas y carpetas
 
@@ -113,7 +114,7 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 
 - **Una sesión lanzada por una tarea programada de la app** (`~/.claude/scheduled-tasks/…`) se marca sola: su primer mensaje viene de un «scheduled-trigger» y trae el nombre de la tarea. La tarjeta lleva la etiqueta con un reloj y ese nombre, la barra lateral un reloj al lado del título, y el panel «programada: <tarea>».
 - **Filtro «Tipo»** (cuando hay alguna): Normales o Programadas.
-- Las sesiones normales que corren un loop o un cron no cuentan como programadas.
+- **Sesiones con loop o cron:** las que tienen un `/loop` (ScheduleWakeup) o un cron (CronCreate sin su CronDelete) prendido, mientras sigan abiertas, llevan la etiqueta «loop» y un ícono de vueltas. El filtro «Tipo» también tiene «Con loop».
 
 ### Sesiones sin hooks
 
@@ -129,7 +130,7 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
   - **«Marcar terminada»**: la tarea está resuelta, se haya cerrado o no la sesión (por ejemplo, el PR está cerrado pero la tarea no).
   - Los dos se sacan solos cuando la sesión vuelve a trabajar, y a mano con «Quitar». Un pedido de permiso la vuelve a «Te toca».
 - **Coordinadora:** «Es coordinadora» marca una sesión que orquesta a otras. Su tarjeta lo dice, con cuántas hijas tiene en cada estado, y su panel se abre ancho: la conversación a la izquierda y las sesiones que lanzó (y las que lanzaron esas) a la derecha.
-- **Vista «Coordinadoras»**, al lado de Tablero y Lista: un carrusel con una coordinadora por vez (flechas, chips con su nombre o ← →) y, debajo, sus borradores y todas sus descendientes de la misma máquina repartidas en Trabajando, Te toca, Esperando a otros y Terminadas.
+- **Vista «Coordinadoras»:** arriba, una fila con la tarjeta de cada coordinadora (un click la elige, otro la abre; también flechas o ← →); debajo, los borradores y todas las descendientes de la elegida, de la misma máquina, repartidas en Trabajando, Te toca, Esperando a otros y Terminadas.
 - **Prioridad:** Alta, Media o Baja, desde el panel de la sesión. La tarjeta la muestra con barras y texto. Como los estados manuales, la guarda el centro y la máquina no la pisa.
 - **Ordenar:** arriba del tablero, la lista y las coordinadoras se elige el orden dentro de cada columna: por prioridad (y lo más reciente primero), más reciente, más vieja o por proyecto. El navegador recuerda la elección.
 - **Archivadas:** el botón «Archivadas» de la barra de filtros muestra el tablero con lo archivado, sin límite de fecha. Desde el panel se desarchivan.

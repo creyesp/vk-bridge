@@ -17,6 +17,8 @@ import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
 import { importPast, markScheduled } from "./import-past.ts";
+import { LoopTracker } from "./loops.ts";
+const loops = new LoopTracker();
 import { execFile } from "node:child_process";
 import { handleEvent } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken, agentPort } from "./config.ts";
@@ -129,6 +131,12 @@ const scan = () => {
     if (err) return;
     try {
       const changed = detectSessions({ state, roots, ps: () => out, now: () => new Date(), resolveProjectName: deps.resolveProjectName, branchOf: deps.branchOf });
+      // Loop o cron prendido: solo en las sesiones abiertas.
+      for (const r of state.all()) {
+        if (r.agent !== "claude" || !r.transcriptPath) continue;
+        const loop = !r.ended && loops.update(r.sessionId, r.transcriptPath);
+        if (!!r.loop !== loop) { if (loop) r.loop = true; else delete r.loop; changed.push(r.sessionId); }
+      }
       if (!changed.length) return;
       state.save();
       for (const sid of changed) { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); }

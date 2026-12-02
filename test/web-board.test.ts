@@ -155,3 +155,26 @@ test("filtro «Tipo»: normales o programadas", async () => {
   assert.equal(matchesFilters(c(), { kind: ["scheduled"] }, ""), false);
   assert.equal(matchesFilters(c(), { kind: ["normal"] }, ""), true);
 });
+
+test("filtro «Tipo»: con loop o cron", async () => {
+  const { matchesFilters } = await import("../src/web/board.js");
+  const c = (o = {}) => ({ col: "working", project: "os", machine: "mac", agent: "claude", title: "t", ...o });
+  assert.equal(matchesFilters(c({ loop: true }), { kind: ["loop"] }, ""), true);
+  assert.equal(matchesFilters(c({ loop: true }), { kind: ["normal"] }, ""), false);
+  assert.equal(matchesFilters(c(), { kind: ["loop", "normal"] }, ""), true);
+});
+
+test("filterProjects: los proyectos con sesiones abiertas (trabajando, te toca, esperando), más los ya elegidos", async () => {
+  const { filterProjects } = await import("../src/web/board.js");
+  const c = (project, col) => ({ project, col });
+  const cards = [c("os", "working"), c("dl", "done"), c("um", "waiting"), c("geo", "done"), c("os", "yours"), c("vk", "yours")];
+  assert.deepEqual(filterProjects(cards, []), ["os", "um", "vk"]);
+  assert.deepEqual(filterProjects(cards, ["geo"]), ["geo", "os", "um", "vk"]);
+});
+
+test("splitChips: los elegidos primero, después los de más sesiones abiertas, hasta el tope; el resto va a «+N más»", async () => {
+  const { splitChips } = await import("../src/web/board.js");
+  const cards = [["os", "working"], ["os", "yours"], ["dl", "yours"], ["um", "waiting"], ["um", "working"], ["um", "yours"], ["vk", "done"]].map(([project, col]) => ({ project, col }));
+  assert.deepEqual(splitChips(["dl", "os", "um", "vk"], ["vk"], cards, 2), { shown: ["vk", "um"], rest: ["dl", "os"] });
+  assert.deepEqual(splitChips(["dl", "os"], [], cards, 5), { shown: ["os", "dl"], rest: [] });
+});

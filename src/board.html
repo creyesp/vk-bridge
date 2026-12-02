@@ -95,6 +95,8 @@
   .sitem .schedic { width: 12px; height: 12px; color: var(--waiting); margin-right: 5px; vertical-align: -1px; }
   .sitem.dragging { opacity: .4; } .sitem.sdrop, .group > summary.sdrop { box-shadow: inset 0 0 0 1.5px var(--yours); background: color-mix(in srgb, var(--yours) 10%, transparent); }
   .group.folder > summary .ficon { width: 14px; height: 14px; color: var(--muted); }
+  aside.compact .sitem { padding-top: 3px; padding-bottom: 3px; } aside.compact .sitem .s { display: none; }
+  aside.compact .group > summary { padding-top: 4px; padding-bottom: 4px; } aside.compact .sitem .qa { top: 1px; }
   .sempty { color: var(--faint); font-size: 12px; padding: 4px 10px 8px 28px; }
   .side-top .fadd { color: var(--muted); padding: 2px 4px; border-radius: 6px; } .side-top .fadd:hover { color: var(--ink); background: var(--hover); } .side-top .fadd svg { width: 15px; height: 15px; }
   .sitem.unread .t, .card.unread .ttl { font-weight: 700; color: var(--strong); }
@@ -148,7 +150,9 @@
   .search { flex: 1; max-width: 420px; margin-left: auto; display: flex; align-items: center; gap: 8px; background: var(--hover); border-radius: 9px; padding: 7px 12px; color: var(--muted); }
   .search input { border: 0; outline: 0; background: transparent; flex: 1; }
   #status { color: var(--faint); font-size: 12px; white-space: nowrap; }
-  .filters { display: flex; align-items: center; gap: 8px; padding: 12px 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .filters { display: flex; align-items: center; gap: 8px; padding: 8px 22px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .filters .fgroup { flex-wrap: nowrap; } .filters .fchip.more { color: var(--muted); border-style: dashed; }
+  .filters .sortbar { margin: 0 0 0 auto; flex-wrap: nowrap; } .filters .sortbar .seg button { padding: 3px 9px; font-size: 12.5px; }
   .filters .clear { margin-left: auto; color: var(--muted); }
   .fgroup { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--line); }
   .fgroup .flabel { color: var(--faint); font-size: 12px; margin-right: 2px; }
@@ -217,6 +221,9 @@
   /* Coordinadoras */
   .cgroups { display: flex; flex-direction: column; gap: 14px; }
   .carousel { display: flex; align-items: center; gap: 8px; }
+  .carousel .ccards { display: flex; gap: 12px; overflow-x: auto; flex: 1; padding: 4px 2px 8px; scroll-snap-type: x proximity; }
+  .carousel .ccards .card { flex: 0 0 300px; margin: 0; scroll-snap-align: start; opacity: .72; }
+  .carousel .ccards .card.cpick { opacity: 1; box-shadow: 0 0 0 2px var(--ink), var(--shadow); }
   .carousel .cchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; padding: 2px; }
   .carousel .chip { flex: none; display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 13px;
     border-radius: 999px; padding: 4px 12px; cursor: pointer; max-width: 260px; } .carousel .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -296,8 +303,12 @@
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
             box-shadow: -12px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; z-index: 30; }
   .drawer.open { transform: none; }
-  .dhead { display: flex; align-items: flex-start; gap: 10px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
-  .dhead h2 { font-size: 17px; margin: 2px 0 6px; line-height: 1.35; word-break: break-word; }
+  .dhead { display: flex; align-items: flex-start; gap: 10px; padding: 10px 20px 8px; border-bottom: 1px solid var(--line); }
+  .dhead h2 { font-size: 16px; margin: 2px 0 4px; line-height: 1.3; word-break: break-word; }
+  .dhead .projname { gap: 6px; font-size: 12.5px; } .dhead .projname .tag { font-size: 11.5px; padding: 0 7px; }
+  .dhead .family { margin-top: 0; font-size: 12px; }
+  .dacts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+  .dacts .manual { margin-top: 0; font-size: 12.5px; gap: 4px; } .dacts .manual .btn { padding: 2px 8px; font-size: 12.5px; }
   .dhead .x { margin-left: auto; padding: 4px; border-radius: 6px; color: var(--muted); }
   .dhead .x:hover { background: var(--hover); }
   .dbody { overflow: auto; flex: 1; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -320,10 +331,10 @@
   .btn.primary { background: var(--accent); color: var(--bg); box-shadow: none; }
   .btn:disabled { opacity: .5; cursor: default; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .composer { padding: 12px 20px 16px; }
+  .composer { padding: 8px 20px 10px; }
   .composer .box { border: 1px solid var(--line); border-radius: 14px; background: var(--bg); padding: 10px 12px 8px; }
   .composer .box:focus-within { border-color: var(--muted); }
-  .composer textarea { width: 100%; min-height: 48px; max-height: 220px; resize: vertical; border: 0; background: transparent; outline: 0; }
+  .composer textarea { width: 100%; min-height: 34px; max-height: 220px; resize: vertical; border: 0; background: transparent; outline: 0; }
   .composer .row { justify-content: space-between; align-items: center; margin-top: 4px; }
   .sent { font-size: 12px; color: var(--muted); }
   .sent .ok { color: var(--done); } .sent .bad { color: var(--error); }
@@ -456,7 +467,7 @@
 </nav>
 <div class="mpop" id="mPop" hidden><h3 id="mPopHead">Máquinas</h3><div id="machines"></div></div>
 <aside>
-  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span><button class="fadd" id="folderBtn" type="button" title="Nueva carpeta"></button></div>
+  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span><button class="fadd" id="folderBtn" type="button" title="Nueva carpeta"></button><button class="fadd" id="compactBtn" type="button"></button></div>
   <button class="newsess" id="newBtn" type="button"></button>
   <nav class="side-scroll" id="side"></nav>
 </aside>
@@ -492,12 +503,15 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible } from "/web/board.js";
+import { splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  rows1: '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>',
+  rows2: '<path d="M3 3.5h10M3 6h6M3 10h10M3 12.5h6"/>',
+  loop: '<path d="M13 6.5A5 5 0 0 0 4 4.5L3 5.5"/><path d="M3 2.5v3h3"/><path d="M3 9.5a5 5 0 0 0 9 2l1-1"/><path d="M13 13.5v-3h-3"/>',
   clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>',
   panel: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6.2 2.5v11"/>',
   folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
@@ -683,6 +697,7 @@ function sideItem(c, depth) {
   it.style.setProperty("--depth", String(Math.min(depth, 4)));
   const tt = el("span", "t", cleanTitle(c.title));
   if (c.scheduled) { const k = svg("clock"); k.classList.add("schedic"); tt.prepend(k); it.title = `Programada: ${c.scheduled}`; }
+  if (c.loop) { const k = svg("loop"); k.classList.add("schedic"); tt.prepend(k); it.title = "Con loop o cron prendido"; }
   it.append(tt, c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
   const qa = el("span", "qa");
   const q = (icon, title, fn, on = false) => { const b = el("span", `qb${on ? " on" : ""}`); b.setAttribute("role", "button"); b.title = title; b.append(svg(icon)); b.onclick = (e) => { e.stopPropagation(); fn(b); }; return b; };
@@ -826,7 +841,7 @@ function renderMachines() {
 
 /* ---------- Filtros ---------- */
 /** Un grupo de chips: el nombre del filtro y un chip por valor. Click prende o apaga (con ✓); varios a la vez valen. */
-function fgroup(key, label, options) {
+function fgroup(key, label, options, more = []) {
   const g = el("div", "fgroup"); g.append(el("span", "flabel", label));
   const cur = Array.isArray(state.f[key]) ? state.f[key] : [];
   for (const [v, l, cls] of options) {
@@ -837,6 +852,20 @@ function fgroup(key, label, options) {
     b.append(el("span", null, l));
     b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); };
     g.append(b);
+  }
+  // Lo que no entra en la fila: un chip «+N más» con un menú para prenderlos.
+  if (more.length) {
+    const m = el("button", "fchip more", `+${more.length} más`);
+    m.onclick = (e) => {
+      e.stopPropagation();
+      if (ctxFor === `fm:${key}`) return closeCtx();
+      closeCtx(); ctxFor = `fm:${key}`;
+      const menu = el("div", "ctx");
+      for (const [v, l] of more) menu.append(mi(l, "", () => { state.f = toggleFilter(state.f, key, v); render(false); }));
+      ctxEl = menu; ctxEl.anchor = m; placeMenu(menu, m);
+      menu.style.maxHeight = "60vh"; menu.style.overflow = "auto";
+    };
+    g.append(m);
   }
   return g;
 }
@@ -851,18 +880,20 @@ function archBtn() {
 }
 function renderFilters() {
   const cards = allCards();
-  const projects = [...new Set(cards.map((c) => c.project))].sort((a, b) => a.localeCompare(b));
+  const projects = filterProjects(cards, state.f.project);
+  const split = splitChips(projects, state.f.project, cards, 6);
   const clear = el("button", "clear", "Limpiar");
   clear.hidden = !(filtersActive(state.f) || state.q);
   clear.onclick = () => { state.f = { status: [], project: [], machine: [], agent: [], kind: [] }; state.q = ""; $("#q").value = ""; render(false); };
   const agents = [...new Set(cards.map((c) => c.agent))];
   $("#filters").replaceChildren(
-    fgroup("project", "Proyecto", projects.map((p) => [p, p, `pc-${colorOf(p)}`])),
+    fgroup("project", "Proyecto", split.shown.map((p) => [p, p, `pc-${colorOf(p)}`]), split.rest.map((p) => [p, p])),
     fgroup("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
     ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
-    ...(cards.some((c) => c.scheduled) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["scheduled", "Programadas"]])] : []),
+    ...(cards.some((c) => c.scheduled || c.loop) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["scheduled", "Programadas"], ["loop", "Con loop"]])] : []),
     archBtn(),
     clear,
+    ...(state.view === "activity" || state.view === "history" ? [] : [sortBar()]),
   );
 }
 
@@ -1247,8 +1278,8 @@ function prioEl(p) {
 function sortBar() {
   const bar = el("div", "sortbar"); const seg = el("div", "seg");
   for (const [k, label] of Object.entries(SORTS)) { const b = el("button", k === state.sort ? "on" : "", label); b.onclick = () => { state.sort = k; localStorage.setItem("vkb:sort", k); render(false); }; seg.append(b); }
-  bar.append(el("span", null, "Ordenar:"), seg);
-  if (state.sort === "priority") bar.append(el("span", null, "La prioridad se pone desde el panel de cada sesión."));
+  bar.append(el("span", null, "Ordenar"), seg);
+  if (state.sort === "priority") bar.title = "La prioridad se pone desde el panel de cada sesión.";
   return bar;
 }
 let coordNav = null, coordNavNext = null;
@@ -1272,19 +1303,21 @@ function renderCoordinators(cards) {
   const car = el("div", "carousel");
   const prev = el("button", "nav", "‹"); prev.title = "Anterior (←)"; prev.disabled = groups.length < 2; prev.onclick = () => go(i - 1);
   const next = el("button", "nav", "›"); next.title = "Siguiente (→)"; next.disabled = groups.length < 2; next.onclick = () => go(i + 1);
-  const chips = el("div", "cchips");
+  // Una fila con la tarjeta de cada coordinadora: un click la elige (y su ⋯ o un segundo click abre el panel).
+  const chips = el("div", "ccards");
   groups.forEach((g, j) => {
-    const ch = el("button", `chip pc-${colorOf(g.coord.project)}${j === i ? " on" : ""}`); ch.title = cleanTitle(g.coord.title);
-    ch.append(el("span", "pdot"), el("span", null, cleanTitle(g.coord.title)), el("span", "n", String(g.total)));
-    ch.onclick = () => go(j);
-    chips.append(ch);
+    const card = cardEl(g.coord);
+    card.classList.toggle("cpick", j === i);
+    card.onclick = () => (j === i ? select(sidOf(g.coord)) : go(j));
+    card.title = j === i ? "Abrir la coordinadora" : "Ver esta coordinadora";
+    chips.append(card);
   });
   car.append(prev, chips, el("span", "pos", `${i + 1} de ${groups.length}`), next);
   box.append(car);
-  setTimeout(() => chips.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" }), 0);
+  setTimeout(() => chips.querySelector(".cpick")?.scrollIntoView({ block: "nearest", inline: "nearest" }), 0);
   for (const g of [groups[i]]) {
     const row = el("section", "cgroup");
-    const lead = el("div", "lead"); lead.append(cardEl(g.coord), el("div", "sub", g.total ? `${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : "Todavía no lanzó sesiones."));
+    const lead = el("div", "lead"); lead.append(el("div", "sub", g.total ? `${cleanTitle(g.coord.title)} · ${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : `${cleanTitle(g.coord.title)} · todavía no lanzó sesiones.`));
     const kc = el("div", "kcols");
     const dcol = el("div", "kcol"); const dh = el("h4"); const kds = draftsOf(visibleDrafts(wsDrafts(), {}, ""), g.coord);
     dh.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(kds.length)));
@@ -1331,6 +1364,7 @@ function cardEl(c) {
   foot.append(el("span", `stpill ${st.cls}`, st.text), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; foot.append(t); }
   if (c.scheduled) { const t = el("span", "tag sched"); t.append(svg("clock"), el("span", null, c.scheduled)); t.title = `Lanzada por la tarea programada «${c.scheduled}»`; foot.append(t); }
+  if (c.loop) { const t = el("span", "tag sched"); t.append(svg("loop"), el("span", null, "loop")); t.title = "Tiene un loop o un cron prendido: se vuelve a despertar sola"; foot.append(t); }
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
   card.append(foot);
   card.onclick = () => select(sidOf(c));
@@ -1715,8 +1749,10 @@ function renderDrawer(keepComposer) {
   const v = convFor(c);
   const head = el("div", "dhead");
   const hwrap = el("div");
+  // Arriba: proyecto, máquina, agente y demás en una línea; después el título.
   const pj = el("div", `meta projname pc-${colorOf(c.project)}`); pj.append(el("span", "pdot"), el("span", null, c.project));
   hwrap.append(pj, el("h2", null, cleanTitle(c.title)));
+  hwrap.classList.add("hwrap");
   const mom = parentCard(c);
   const kids = allCards().filter((x) => x.machine === c.machine && x.parentSessionId === c.sessionId);
   if (mom || kids.length) {
@@ -1733,9 +1769,13 @@ function renderDrawer(keepComposer) {
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Detectada corriendo en la máquina; el estado sale de su conversación."; meta.append(t); }
   if (c.scheduled) meta.append(el("span", "tag sched", `programada: ${c.scheduled}`));
+  if (c.loop) meta.append(el("span", "tag sched", "con loop"));
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
-  hwrap.append(meta, manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
+  pj.append(...meta.childNodes);
+  // Las acciones (marcar, coordinadora, prioridad) en una sola fila.
+  const acts = el("div", "dacts"); acts.append(manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
+  hwrap.append(acts);
   const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
   // Agrandar a toda la pantalla, o volver al panel; se recuerda para la próxima sesión que abras.
   const full = el("button", "x"); full.append(svg(state.full ? "shrink" : "expand"));
@@ -1877,7 +1917,7 @@ function render(force) {
   const cards = visible();
   const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
-    ...(state.view === "activity" || state.view === "history" ? [] : [sortBar()]), view);
+    view);
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {
@@ -2026,6 +2066,14 @@ $("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.datas
 for (const b of $("#viewSeg").children) b.append(svg(`v${b.dataset.v}`));
 $("#newBtn").append(svg("plus"), el("span", null, "Nueva sesión"));
 $("#folderBtn").append(svg("folderadd"));
+// Compacto: una línea por sesión (solo el título); se recuerda.
+function applyCompact() {
+  const on = localStorage.getItem("vkb:compact") === "1";
+  document.querySelector("aside").classList.toggle("compact", on);
+  $("#compactBtn").replaceChildren(svg(on ? "rows2" : "rows1")); $("#compactBtn").title = on ? "Ver el estado de cada sesión" : "Compactar: una línea por sesión";
+}
+$("#compactBtn").onclick = () => { localStorage.setItem("vkb:compact", localStorage.getItem("vkb:compact") === "1" ? "0" : "1"); applyCompact(); };
+applyCompact();
 // El panel de sesiones: según la vista (sideVisible), con un botón en el riel que lo muestra u oculta en esta vista.
 $("#sideBtn").append(svg("panel"));
 $("#railNew").append(svg("plus"));

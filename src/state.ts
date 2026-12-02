@@ -39,6 +39,8 @@ export type SessionRecord = {
   detected?: boolean;
   /** Lanzada por una tarea programada: su nombre. */
   scheduled?: string;
+  /** Tiene un loop (/loop) o un cron prendido. */
+  loop?: boolean;
 };
 
 const STATUSES: Status[] = ["In progress", "In review", "Done"];

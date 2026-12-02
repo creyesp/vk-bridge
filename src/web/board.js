@@ -73,7 +73,7 @@ const passes = (v, x) => { const xs = vals(v); return !xs.length || xs.includes(
 export function matchesFilters(c, f, q) {
   const s = String(q ?? "").trim().toLowerCase();
   return passes(f.status, c.col) && passes(f.project, c.project) && passes(f.machine, c.machine) && passes(f.agent, c.agent)
-    && passes(f.kind, c.scheduled ? "scheduled" : "normal")
+    && (!vals(f.kind).length || vals(f.kind).some((k) => k === "scheduled" ? !!c.scheduled : k === "loop" ? !!c.loop : !c.scheduled && !c.loop))
     && (!s || `${c.title} ${c.project} ${c.branch ?? ""} ${c.machine}`.toLowerCase().includes(s));
 }
 /** Prende o apaga un valor de un filtro (una copia: no toca el original). */
@@ -156,4 +156,20 @@ const SIDE_BY_VIEW = { board: true, list: true, coord: true, history: false, act
 /** Si se ve el panel de sesiones en una vista: lo que eligió la persona para esa vista, si no el de la vista. */
 export function sideVisible(view, prefs) {
   return typeof prefs?.[view] === "boolean" ? prefs[view] : SIDE_BY_VIEW[view] ?? true;
+}
+
+/** Los chips de Proyecto: solo los que tienen algo abierto (trabajando, te toca o esperando), más los que ya están elegidos. */
+export function filterProjects(cards, selected) {
+  const ps = new Set([...cards.filter((c) => c.col !== "done").map((c) => c.project), ...vals(selected)]);
+  return [...ps].sort((a, b) => a.localeCompare(b));
+}
+
+/** Qué chips de Proyecto se ven en la fila: los elegidos, después los de más sesiones abiertas, hasta `limit`; el resto, a «+N más». */
+export function splitChips(projects, selected, cards, limit) {
+  const sel = vals(selected);
+  const open = new Map();
+  for (const c of cards) if (c.col !== "done") open.set(c.project, (open.get(c.project) ?? 0) + 1);
+  const order = [...projects].sort((a, b) => Number(sel.includes(b)) - Number(sel.includes(a)) || (open.get(b) ?? 0) - (open.get(a) ?? 0) || a.localeCompare(b));
+  const shown = order.slice(0, Math.max(limit, sel.length));
+  return { shown, rest: [...projects].filter((p) => !shown.includes(p)).sort((a, b) => a.localeCompare(b)) };
 }
