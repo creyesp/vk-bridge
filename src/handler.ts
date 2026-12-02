@@ -30,6 +30,7 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
       updatedAt: now, createdAt: now, archived: false, engaged: false, messages: [],
     } satisfies SessionRecord;
   }
+  delete rec.detected; // ya avisa por hooks
   if (["UserPromptSubmit", "Stop", "StopFailure", "Notification"].includes(e.hook_event_name)) rec.engaged = true;
   if (e.env.messagingSocket) rec.socket = e.env.messagingSocket;
   if (e.env.messagingToken) rec.token = e.env.messagingToken;

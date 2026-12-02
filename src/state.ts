@@ -35,6 +35,8 @@ export type SessionRecord = {
   appTitle?: string;
   /** Sesión creada desde el tablero: el nombre de su sesión tmux en esta máquina. */
   tmux?: string;
+  /** Encontrada corriendo sin hooks (arrancó antes del plugin): sin mensajes ni permisos hasta que se reinicie. */
+  detected?: boolean;
 };
 
 const STATUSES: Status[] = ["In progress", "In review", "Done"];

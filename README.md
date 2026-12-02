@@ -60,6 +60,13 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
 
+### Sesiones sin hooks
+
+- **Claude Code carga el plugin de hooks solo al arrancar una sesión.** Las que ya corrían cuando se instaló vk-bridge en la máquina no avisan nada.
+- **El agente igual las encuentra:** cada 15 segundos mira qué procesos de Claude Code corren y qué sesión retoma cada uno. Las que no conoce las suma con su título de la app, su carpeta y su conversación, y con la etiqueta «sin hooks».
+- **El estado sale de la conversación:** «Trabajando» si se movió en los últimos 2 minutos, «Te toca» si no. Cuando el proceso se cierra, queda terminada.
+- **No se les puede escribir ni contestar permisos desde el tablero.** Al reiniciarla (cerrarla y volver a abrirla en la app) carga los hooks y pasa a ser una sesión normal.
+
 ### Estados manuales, coordinadoras y archivadas
 
 - **Estados que ponés vos**, desde el panel de la sesión:

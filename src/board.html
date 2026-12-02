@@ -771,6 +771,7 @@ function cardEl(c) {
   if (c.coordinator && kidLine?.childNodes.length) card.append(kidLine);
   const foot = el("div", "foot");
   foot.append(svg("agent"), el("span", st.cls, st.text), el("span", "sep", "·"), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
+  if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; foot.append(t); }
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
   card.append(foot);
   card.onclick = () => select(sidOf(c));
@@ -1155,6 +1156,7 @@ function renderDrawer(keepComposer) {
   const meta = el("div", "meta");
   meta.append(el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
+  if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Detectada corriendo en la máquina; el estado sale de su conversación."; meta.append(t); }
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
   hwrap.append(meta, manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
@@ -1183,7 +1185,9 @@ function renderDrawer(keepComposer) {
   const arch = el("button", "btn", c.archived ? "Desarchivar" : "Archivar");
   arch.onclick = async () => { await post(`/api/sessions/${sid}/${c.archived ? "unarchive" : "archive"}`, {}); select(""); refresh(true); };
   rrow.append(copy, arch); rs.append(rrow); tail.push(rs);
-  if (!c.canMessage) tail.push(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero." : "Esta sesión no acepta mensajes ahora."));
+  if (!c.canMessage) tail.push(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero."
+    : c.detected ? "Esta sesión arrancó antes de que la máquina tuviera los hooks de vk-bridge: se ve su conversación, pero para escribirle o contestar permisos desde acá hay que reiniciarla (cerrarla y volver a abrirla en la app)."
+    : "Esta sesión no acepta mensajes ahora."));
   // Si el panel ya muestra el detalle desplegado, no se cierra al redibujar.
   const wasOpen = v.tail.querySelector("details.resume")?.open;
   if (wasOpen) rs.open = true;

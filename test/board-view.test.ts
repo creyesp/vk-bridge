@@ -113,3 +113,10 @@ test("con archived, el tablero muestra solo las archivadas, de cualquier fecha; 
   const arch = boardView(ss, [M("mac")], all, now, { archived: true });
   assert.deepEqual(arch.columns.flatMap((c) => c.cards).map((c) => [c.sessionId, c.archived]), [["ARCH", true]]);
 });
+
+test("una sesión detectada sin hooks lleva la marca en la tarjeta", () => {
+  const v = boardView([r("A", { detected: true, canMessage: false } as any), r("B")], [M("mac")], all, now, {});
+  const cards = v.columns.flatMap((c) => c.cards);
+  assert.equal(cards.find((c) => c.sessionId === "A")!.detected, true);
+  assert.equal(cards.find((c) => c.sessionId === "B")!.detected, undefined);
+});

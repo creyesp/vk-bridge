@@ -15,6 +15,7 @@ import { UsageFeed } from "./usage-feed.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { listDirs } from "./dirs.ts";
+import { detectSessions } from "./detect.ts";
 import { execFile } from "node:child_process";
 import { handleEvent } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken } from "./config.ts";
@@ -120,6 +121,20 @@ const s = await startAgentServer({
 });
 log(`agente «${config.machine}» escuchando en http://${s.address.address}:${s.address.port}${link ? ` · centro ${config.hubUrl}` : " · sin centro (falta agent join)"}`);
 link?.start();
+// Sesiones de Claude que corren sin hooks (arrancaron antes de que se instalara el plugin): se ven igual en el tablero.
+const scan = () => {
+  execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (err, out) => {
+    if (err) return;
+    try {
+      if (!detectSessions({ state, roots, ps: () => out, now: () => new Date(), resolveProjectName: deps.resolveProjectName, branchOf: deps.branchOf })) return;
+      state.save();
+      for (const r of state.all()) if (r.detected) link?.push(publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
+      syncSoon();
+    } catch (e) { log(`detección: ${(e as Error).message}`); }
+  });
+};
+scan();
+setInterval(scan, 15_000).unref();
 const stop = async () => { link?.stop(); await s.close(); process.exit(0); };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

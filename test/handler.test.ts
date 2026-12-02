@@ -139,3 +139,13 @@ test("guarda la ruta del transcript de la sesión principal, no la de un subagen
   handleEvent(ev("PostToolUse", { transcript_path: "/t/sub.jsonl", agent_id: "ag1" }), d);
   assert.equal(d.state.get("S1")!.transcriptPath, "/t/S1.jsonl");
 });
+
+test("un hook sobre una sesión detectada sin hooks le saca la marca y le da su socket", () => {
+  const d = deps();
+  d.state.set("S1", { sessionId: "S1", agent: "claude", cwd: "/x", project: "x", title: "t", titleGeneric: false, status: "In review",
+    ended: false, updatedAt: "t", createdAt: "t", archived: false, engaged: true, messages: [], detected: true } as any);
+  handleEvent(ev("UserPromptSubmit", { prompt: "hola" }), d);
+  const r = d.state.get("S1")!;
+  assert.equal(r.detected, undefined);
+  assert.equal(r.socket, "/tmp/cc-socks/1.sock");
+});
