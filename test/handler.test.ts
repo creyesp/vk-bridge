@@ -17,11 +17,11 @@ function deps(state = State.load(join(tmp(), "state.json"))): HandlerDeps {
   return { state, branchOf: () => "main", resolveProjectName: () => "repo-a", now: () => new Date(Date.UTC(2026, 10, 30, 12, 0, clock++)) };
 }
 
-test("SessionStart crea el registro en In progress", () => {
+test("SessionStart crea el registro en Te toca (todavía no trabaja)", () => {
   const d = deps();
   handleEvent(ev("SessionStart"), d);
   const r = d.state.get("S1")!;
-  assert.equal(r.status, "In progress");
+  assert.equal(r.status, "In review");
   assert.equal(r.project, "repo-a");
   assert.equal(r.title, "[Claude] Sesión S1");
   assert.equal(r.titleGeneric, true);
@@ -60,7 +60,7 @@ test("resume reabre sin duplicar", () => {
   handleEvent(ev("SessionEnd"), d);
   handleEvent(ev("SessionStart", { source: "resume" }), d);
   assert.equal(d.state.all().length, 1);
-  assert.equal(d.state.get("S1")!.status, "In progress");
+  assert.equal(d.state.get("S1")!.status, "In review"); // abierta otra vez, esperándote
   assert.equal(d.state.get("S1")!.ended, false);
 });
 
@@ -148,4 +148,14 @@ test("un hook sobre una sesión detectada sin hooks le saca la marca y le da su 
   const r = d.state.get("S1")!;
   assert.equal(r.detected, undefined);
   assert.equal(r.socket, "/tmp/cc-socks/1.sock");
+});
+
+test("SessionStart de una sesión que la app reabre no la pasa a Trabajando ni la hace más nueva", () => {
+  const d = deps();
+  handleEvent(ev("UserPromptSubmit", { prompt: "hola" }), d);
+  handleEvent(ev("Stop"), d);
+  const before = d.state.get("S1")!.updatedAt;
+  handleEvent(ev("SessionStart"), d);
+  assert.equal(d.state.get("S1")!.status, "In review");
+  assert.equal(d.state.get("S1")!.updatedAt, before);
 });

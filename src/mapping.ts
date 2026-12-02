@@ -1,7 +1,6 @@
 import type { Status } from "./types.ts";
 
 const MAP: Record<string, Status> = {
-  SessionStart: "In progress",
   UserPromptSubmit: "In progress",
   Notification: "In review",
   Stop: "In review",
@@ -9,7 +8,10 @@ const MAP: Record<string, Status> = {
   SessionEnd: "Done",
 };
 
-/** Columna a la que mueve un evento; null si el evento no mueve la tarjeta. */
+/**
+ * Columna a la que mueve un evento; null si el evento no mueve la tarjeta.
+ * SessionStart no mueve: la app reabre sesiones sin que trabajen (al reconectar, al reiniciar la máquina).
+ */
 export function statusFor(eventName: string): Status | null {
   return MAP[eventName] ?? null;
 }

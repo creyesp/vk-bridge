@@ -10,6 +10,9 @@ import type { State, SessionRecord } from "../state.ts";
 const SID = /--(?:resume|session-id)[= ]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/;
 /** Quieta más que esto: terminó de responder. */
 export const ACTIVE_MS = 120e3;
+/** Sin movimiento en el archivo por esto, una sesión «Trabajando» con el turno cerrado se corrige. */
+export const IDLE_GRACE_MS = 60e3;
+const idleCache = new Map<string, "idle" | "working" | undefined>();
 const HEAD = 256 * 1024, TAIL = 512 * 1024;
 
 /** Los procesos de Claude Code (CLI o el de la app) con la sesión que retoman, de la salida de `ps -A -ww -o pid= -o args=`. */
@@ -46,6 +49,33 @@ export function transcriptInfo(lines: string[]): TranscriptInfo {
   return r;
 }
 
+/**
+ * Si el último turno quedó abierto o cerrado, mirando el final del JSONL: un pedido tuyo, una acción o su
+ * resultado es «trabajando»; la respuesta final (`end_turn`) o el resumen de fin de turno es «quieta».
+ */
+export function turnState(lines: string[]): "idle" | "working" | undefined {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let o: any;
+    try { o = JSON.parse(lines[i]); } catch { continue; }
+    if (!o || typeof o !== "object") continue;
+    if (o.type === "system" && (o.subtype === "stop_hook_summary" || o.subtype === "turn_duration")) return "idle";
+    if (o.type === "assistant") return o.message?.stop_reason === "end_turn" ? "idle" : "working";
+    if (o.type === "user" && !o.isMeta) return "working";
+  }
+  return undefined;
+}
+
+/** Las últimas líneas completas del archivo. */
+function tail(path: string, bytes = 64 * 1024): string[] {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size, n = Math.min(size, bytes);
+    const b = Buffer.alloc(n); const got = readSync(fd, b, 0, n, size - n);
+    const lines = b.subarray(0, got).toString("utf8").split("\n");
+    return size > n ? lines.slice(1) : lines;
+  } finally { closeSync(fd); }
+}
+
 /** El principio y el final del archivo, en líneas completas: un JSONL de varios MB no se lee entero cada vez. */
 function headTail(path: string): string[] {
   const fd = openSync(path, "r");
@@ -68,18 +98,19 @@ export type DetectDeps = {
   branchOf: (cwd: string) => string | undefined;
 };
 
-/** Registra o pone al día las sesiones vivas sin hooks, y cierra las que se fueron. Devuelve si cambió algo. */
-export function detectSessions(d: DetectDeps): boolean {
+/** Registra o pone al día las sesiones vivas sin hooks, cierra las que se fueron y corrige las trabadas. Devuelve las que cambiaron. */
+export function detectSessions(d: DetectDeps): string[] {
   const now = d.now();
   const alive = new Set(parseProcs(d.ps()).map((p) => p.sessionId));
-  let changed = false;
+  const changed = new Set<string>();
   for (const sid of alive) {
     const prev = d.state.get(sid);
     if (prev && !prev.detected) continue; // ya avisa por hooks
     const path = prev?.transcriptPath && existsSync(prev.transcriptPath) ? prev.transcriptPath : findTranscript(sid, "", d.roots);
     if (!path) continue;
     const mtime = statSync(path).mtime;
-    const status = now.getTime() - mtime.getTime() < ACTIVE_MS ? "In progress" : "In review";
+    const quiet = now.getTime() - mtime.getTime() >= ACTIVE_MS;
+    const status = quiet || turnState(tail(path)) === "idle" ? "In review" : "In progress";
     const updatedAt = mtime.toISOString();
     if (prev && prev.updatedAt === updatedAt && prev.status === status && !prev.ended) continue;
     const info = transcriptInfo(headTail(path));
@@ -92,10 +123,21 @@ export function detectSessions(d: DetectDeps): boolean {
       engaged: info.engaged || !!prev?.engaged, status, updatedAt, ended: false, endedAt: undefined,
     } as SessionRecord;
     d.state.set(sid, rec);
-    changed = true;
+    changed.add(sid);
   }
   for (const r of d.state.all()) {
-    if (r.detected && !r.ended && !alive.has(r.sessionId)) { r.ended = true; r.endedAt = now.toISOString(); changed = true; }
+    if (r.detected && !r.ended && !alive.has(r.sessionId)) { r.ended = true; r.endedAt = now.toISOString(); changed.add(r.sessionId); }
   }
-  return changed;
+  // Con hooks: si quedó en «Trabajando» sin un turno abierto (la app la reabrió, o se perdió el aviso de fin), vuelve a «Te toca».
+  for (const r of d.state.all()) {
+    if (r.detected || r.status !== "In progress" || !r.transcriptPath || r.agent !== "claude") continue;
+    let mtime: number;
+    try { mtime = statSync(r.transcriptPath).mtimeMs; } catch { continue; }
+    if (now.getTime() - mtime < IDLE_GRACE_MS) continue;
+    const k = `${r.transcriptPath}|${mtime}`;
+    let st = idleCache.get(k);
+    if (st === undefined) { st = turnState(tail(r.transcriptPath)); idleCache.set(k, st); if (idleCache.size > 500) idleCache.clear(); }
+    if (st === "idle") { r.status = "In review"; changed.add(r.sessionId); }
+  }
+  return [...changed];
 }

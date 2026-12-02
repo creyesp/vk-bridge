@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseProcs, transcriptInfo, detectSessions } from "../../src/agent/detect.ts";
+import { parseProcs, transcriptInfo, detectSessions as detectList } from "../../src/agent/detect.ts";
+const detectSessions = (d: Parameters<typeof detectList>[0]) => detectList(d).length > 0;
 import { State } from "../../src/state.ts";
 
 const A = "e664865a-bd6e-447b-a56f-12b2f639a060", B = "81a8005f-4b8e-4dbf-a094-b25da6ababa8", C = "0dd62514-0000-4000-8000-000000000000";
@@ -88,4 +89,41 @@ test("detectSessions: no toca las sesiones que ya avisan por hooks ni registra l
   // Si ese proceso sin hooks se cierra, una sesión con hooks no se marca terminada por la detección.
   detectSessions(deps(state, root, "", new Date("2026-12-02T12:01:00Z")));
   assert.equal(state.get(A)!.ended, false);
+});
+
+test("turnState: un turno cerrado (end_turn o resumen de fin de turno) es quieta; un pedido o una acción sin respuesta es trabajando", async () => {
+  const { turnState } = await import("../../src/agent/detect.ts");
+  const L = (o: object) => JSON.stringify(o);
+  const end = [L({ type: "assistant", message: { stop_reason: "end_turn", content: [{ type: "text" }] } }), L({ type: "system", subtype: "stop_hook_summary" }), L({ type: "mode" }), L({ type: "cost-state" })];
+  assert.equal(turnState(end), "idle");
+  assert.equal(turnState([...end, L({ type: "user", message: { content: "seguí" } })]), "working");
+  assert.equal(turnState([L({ type: "assistant", message: { stop_reason: "tool_use", content: [{ type: "tool_use" }] } })]), "working");
+  assert.equal(turnState([L({ type: "user", message: { content: [{ type: "tool_result" }] } })]), "working");
+  assert.equal(turnState([L({ type: "user", isMeta: true, message: { content: "x" } }), L({ type: "system", subtype: "turn_duration" })]), "idle");
+  assert.equal(turnState([L({ type: "mode" })]), undefined);
+});
+
+test("detectSessions: una sesión con hooks que quedó en Trabajando sin turno abierto vuelve a Te toca", () => {
+  const { root, tp, state } = env();
+  writeFileSync(tp, [
+    line({ type: "user", timestamp: "2026-11-25T19:00:00Z", message: { content: "hacé x" } }),
+    line({ type: "assistant", timestamp: "2026-11-25T19:13:04Z", message: { stop_reason: "end_turn", content: [{ type: "text" }] } }),
+    line({ type: "system", subtype: "stop_hook_summary", timestamp: "2026-11-25T19:13:06Z" }),
+    line({ type: "bridge-session" }),
+  ].join("\n") + "\n");
+  utimesSync(tp, new Date("2026-12-02T13:58:38Z"), new Date("2026-12-02T13:58:38Z"));
+  state.set(A, { sessionId: A, agent: "claude", cwd: "/y", project: "y", title: "con hooks", titleGeneric: false, status: "In progress",
+    ended: false, updatedAt: "2026-12-02T13:58:38.879Z", createdAt: "t", archived: false, engaged: true, messages: [], socket: "/s", transcriptPath: tp } as any);
+  const ps = ` 1 /usr/bin/claude --resume=${A}`;
+  // Recién movida: todavía no se toca.
+  assert.equal(detectSessions(deps(state, root, ps, new Date("2026-12-02T13:59:00Z"))), false);
+  assert.equal(detectSessions(deps(state, root, ps, new Date("2026-12-02T14:10:00Z"))), true);
+  assert.equal(state.get(A)!.status, "In review");
+  assert.equal(state.get(A)!.updatedAt, "2026-12-02T13:58:38.879Z"); // no la hace parecer más nueva
+  // Con un pedido abierto sigue trabajando.
+  state.get(A)!.status = "In progress";
+  writeFileSync(tp, line({ type: "user", timestamp: "2026-12-02T14:00:00Z", message: { content: "otra cosa" } }) + "\n");
+  utimesSync(tp, new Date("2026-12-02T14:00:00Z"), new Date("2026-12-02T14:00:00Z"));
+  assert.equal(detectSessions(deps(state, root, ps, new Date("2026-12-02T14:20:00Z"))), false);
+  assert.equal(state.get(A)!.status, "In progress");
 });

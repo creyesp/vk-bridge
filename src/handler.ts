@@ -25,7 +25,7 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
     rec = {
       sessionId: sid, agent: e.agent, cwd: e.cwd, project: d.resolveProjectName(e.cwd),
       title: titleFor({ agent: e.agent, session_title: e.session_title, prompt: e.prompt, session_id: sid }),
-      titleGeneric: !meaningfulText(e.session_title) && !meaningfulText(e.prompt), status: target ?? "In progress",
+      titleGeneric: !meaningfulText(e.session_title) && !meaningfulText(e.prompt), status: target ?? "In review",
       branch: d.branchOf(e.cwd), origin: originOf(e), ended: false,
       updatedAt: now, createdAt: now, archived: false, engaged: false, messages: [],
     } satisfies SessionRecord;
@@ -36,6 +36,8 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
   if (e.env.messagingToken) rec.token = e.env.messagingToken;
   if (e.transcript_path && !e.agent_id) rec.transcriptPath = e.transcript_path;
   if (e.hook_event_name === "SessionStart") {
+    // Una terminada que se vuelve a abrir queda esperándote; las demás conservan su columna.
+    if (rec.status === "Done") { rec.status = "In review"; rec.updatedAt = now; }
     rec.ended = false; rec.endedAt = undefined;
     rec.branch = d.branchOf(e.cwd) ?? rec.branch;
     rec.origin = originOf(e) ?? rec.origin;

@@ -126,9 +126,10 @@ const scan = () => {
   execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (err, out) => {
     if (err) return;
     try {
-      if (!detectSessions({ state, roots, ps: () => out, now: () => new Date(), resolveProjectName: deps.resolveProjectName, branchOf: deps.branchOf })) return;
+      const changed = detectSessions({ state, roots, ps: () => out, now: () => new Date(), resolveProjectName: deps.resolveProjectName, branchOf: deps.branchOf });
+      if (!changed.length) return;
       state.save();
-      for (const r of state.all()) if (r.detected) link?.push(publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
+      for (const sid of changed) { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); }
       syncSoon();
     } catch (e) { log(`detección: ${(e as Error).message}`); }
   });
