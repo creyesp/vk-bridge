@@ -26,6 +26,8 @@
   html, body { height: 100%; }
   body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink);
          display: grid; grid-template-columns: 56px 272px 1fr; overflow: hidden; }
+  body.noside { grid-template-columns: 56px 1fr; } body.noside > aside { display: none; }
+  .rail .rbtn.rnew { display: none; } body.noside .rail .rbtn.rnew { display: grid; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   input, textarea { font: inherit; color: var(--ink); }
   svg { width: 16px; height: 16px; flex: none; }
@@ -333,7 +335,7 @@
   .card .mnote { font-size: 12.5px; color: var(--waiting); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
-  @media (max-width: 900px) { body { grid-template-columns: 56px 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { body { grid-template-columns: 56px 1fr; } aside { display: none; } .rail .rbtn.rnew { display: grid; } .board { grid-template-columns: 1fr; } }
   #newForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
 
   /* Conversación */
@@ -445,6 +447,8 @@
     <button class="rbtn" data-v="activity" title="Actividad"></button>
   </div>
   <div class="grow"></div>
+  <button class="rbtn rnew" id="railNew" type="button" title="Nueva sesión"></button>
+  <button class="rbtn" id="sideBtn" type="button"></button>
   <button class="rbtn" id="mToggle" type="button"></button>
   <button class="rbtn" id="themeBtn" type="button"></button>
 </nav>
@@ -486,12 +490,13 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  panel: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6.2 2.5v11"/>',
   folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
   folderadd: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M8 7.3v3.4M6.3 9h3.4"/>',
   dotq: '<circle cx="8" cy="8" r="3"/>',
@@ -1853,6 +1858,9 @@ function render(force) {
   if (!data) return;
   for (const b of $("#viewSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
   $("#viewTitle").textContent = VIEW_TITLES[state.view] ?? "Tablero";
+  const side = sideVisible(state.view, JSON.parse(localStorage.getItem("vkb:side") || "{}"));
+  document.body.classList.toggle("noside", !side);
+  $("#sideBtn").classList.toggle("on", side); $("#sideBtn").title = side ? "Ocultar el panel de sesiones" : "Mostrar el panel de sesiones";
   $("#sideTitle").textContent = wsName(state.ws);
   renderWorkspace();
   renderSide();
@@ -2010,6 +2018,16 @@ $("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.datas
 for (const b of $("#viewSeg").children) b.append(svg(`v${b.dataset.v}`));
 $("#newBtn").append(svg("plus"), el("span", null, "Nueva sesión"));
 $("#folderBtn").append(svg("folderadd"));
+// El panel de sesiones: según la vista (sideVisible), con un botón en el riel que lo muestra u oculta en esta vista.
+$("#sideBtn").append(svg("panel"));
+$("#railNew").append(svg("plus"));
+$("#railNew").onclick = () => openNew();
+$("#sideBtn").onclick = () => {
+  const prefs = JSON.parse(localStorage.getItem("vkb:side") || "{}");
+  prefs[state.view] = !sideVisible(state.view, prefs);
+  localStorage.setItem("vkb:side", JSON.stringify(prefs));
+  render(false);
+};
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
 const VIEW_TITLES = { board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */

@@ -149,3 +149,10 @@ export function sideGroups(cards, folders, ws, compare) {
     projects: sessionTree(rest, compare),
   };
 }
+
+/** Las vistas donde el panel de sesiones ayuda a moverse; en las de resumen (Historial, Actividad) queda oculto. */
+const SIDE_BY_VIEW = { board: true, list: true, coord: true, history: false, activity: false };
+/** Si se ve el panel de sesiones en una vista: lo que eligió la persona para esa vista, si no el de la vista. */
+export function sideVisible(view, prefs) {
+  return typeof prefs?.[view] === "boolean" ? prefs[view] : SIDE_BY_VIEW[view] ?? true;
+}

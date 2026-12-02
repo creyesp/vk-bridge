@@ -64,7 +64,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 ### Diseño de la pantalla
 
 - **Riel de íconos a la izquierda:** arriba, el workspace (su inicial; un click lo cambia) y las vistas Tablero, Lista, Coordinadoras, Historial y Actividad; abajo, las máquinas (con un punto rojo si alguna está sin conexión; un click abre el panel para cambiar Presente o Fuera) y el modo claro u oscuro.
-- **Panel de sesiones:** el nombre del workspace, «+ Nueva sesión» y las sesiones por proyecto.
+- **Panel de sesiones:** el nombre del workspace, «+ Nueva sesión» y las sesiones por proyecto. Se ve en Tablero, Lista y Coordinadoras, y no en Historial ni Actividad; el botón del riel lo muestra u oculta en la vista donde estás, y se recuerda. Oculto, el riel suma un «+» para crear una sesión.
 - **Claro u oscuro:** arranca con el del sistema y recuerda lo que elijas.
 
 ### Workspaces

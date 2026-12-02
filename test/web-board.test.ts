@@ -140,3 +140,10 @@ test("sideGroups: las carpetas del workspace primero, con sus sesiones y las hij
   assert.deepEqual(g.folders.map((f) => [f.folder.name, f.items.map((i) => [i.card.sessionId, i.depth])]), [["Clientes", [["a", 0], ["hija", 1]]], ["Vacía", []]]);
   assert.deepEqual(g.projects.map((p) => [p.project, p.items.map((i) => i.card.sessionId)]), [["dl", ["d"]], ["os", ["b", "x"]]]); // la carpeta de otro workspace no cuenta
 });
+
+test("sideVisible: el panel de sesiones se ve donde ayuda a moverse; lo elegido por vista le gana", async () => {
+  const { sideVisible } = await import("../src/web/board.js");
+  assert.deepEqual(["board", "list", "coord", "history", "activity"].map((v) => sideVisible(v, {})), [true, true, true, false, false]);
+  assert.equal(sideVisible("history", { history: true }), true);
+  assert.equal(sideVisible("board", { board: false }), false);
+});
