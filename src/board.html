@@ -12,24 +12,48 @@
     --working: #8a6a2f; --yours: #2f6fe4; --done: #2f8a57; --waiting: #7a52c7; --error: #c93a3a; --accent: #1d1d1b;
     --body: #2f2e2b; --strong: #000000; --link: #2563d4; --code-ink: #b23c17; --code-bg: #f5ede8; --code-line: #ecdcd2; --user-bg: #eef3fd; --user-line: #d9e5fb; --quote: #c9c7c0;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
+  /* Modo oscuro: el del sistema, salvo que se elija otro con el botón del riel (data-theme en <html>). */
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
+            --line: #2b2b2a; --hover: #262626; --chip: #1e1e1e; --shadow: 0 0 0 1px var(--line);
+            --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --waiting: #b294f5; --error: #f07171; --accent: #e9e9e6;
+            --body: #d3d2cd; --strong: #ffffff; --link: #7fb0ff; --code-ink: #f0a582; --code-bg: #2a2320; --code-line: #3a2f2a; --user-bg: #1f2938; --user-line: #2c3a50; --quote: #4a4a47; } }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
             --line: #2b2b2a; --hover: #262626; --chip: #1e1e1e; --shadow: 0 0 0 1px var(--line);
             --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --waiting: #b294f5; --error: #f07171; --accent: #e9e9e6;
             --body: #d3d2cd; --strong: #ffffff; --link: #7fb0ff; --code-ink: #f0a582; --code-bg: #2a2320; --code-line: #3a2f2a; --user-bg: #1f2938; --user-line: #2c3a50; --quote: #4a4a47; }
-  }
+  :root[data-theme="light"] { color-scheme: light; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink);
-         display: grid; grid-template-columns: 290px 1fr; overflow: hidden; }
+         display: grid; grid-template-columns: 56px 272px 1fr; overflow: hidden; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   input, textarea { font: inherit; color: var(--ink); }
   svg { width: 16px; height: 16px; flex: none; }
 
   /* Barra lateral */
   aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-  .brand { display: flex; align-items: center; gap: 8px; padding: 16px 18px 10px; font-weight: 650; }
-  .brand small { color: var(--muted); font-weight: 400; }
+  /* Riel de íconos */
+  .rail { background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 12px; min-height: 0; }
+  .rail .rbtn { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); position: relative; }
+  .rail .rbtn:hover { background: var(--hover); color: var(--ink); }
+  .rail .rbtn.on { background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+  .rail .rbtn svg { width: 20px; height: 20px; }
+  .rail .rsep { width: 24px; height: 1px; background: var(--line); margin: 6px 0; }
+  .rail .grow { flex: 1; }
+  .rail .badge { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 2px var(--rail); }
+  .rail .badge.warn { background: var(--error); }
+  .rail .wsbtn { width: 36px; height: 36px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 10px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 700; font-size: 15px; }
+  .rail .wsbtn:hover { opacity: .85; }
+  /* Panel de sesiones */
+  .side-top { display: flex; align-items: baseline; gap: 8px; padding: 16px 16px 10px; }
+  .side-top h2 { margin: 0; font-size: 16px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side-top .count { color: var(--faint); font-size: 12.5px; }
+  .newsess { display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 9px 12px; border-radius: 10px; background: var(--hover); color: var(--ink); font-weight: 500; text-align: left; }
+  .newsess:hover { background: color-mix(in srgb, var(--ink) 10%, var(--hover)); }
+  .newsess svg { width: 16px; height: 16px; }
+  .mpop { position: fixed; left: 62px; bottom: 12px; width: 300px; z-index: 60; background: var(--popover, var(--panel)); border-radius: 12px; padding: 10px 8px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.28), 0 0 0 1px var(--line); }
+  .mpop h3 { margin: 0 6px 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
   .side-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px 4px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
   .side-scroll { overflow: auto; flex: 1; padding: 0 8px 8px; }
   .group > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-weight: 600; }
@@ -86,7 +110,7 @@
   .col.drop { background: color-mix(in srgb, var(--yours) 8%, transparent); border-radius: 12px; outline: 1.5px dashed color-mix(in srgb, var(--yours) 50%, transparent); outline-offset: 4px; }
   .subhead { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 4px 8px; text-transform: none; }
   .subhead .n { color: var(--faint); font-weight: 400; }
-  .machines { border-top: 1px solid var(--line); padding: 10px 12px 14px; }
+
   .mrow { display: flex; align-items: center; gap: 8px; padding: 5px 6px; }
   .mrow .mdot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .mrow.on .mdot { background: var(--done); }
@@ -299,7 +323,7 @@
   .card .mnote { font-size: 12.5px; color: var(--waiting); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
-  @media (max-width: 900px) { body { grid-template-columns: 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { body { grid-template-columns: 56px 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
   #newForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
 
   /* Conversación */
@@ -401,23 +425,30 @@
 </style>
 </head>
 <body>
-<aside>
-  <div class="brand">vk-bridge <small>Claude Code y Codex</small></div>
+<nav class="rail" aria-label="Vistas">
   <button class="wsbtn" id="wsBtn" type="button" title="Cambiar de workspace"></button>
-  <div class="side-head"><span>Sesiones</span><span id="sideCount"></span></div>
-  <nav class="side-scroll" id="side"></nav>
-  <div class="machines">
-    <button class="side-head mtoggle" id="mToggle" type="button" style="padding:0 6px 6px"></button>
-    <div id="machines"></div>
+  <div id="viewSeg" style="display:contents">
+    <button class="rbtn" data-v="board" title="Tablero"></button>
+    <button class="rbtn" data-v="list" title="Lista"></button>
+    <button class="rbtn" data-v="coord" title="Coordinadoras"></button>
+    <button class="rbtn" data-v="history" title="Historial"></button>
+    <button class="rbtn" data-v="activity" title="Actividad"></button>
   </div>
+  <div class="grow"></div>
+  <button class="rbtn" id="mToggle" type="button"></button>
+  <button class="rbtn" id="themeBtn" type="button"></button>
+</nav>
+<div class="mpop" id="mPop" hidden><h3 id="mPopHead">Máquinas</h3><div id="machines"></div></div>
+<aside>
+  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span></div>
+  <button class="newsess" id="newBtn" type="button"></button>
+  <nav class="side-scroll" id="side"></nav>
 </aside>
 <main>
   <div class="top">
-    <h1>Sesiones</h1>
-    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button><button data-v="coord">Coordinadoras</button><button data-v="history">Historial</button><button data-v="activity">Actividad</button></div>
+    <h1 id="viewTitle">Tablero</h1>
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
     <span id="status">…</span>
-    <button class="btn primary" id="newBtn">Nueva sesión</button>
   </div>
   <div class="filters" id="filters"></div>
   <div class="content" id="content"></div>
@@ -451,6 +482,15 @@ import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LA
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  vboard: '<rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/>',
+  vlist: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/>',
+  vcoord: '<circle cx="8" cy="3.5" r="1.8"/><circle cx="3.5" cy="12.5" r="1.8"/><circle cx="12.5" cy="12.5" r="1.8"/><path d="M8 5.3v2.7M8 8 4.6 11M8 8l3.4 3"/>',
+  vhistory: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.3 2.6v2.6h2.6"/><path d="M8 5v3.2l2.2 1.4"/>',
+  vactivity: '<path d="M2.5 13.5h11"/><path d="M4 11V8M7 11V4.5M10 11V7M13 11V5.5"/>',
+  server: '<rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.2"/><path d="M5 4.75h.01M5 11.25h.01"/>',
+  sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+  moon: '<path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8z"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
   expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
   shrink: '<path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5L14 2M6.5 9.5L2 14"/>',
   pin: '<path d="M6 2.5h4l-.6 4 2.1 2.2H4.5l2.1-2.2z"/><path d="M8 8.7V13.5"/>',
@@ -516,7 +556,7 @@ function wsName(id) { return data?.workspaces?.find((w) => w.id === id)?.name ??
 function renderWorkspace() {
   if (data && !data.workspaces?.some((w) => w.id === state.ws)) { state.ws = "main"; localStorage.setItem("vkb:ws", "main"); }
   const b = $("#wsBtn"); const name = wsName(state.ws);
-  b.replaceChildren(el("span", "wsic", name.slice(0, 1).toUpperCase()), el("span", "nm", name), el("span", "chev", "▾"));
+  b.textContent = name.slice(0, 1).toUpperCase(); b.title = `Workspace: ${name} (cambiar)`;
   b.onclick = (e) => { e.stopPropagation(); if (ctxFor === "ws") return closeCtx(); openWsMenu(b); };
 }
 function switchWs(id) {
@@ -541,7 +581,7 @@ function openWsMenu(anchor) {
     }));
   }));
   ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
-  m.style.left = `${anchor.getBoundingClientRect().left}px`;
+  { const r = anchor.getBoundingClientRect(); m.style.left = `${r.right + 8}px`; m.style.top = `${r.top}px`; m.classList.remove("flip"); }
 }
 function wsForm(anchor, kind) {
   closeCtx(); ctxFor = "ws";
@@ -560,7 +600,7 @@ function wsForm(anchor, kind) {
     if (kind === "new") { await refresh(true); switchWs(r.data.workspace.id); } else refresh(true);
   };
   m.append(f); ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
-  m.style.left = `${anchor.getBoundingClientRect().left}px`;
+  { const r = anchor.getBoundingClientRect(); m.style.left = `${r.right + 8}px`; m.style.top = `${r.top}px`; m.classList.remove("flip"); }
   typing = true; input.onblur = () => (typing = false);
   setTimeout(() => { input.focus(); input.select(); }, 0);
 }
@@ -655,14 +695,13 @@ function renderSide() {
 }
 
 function renderMachines() {
-  // Oculto en general: un botón con el resumen («Máquinas · 4 conectadas») lo despliega.
-  const open = localStorage.getItem("vkb:machinesOpen") === "1";
+  // En el riel: un ícono con un punto (rojo si alguna máquina está sin conexión); el panel se abre con un click.
   const on = data.machines.filter((m) => m.connected).length, off = data.machines.length - on;
+  const sum = `${on} conectada${on === 1 ? "" : "s"}${off ? ` · ${off} sin conexión` : ""}`;
   const t = $("#mToggle");
-  t.replaceChildren(el("span", null, "Máquinas"), el("span", "msum", `${on} conectada${on === 1 ? "" : "s"}${off ? ` · ${off} sin conexión` : ""}`), el("span", "chev", open ? "▾" : "▸"));
-  t.classList.toggle("warn", off > 0);
-  t.onclick = () => { localStorage.setItem("vkb:machinesOpen", open ? "0" : "1"); renderMachines(); };
-  $("#machines").hidden = !open;
+  t.replaceChildren(svg("server"), el("span", `badge${off ? " warn" : ""}`));
+  t.title = `Máquinas: ${sum}`;
+  $("#mPopHead").textContent = `Máquinas · ${sum}`;
   $("#machines").replaceChildren(...data.machines.map((m) => {
     const row = el("div", `mrow ${m.connected ? "on" : "off"}`);
     row.title = m.connected ? "conectada" : "desconectada";
@@ -1715,6 +1754,8 @@ document.addEventListener("keydown", (e) => {
 function render(force) {
   if (!data) return;
   for (const b of $("#viewSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
+  $("#viewTitle").textContent = VIEW_TITLES[state.view] ?? "Tablero";
+  $("#sideTitle").textContent = wsName(state.ws);
   renderWorkspace();
   renderSide();
   renderMachines();
@@ -1866,7 +1907,27 @@ $("#newForm").onsubmit = async (e) => {
   go.disabled = false; go.textContent = dlg.draft || dlg.parent ? "Crear sesión" : "Crear";
 };
 
-$("#viewSeg").onclick = (e) => { const v = e.target.dataset?.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };
+$("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };
+// El riel: un ícono por vista, «+ Nueva sesión» en el panel y el botón de tema.
+for (const b of $("#viewSeg").children) b.append(svg(`v${b.dataset.v}`));
+$("#newBtn").append(svg("plus"), el("span", null, "Nueva sesión"));
+const VIEW_TITLES = { board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad" };
+/** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */
+function applyTheme() {
+  const t = localStorage.getItem("vkb:theme");
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  const b = $("#themeBtn"); b.replaceChildren(svg(dark ? "sun" : "moon")); b.title = dark ? "Modo claro" : "Modo oscuro";
+}
+$("#themeBtn").onclick = () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  localStorage.setItem("vkb:theme", dark ? "light" : "dark"); applyTheme();
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+applyTheme();
+// Las máquinas: un panel flotante que se abre desde el riel.
+$("#mToggle").onclick = (e) => { e.stopPropagation(); $("#mPop").hidden = !$("#mPop").hidden; };
+document.addEventListener("pointerdown", (e) => { if (!$("#mPop").hidden && !e.target.closest?.("#mPop, #mToggle")) $("#mPop").hidden = true; });
 $("#q").oninput = (e) => { state.q = e.target.value; render(false); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel && !typing) select(""); });
 // Un click afuera del panel lo cierra, para ver lo que tapaba. Lo que abre otra sesión (tarjeta, fila, barra

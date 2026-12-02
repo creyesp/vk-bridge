@@ -37,7 +37,6 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
-- **Máquinas:** el panel de abajo de la barra lateral queda plegado con un resumen («4 conectadas»); un click lo abre para cambiar Presente o Fuera.
 - **Pantalla completa:** el botón al lado de la cruz (o ⇧F) agranda el panel de la sesión a toda la ventana; se recuerda para la próxima.
 - **Cerrar el panel:** con la cruz, con Esc o con un click afuera. Un click en otra sesión (tarjeta, fila o barra lateral) la abre en su lugar. El borrador del mensaje queda guardado.
 - **El cuadro de cierre de la app** (lo que quedó hecho, la pregunta y sus botones) aparece debajo de la lista de tareas. Cada botón le manda su respuesta a la sesión; los de la app, como «Hacer commit», le mandan el pedido escrito. Desaparece cuando le escribís a la sesión.
@@ -61,6 +60,12 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Su tarjeta dice «↳ <madre>», y el panel enlaza la madre y las hijas.
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
+
+### Diseño de la pantalla
+
+- **Riel de íconos a la izquierda:** arriba, el workspace (su inicial; un click lo cambia) y las vistas Tablero, Lista, Coordinadoras, Historial y Actividad; abajo, las máquinas (con un punto rojo si alguna está sin conexión; un click abre el panel para cambiar Presente o Fuera) y el modo claro u oscuro.
+- **Panel de sesiones:** el nombre del workspace, «+ Nueva sesión» y las sesiones por proyecto.
+- **Claro u oscuro:** arranca con el del sistema y recuerda lo que elijas.
 
 ### Workspaces
 
