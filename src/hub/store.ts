@@ -34,7 +34,12 @@ export type Draft = {
 };
 export type DraftInput = { id?: string; title?: string; prompt: string; machine: string; cwd: string; model?: string; permissionMode?: string; parent?: { machine: string; sessionId: string }; workspace?: string };
 type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft>; deleted: Record<string, string>;
-  workspaces: Workspace[]; accountWorkspace: Record<string, string>; projectWorkspace: Record<string, string>; folders: Folder[] };
+  workspaces: Workspace[]; accountWorkspace: Record<string, string>; projectWorkspace: Record<string, string>; folders: Folder[]; schedules: Record<string, Schedule[]> };
+/** Una tarea programada local de una máquina (lo que manda el agente, sin prompt ni carpetas). */
+export type Schedule = { id: string; name: string; description: string; cron: string; enabled: boolean; lastRunAt?: string; profile: string };
+/** La tarea con su máquina, su workspace (el de su última ejecución) y sus ejecuciones, de la más nueva a la más vieja. */
+export type ScheduleView = Schedule & { machine: string; workspace: string; runs: HubSession[] };
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
@@ -62,7 +67,7 @@ export class HubStore {
   private constructor(path: string) {
     this.path = path;
     this.machinesPath = join(dirname(path), "hub-machines.json");
-    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {}, workspaces: [{ id: MAIN_WORKSPACE, name: "Principal" }], accountWorkspace: {}, projectWorkspace: {}, folders: [] });
+    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {}, workspaces: [{ id: MAIN_WORKSPACE, name: "Principal" }], accountWorkspace: {}, projectWorkspace: {}, folders: [], schedules: {} });
     this.rows = readJson<{ machines: MachineRow[] }>(this.machinesPath, { machines: [] }).machines;
   }
   static load(path: string): HubStore { return new HubStore(path); }
@@ -310,6 +315,25 @@ export class HubStore {
     delete s.archivedAt;
     this.save();
     return true;
+  }
+  /** Reemplaza las tareas programadas de la máquina; descarta lo que no tiene forma de tarea. Devuelve cuántas quedaron. */
+  setSchedules(machine: string, list: unknown[]): number {
+    const out: Schedule[] = [];
+    for (const t of list.slice(0, 200) as any[]) {
+      if (typeof t?.id !== "string" || !/^[\w.-]{1,100}$/.test(t.id)) continue;
+      out.push({ id: t.id, name: str(t.name, 200) || t.id, description: str(t.description, 300), cron: str(t.cron, 100), enabled: t.enabled === true,
+        ...(typeof t.lastRunAt === "string" ? { lastRunAt: t.lastRunAt.slice(0, 40) } : {}), profile: str(t.profile, 60) });
+    }
+    if (out.length) this.data.schedules[machine] = out; else delete this.data.schedules[machine];
+    this.save();
+    return out.length;
+  }
+  schedules(): ScheduleView[] {
+    const all = this.sessions();
+    return Object.entries(this.data.schedules).flatMap(([machine, list]) => list.map((t) => {
+      const runs = all.filter((s) => s.machine === machine && s.scheduled === t.id).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return { machine, ...t, workspace: runs[0]?.workspace ?? MAIN_WORKSPACE, runs };
+    }));
   }
   sessions(): HubSession[] { return Object.values(this.data.sessions).map((s) => this.view(s)); }
 

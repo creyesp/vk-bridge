@@ -217,3 +217,23 @@ test("homeFolders: las carpetas recientes de una máquina, una por proyecto, con
     c("mac", "dl", "/u/dl", "2026-12-02T09:00:00Z"), c("linux", "x", "/h/x", "2026-12-02T13:00:00Z")];
   assert.deepEqual(homeFolders(cards, "mac", 5), [{ project: "os", cwd: "/u/os" }, { project: "dl", cwd: "/u/dl" }]);
 });
+
+test("cronText: las formas comunes en palabras, con la zona si la trae; lo demás tal cual", async () => {
+  const { cronText } = await import("../src/web/board.js");
+  assert.equal(cronText("30 8 * * *"), "Todos los días a las 08:30");
+  assert.equal(cronText("0 22 * * 1-5"), "De lunes a viernes a las 22:00");
+  assert.equal(cronText("7 12 * * 1"), "Los lunes a las 12:07");
+  assert.equal(cronText("CRON_TZ=America/Montevideo 24 9 * * 1"), "Los lunes a las 09:24 (America/Montevideo)");
+  assert.equal(cronText("*/15 * * * *"), "*/15 * * * *");
+  assert.equal(cronText(""), "Sin frecuencia");
+});
+
+test("withoutScheduled: el tablero no muestra las ejecuciones de tareas programadas; findCard las encuentra igual", async () => {
+  const { withoutScheduled, findCard } = await import("../src/web/board.js");
+  const a = { machine: "mac", sessionId: "A" }, b = { machine: "mac", sessionId: "B", scheduled: "worklog" }, r = { machine: "mac", sessionId: "R", scheduled: "worklog" };
+  assert.deepEqual(withoutScheduled([a, b]), [a]);
+  const sched = [{ id: "worklog", runs: [r] }];
+  assert.equal(findCard([a, b], sched, "mac/B"), b);
+  assert.equal(findCard([a, b], sched, "mac/R"), r);
+  assert.equal(findCard([a, b], sched, "mac/Z"), undefined);
+});

@@ -5,7 +5,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readBody } from "../agent/server.ts";
 import { answersFor } from "../agent/pending.ts";
-import { boardView, PALETTE, defaultColor } from "../board-view.ts";
+import { boardView, toCard, PALETTE, defaultColor } from "../board-view.ts";
 import { activity } from "../activity.ts";
 import { history } from "../history.ts";
 import { writeSse } from "../sse.ts";
@@ -101,6 +101,10 @@ export async function startHubServer(o: HubServerOpts) {
       if (o.store.isDeleted(m.name, body.sessionId)) return send(res, 200, { ok: true, rows: 0 });
       return send(res, 200, { ok: true, rows: transcripts.setUsage(m.name, body.sessionId, body.rows) });
     }
+    if (url.pathname === "/agent/schedules") {
+      if (!Array.isArray(body.tasks)) return send(res, 400);
+      return send(res, 200, { ok: true, tasks: o.store.setSchedules(m.name, body.tasks) });
+    }
     if (url.pathname === "/agent/ping") return send(res, 200, { ok: true });
     if (url.pathname === "/agent/snapshot") {
       if (!Array.isArray(body.sessions)) return send(res, 400);
@@ -142,6 +146,12 @@ export async function startHubServer(o: HubServerOpts) {
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1", allDone: url.searchParams.get("done") === "all",
         }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt).map((d) => ({ ...d, workspace: o.store.draftWorkspace(d) })),
           workspaces: o.store.workspaces(), accounts: o.store.accounts(), folders: o.store.folders() });
+      }
+      // Las tareas programadas locales de cada máquina, cada una con sus ejecuciones (todas, no solo las de 24 h).
+      if (req.method === "GET" && url.pathname === "/api/schedules") {
+        const ws = url.searchParams.get("workspace");
+        return send(res, 200, { schedules: o.store.schedules().filter((t) => !ws || t.workspace === ws)
+          .map((t) => ({ ...t, runs: t.runs.map((r) => ({ ...toCard(r, o.bus.connected(t.machine)), createdAt: r.createdAt })) })) });
       }
       const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
       if (req.method === "GET" && dm) {

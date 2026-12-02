@@ -12,6 +12,7 @@ import { startAgentServer, deliverToSession } from "./server.ts";
 import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
 import { TranscriptFeed } from "./transcript-feed.ts";
 import { UsageFeed } from "./usage-feed.ts";
+import { readLocalSchedules } from "./schedules.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { listDirs } from "./dirs.ts";
@@ -94,7 +95,7 @@ let feed: TranscriptFeed | undefined;
 let usage: UsageFeed | undefined;
 const link = config.hubUrl && token
   ? new HubLink({ hubUrl: config.hubUrl, token, machine: config.machine, snapshot: () => ({ mode: config.mode, sessions: sessionsNow() }), handle, log,
-      onConnect: async () => { await feed?.connected(); usage?.resend(); void feed?.sync(); },
+      onConnect: async () => { await feed?.connected(); usage?.resend(); sendSchedules(true); void feed?.sync(); },
       onDisconnect: () => feed?.disconnected() })
   : undefined;
 if (link) {
@@ -158,6 +159,17 @@ const importOld = () => {
 };
 setTimeout(importOld, 5_000).unref();
 setInterval(importOld, 10 * 60_000).unref();
+// Las tareas programadas locales de la app (sin prompt ni carpetas): al conectar y cada minuto si cambiaron.
+let sentSchedules = "";
+function sendSchedules(force = false): void {
+  if (!link?.isConnected()) return;
+  let tasks;
+  try { tasks = readLocalSchedules(homedir()); } catch (e) { return log(`tareas programadas: ${(e as Error).message}`); }
+  const j = JSON.stringify(tasks);
+  if (!force && j === sentSchedules) return;
+  void link.request("POST", "/agent/schedules", { tasks }).then((r) => { if (r.ok) sentSchedules = j; }).catch(() => {});
+}
+setInterval(() => sendSchedules(), 60_000).unref();
 const stop = async () => { link?.stop(); await s.close(); process.exit(0); };
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

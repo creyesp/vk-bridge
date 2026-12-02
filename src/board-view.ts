@@ -30,7 +30,7 @@ export function resumeCommand(r: { agent: Agent; cwd: string; sessionId: string;
   return `cd ${shq(r.cwd)} && ${r.agent === "claude" ? "claude --resume" : "codex resume"} ${r.sessionId}`;
 }
 
-function toCard(r: HubSession, connected: boolean): Card {
+export function toCard(r: HubSession, connected: boolean): Card {
   return {
     sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin, cwd: r.cwd,
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,

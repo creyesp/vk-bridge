@@ -152,7 +152,7 @@ export function sideGroups(cards, folders, ws, compare) {
 }
 
 /** Las vistas donde el panel de sesiones ayuda a moverse; en las de resumen (Historial, Actividad) queda oculto. */
-const SIDE_BY_VIEW = { home: true, board: true, list: true, coord: true, history: false, activity: false };
+const SIDE_BY_VIEW = { home: true, board: true, list: true, coord: true, history: false, activity: false, sched: false };
 /** Si se ve el panel de sesiones en una vista: lo que eligió la persona para esa vista, si no el de la vista. */
 export function sideVisible(view, prefs) {
   return typeof prefs?.[view] === "boolean" ? prefs[view] : SIDE_BY_VIEW[view] ?? true;
@@ -208,4 +208,25 @@ export function homeFolders(cards, machine, limit = 8) {
     if (!seen.has(c.project)) seen.set(c.project, c.cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, ""));
   }
   return [...seen].slice(0, limit).map(([project, cwd]) => ({ project, cwd }));
+}
+
+const DAYS = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"];
+/** La frecuencia de una tarea programada en palabras, solo para las formas que no dejan dudas; si no, el cron tal cual. */
+export function cronText(cron) {
+  const s = String(cron ?? "").trim();
+  if (!s) return "Sin frecuencia";
+  const tz = /^CRON_TZ=(\S+)\s+(.*)$/.exec(s);
+  const expr = tz ? tz[2] : s, zone = tz ? ` (${tz[1]})` : "";
+  const m = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-7])$/.exec(expr);
+  if (!m || +m[1] > 59 || +m[2] > 23) return s;
+  const at = `a las ${m[2].padStart(2, "0")}:${m[1].padStart(2, "0")}`;
+  const when = m[3] === "*" ? "Todos los días" : m[3] === "1-5" ? "De lunes a viernes" : `Los ${DAYS[+m[3]]}`;
+  return `${when} ${at}${zone}`;
+}
+/** Las ejecuciones de tareas programadas no van al tablero: tienen su propia vista. */
+export function withoutScheduled(cards) { return cards.filter((c) => !c.scheduled); }
+/** Busca una tarjeta por `máquina/sesión` entre las del tablero y las ejecuciones de las tareas programadas. */
+export function findCard(cards, schedules, sid) {
+  const key = (c) => `${encodeURIComponent(c.machine)}/${encodeURIComponent(c.sessionId)}`;
+  return cards.find((c) => key(c) === sid) ?? (schedules ?? []).flatMap((t) => t.runs ?? []).find((c) => key(c) === sid);
 }

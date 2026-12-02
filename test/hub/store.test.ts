@@ -260,3 +260,29 @@ test("carpetas: se crean por workspace, se renombran, se borran (las sesiones qu
   assert.equal(store.get("mac", "a")!.folder, undefined);
   assert.equal(store.folders().length, 0);
 });
+
+test("tareas programadas: el centro guarda las de cada máquina (solo los campos seguros) y les suma sus ejecuciones", () => {
+  const { dir, store } = fresh();
+  store.addMachine("mac"); store.addMachine("linux");
+  const n = store.setSchedules("mac", [
+    { id: "worklog-daily", name: "Carga de horas", description: "Carga las horas", cron: "30 8 * * *", enabled: true, lastRunAt: "2026-12-02T11:33:00Z", profile: "Claude", prompt: "no", cwd: "/secreto" },
+    { id: "mal id con espacios", name: "x" }, "basura",
+  ]);
+  assert.equal(n, 1);
+  store.applySnapshot("mac", "present", [
+    ses("R1", "2026-12-01T11:40:00Z", { scheduled: "worklog-daily", createdAt: "2026-12-01T11:30:00Z", status: "Done", ended: true }),
+    ses("R2", "2026-12-02T11:40:00Z", { scheduled: "worklog-daily", createdAt: "2026-12-02T11:30:00Z" }),
+    ses("N", T0.toISOString()),
+  ], T0);
+  store.applySnapshot("linux", "present", [ses("L", T0.toISOString(), { scheduled: "worklog-daily" })], T0); // otra máquina: no es de esta tarea
+  const [t, ...rest] = store.schedules();
+  assert.equal(rest.length, 0);
+  assert.deepEqual({ ...t, runs: t.runs.map((r) => r.sessionId) }, {
+    machine: "mac", id: "worklog-daily", name: "Carga de horas", description: "Carga las horas", cron: "30 8 * * *", enabled: true,
+    lastRunAt: "2026-12-02T11:33:00Z", profile: "Claude", workspace: "main", runs: ["R2", "R1"],
+  });
+  assert.ok(!readFileSync(join(dir, "hub-state.json"), "utf8").includes("secreto"));
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).schedules().length, 1); // persiste
+  store.setSchedules("mac", []);
+  assert.deepEqual(store.schedules(), []);
+});

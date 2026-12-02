@@ -419,6 +419,24 @@ test("actividad: suma por día desde las sesiones y conversaciones del centro; v
   } finally { await h.s.close(); }
 });
 
+test("tareas programadas: la máquina manda las suyas y el tablero las ve con sus ejecuciones como tarjetas", async () => {
+  const h = await boot();
+  try {
+    const tok = h.store.addMachine("mac");
+    await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { scheduled: "worklog-daily" }), SES("S2")] });
+    assert.equal((await h.agentPost(tok, "/agent/schedules", { tasks: "no" })).status, 400);
+    const r = await h.agentPost(tok, "/agent/schedules", { tasks: [{ id: "worklog-daily", name: "Carga de horas", description: "", cron: "30 8 * * *", enabled: true, profile: "Claude" }] });
+    assert.equal(r.status, 200);
+    const j = await (await h.board("/api/schedules")).json();
+    assert.equal(j.schedules.length, 1);
+    assert.equal(j.schedules[0].machine, "mac");
+    assert.deepEqual(j.schedules[0].runs.map((c: any) => [c.sessionId, c.machine, c.scheduled]), [["S1", "mac", "worklog-daily"]]);
+    assert.equal(typeof j.schedules[0].runs[0].resume, "string"); // es una tarjeta, se abre igual que las del tablero
+    assert.equal(j.schedules[0].runs[0].createdAt, "2026-11-30T12:00:00Z"); // cuándo arrancó, para listar las ejecuciones
+    assert.equal((await (await h.board("/api/schedules?workspace=otro")).json()).schedules.length, 0);
+  } finally { await h.s.close(); }
+});
+
 test("carpetas de una máquina: el centro se las pide y devuelve la lista que contesta", async () => {
   const h = await boot();
   const tok = h.store.addMachine("mac");

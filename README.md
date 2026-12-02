@@ -117,11 +117,13 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 - **Cada agente carga las conversaciones que ya estaban en la máquina** (las de antes de vk-bridge, o las que se cerraron sin avisar): al arrancar y cada 10 minutos revisa cada `~/.claude*` y suma como terminadas las sesiones interactivas que no conocía (terminal o app, con algún mensaje tuyo), con su título, carpeta y fechas. Después suben su conversación y sus tokens como las demás, así que cuentan en el Historial y en la Actividad.
 - **En el tablero**, la columna Terminadas muestra las de las últimas 24 h; su botón «Últimas 24 h / Todas» muestra todas.
 
-### Sesiones programadas
+### Tareas programadas
 
-- **Una sesión lanzada por una tarea programada de la app** (`~/.claude/scheduled-tasks/…`) se marca sola: su primer mensaje viene de un «scheduled-trigger» y trae el nombre de la tarea. La tarjeta lleva la etiqueta con un reloj y ese nombre, la barra lateral un reloj al lado del título, y el panel «programada: <tarea>».
-- **Filtro «Tipo»** (cuando hay alguna): Normales o Programadas.
-- **Sesiones con loop o cron:** las que tienen un `/loop` (ScheduleWakeup) o un cron (CronCreate sin su CronDelete) prendido, mientras sigan abiertas, llevan la etiqueta «loop» y un ícono de vueltas. El filtro «Tipo» también tiene «Con loop».
+- **Vista «Programadas»** (ícono de calendario en el riel): una tarjeta por cada tarea programada local de la app de Claude, de cada máquina y de cada perfil (`~/Library/Application Support/Claude*/claude-code-sessions/…/scheduled-tasks.json`). Cada tarjeta muestra nombre, descripción (la del `SKILL.md`), «Activa» o «Pausada», la frecuencia en palabras cuando el cron es simple (si no, el cron tal cual; la hora es la de la máquina) y cuántas veces corrió. Al entrar se ven todas sus ejecuciones, no solo las de 24 h, y cada una abre su conversación.
+- **El agente manda solo lo que se muestra:** id, nombre, descripción, cron, si está prendida, la última corrida y el perfil. Nunca el prompt ni las carpetas. Lo manda al conectar y cada minuto si cambió.
+- **Las ejecuciones no van al tablero, la lista, la Home ni la barra lateral:** una tarea programada no termina nunca, así que no tiene sentido como tarjeta del kanban. Se reconocen solas porque su primer mensaje viene de un «scheduled-trigger» con el nombre de la tarea.
+- **Las rutinas en la nube** (claude.ai) todavía no aparecen: no corren en ninguna máquina.
+- **Sesiones con loop o cron:** las que tienen un `/loop` (ScheduleWakeup) o un cron (CronCreate sin su CronDelete) prendido, mientras sigan abiertas, llevan la etiqueta «loop» y un ícono de vueltas, y siguen en el tablero. El filtro «Tipo» separa Normales y Con loop.
 
 ### Sesiones sin hooks
 

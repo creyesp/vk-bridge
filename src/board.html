@@ -266,6 +266,18 @@
   .hsec h3 { margin: 18px 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
   .hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; } .hgrid .card { margin: 0; }
   /* Historial */
+  .sched { max-width: 1100px; }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .scard { text-align: left; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; border-radius: 12px; padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .scard:hover { border-color: var(--muted); } .scard.off { opacity: .7; }
+  .scard .sn, .shead h2 { font-weight: 600; color: var(--ink); } .shead h2 { font-size: 18px; margin: 8px 0 4px; }
+  .sched .sd { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
+  .shead .sd { -webkit-line-clamp: unset; }
+  .sched .sm { font-size: 13px; color: var(--muted); } .sched .sstate { color: var(--faint); } .sched .sstate.on { color: var(--ink); font-weight: 600; }
+  .sched .sf { font-size: 12px; color: var(--faint); }
+  .sback { border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0; } .sback:hover { color: var(--ink); }
+  .sruns { margin-top: 18px; } .sruns h3 { font-size: 14px; display: flex; gap: 8px; } .sruns h3 .n { color: var(--faint); font-weight: 400; }
+  .sruns .hrow { align-items: center; } .sruns .hrow.sel { background: var(--hover); }
   .hist { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 26px; align-items: start; max-width: 1200px; }
   .hist h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; } .hist h2 .n { color: var(--faint); font-weight: 400; font-size: 13px; }
   .hist .pgroup { margin-bottom: 16px; } .hist .pgroup h3 { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 0 0 6px; display: flex; gap: 6px; }
@@ -472,6 +484,7 @@
     <button class="rbtn" data-v="board" title="Tablero"></button>
     <button class="rbtn" data-v="list" title="Lista"></button>
     <button class="rbtn" data-v="coord" title="Coordinadoras"></button>
+    <button class="rbtn" data-v="sched" title="Programadas"></button>
     <button class="rbtn" data-v="history" title="Historial"></button>
     <button class="rbtn" data-v="activity" title="Actividad"></button>
   </div>
@@ -519,7 +532,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects, cronText, withoutScheduled, findCard } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -537,6 +550,7 @@ const ICON = {
   vboard: '<rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/>',
   vlist: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/>',
   vcoord: '<circle cx="8" cy="3.5" r="1.8"/><circle cx="3.5" cy="12.5" r="1.8"/><circle cx="12.5" cy="12.5" r="1.8"/><path d="M8 5.3v2.7M8 8 4.6 11M8 8l3.4 3"/>',
+  vsched: '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/><path d="M8 8.5v2l1.3.8"/>',
   vhistory: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.3 2.6v2.6h2.6"/><path d="M8 5v3.2l2.2 1.4"/>',
   vactivity: '<path d="M2.5 13.5h11"/><path d="M4 11V8M7 11V4.5M10 11V7M13 11V5.5"/>',
   server: '<rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.2"/><path d="M5 4.75h.01M5 11.25h.01"/>',
@@ -599,10 +613,14 @@ function statusOf(c) {
 }
 
 /** Todo lo que se ve es del workspace elegido: tablero, barra lateral, vistas, historial y actividad. */
-function allCards() {
+function boardCards() {
   if (!data) return [];
   return data.columns.flatMap((col) => col.cards.map((c) => ({ ...c, col: col.key }))).filter((c) => inWorkspace(c, state.ws));
 }
+/** Las ejecuciones de tareas programadas no entran al tablero, la lista ni la barra: viven en «Programadas». */
+function allCards() { return withoutScheduled(boardCards()); }
+/** Cualquier sesión abrible por `máquina/sesión`, también una ejecución de una tarea programada. */
+function anyCard(sid) { return sid ? findCard(boardCards(), sched.data?.schedules, sid) : undefined; }
 function wsDrafts() { return (data?.drafts ?? []).filter((d) => inWorkspace(d, state.ws)); }
 function wsName(id) { return data?.workspaces?.find((w) => w.id === id)?.name ?? "Principal"; }
 function renderWorkspace() {
@@ -708,7 +726,7 @@ function visible() {
 }
 function select(sid) {
   // Abrirla la marca como leída.
-  const c = sid && allCards().find((x) => sidOf(x) === sid);
+  const c = anyCard(sid);
   if (c?.unread) { c.unread = false; void post(`/api/sessions/${sid}/meta`, { unread: false }); }
   state.sel = sid;
   history.replaceState(null, "", sid ? `#${sid}` : location.pathname);
@@ -920,7 +938,7 @@ function renderFilters() {
     fgroup("project", "Proyecto", split.shown.map((p) => [p, p, `pc-${colorOf(p)}`]), split.rest.map((p) => [p, p])),
     fgroup("machine", "Máquina", filterMachines(cards, data?.machines ?? [], state.f.machine).map((m) => [m, m])),
     ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
-    ...(cards.some((c) => c.scheduled || c.loop) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["scheduled", "Programadas"], ["loop", "Con loop"]])] : []),
+    ...(cards.some((c) => c.loop) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["loop", "Con loop"]])] : []),
     archBtn(),
     clear,
     ...(state.view === "activity" || state.view === "history" ? [] : [sortBar()]),
@@ -1092,6 +1110,62 @@ function loadHistory() {
   hist.loading = true;
   fetch(`/api/history?${key}`).then((r) => r.json()).then((d) => { hist.data = d; hist.key = key; hist.at = Date.now(); })
     .catch(() => { hist.data = null; }).finally(() => { hist.loading = false; if (state.view === "history") render(false); });
+}
+/* ---------- Programadas ---------- */
+// Las tareas programadas locales de la app, de cada máquina, y sus ejecuciones (todas, no solo las de 24 h).
+const sched = { data: null, key: "", at: 0, loading: false, open: null };
+function loadSchedules(force = false) {
+  const key = state.ws;
+  if (sched.loading || (!force && sched.key === key && Date.now() - sched.at < 30_000)) return;
+  sched.loading = true;
+  fetch(`/api/schedules?workspace=${encodeURIComponent(key)}`).then((r) => r.json()).then((d) => { sched.data = d; sched.key = key; sched.at = Date.now(); })
+    .catch(() => { sched.data = null; }).finally(() => { sched.loading = false; if (state.view === "sched") render(false); });
+}
+const schedKey = (t) => `${t.machine}/${t.id}`;
+function renderSchedules() {
+  loadSchedules();
+  const list = sched.data?.schedules ?? [];
+  const box = el("div", "sched");
+  if (!sched.data) { box.append(el("div", "empty", sched.loading ? "Buscando las tareas programadas…" : "No se pudieron traer las tareas programadas.")); return box; }
+  const t = sched.open && list.find((x) => schedKey(x) === sched.open);
+  if (!t) {
+    if (!list.length) box.append(el("div", "empty", "No hay tareas programadas en este workspace. Se crean desde la app de Claude (Tareas programadas) y aparecen acá solas."));
+    const grid = el("div", "sgrid");
+    for (const x of list) {
+      const card = el("button", `scard${x.enabled ? "" : " off"}`);
+      card.append(el("div", "sn", x.name));
+      if (x.description) card.append(el("div", "sd", x.description));
+      const meta = el("div", "sm");
+      meta.append(el("span", `sstate${x.enabled ? " on" : ""}`, x.enabled ? "Activa" : "Pausada"), el("span", null, ` · ${cronText(x.cron)}`));
+      card.append(meta, el("div", "sf", `${x.machine}${x.profile && x.profile !== "Claude" ? ` · ${x.profile}` : ""} · ${x.runs.length ? `${x.runs.length} ejecuci${x.runs.length === 1 ? "ón" : "ones"}, la última ${ago(x.runs[0].createdAt ?? x.runs[0].updatedAt)}` : "sin ejecuciones todavía"}`));
+      card.onclick = () => { sched.open = schedKey(x); render(false); };
+      grid.append(card);
+    }
+    box.append(grid);
+    return box;
+  }
+  const back = el("button", "sback", "← Programadas"); back.onclick = () => { sched.open = null; render(false); };
+  const head = el("div", "shead");
+  head.append(back, el("h2", null, t.name));
+  if (t.description) head.append(el("p", "sd", t.description));
+  const meta = el("div", "sm");
+  meta.append(el("span", `sstate${t.enabled ? " on" : ""}`, t.enabled ? "Activa" : "Pausada"), el("span", null, ` · ${cronText(t.cron)} · solo en ${t.machine}${t.profile && t.profile !== "Claude" ? ` (${t.profile})` : ""}`));
+  head.append(meta);
+  if (t.cron && cronText(t.cron) !== t.cron) head.append(el("div", "sf", `cron: ${t.cron}`));
+  box.append(head);
+  const runs = el("section", "sruns");
+  const h = el("h3"); h.append(el("span", null, "Ejecuciones"), el("span", "n", String(t.runs.length))); runs.append(h);
+  if (!t.runs.length) runs.append(el("div", "empty", "Todavía no corrió (o corrió antes de que esta máquina estuviera en el tablero)."));
+  for (const c of t.runs) {
+    const st = statusOf(c);
+    const row = el("button", `hrow pc-${colorOf(c.project)}${sidOf(c) === state.sel ? " sel" : ""}`);
+    const when = new Date(c.createdAt ?? c.updatedAt);
+    row.append(el("span", "pdot"), el("span", "t", `${when.toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" })} ${hhmmOf(c.createdAt ?? c.updatedAt)} · ${cleanTitle(c.title)}`), el("span", `stpill ${st.cls}`, st.text));
+    row.onclick = () => select(sidOf(c));
+    runs.append(row);
+  }
+  box.append(runs);
+  return box;
 }
 const hhmmOf = (iso) => new Date(iso).toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" });
 function renderHistory(cards) {
@@ -1850,7 +1924,7 @@ const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${M
 
 function renderDrawer(keepComposer) {
   const d = $("#drawer");
-  const c = allCards().find((x) => sidOf(x) === state.sel);
+  const c = anyCard(state.sel);
   if (!c && pendingNew && pendingNew.sid === state.sel && Date.now() - pendingNew.at < 120_000) {
     // Recién creada: todavía no hizo su primer prompt.
     const w = el("div", "dbody");
@@ -2029,10 +2103,10 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  $("#filters").style.display = state.view === "home" ? "none" : "";
+  $("#filters").style.display = state.view === "home" || state.view === "sched" ? "none" : "";
   // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
-  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : renderBoard(cards);
+  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);
   if (force || !typing) renderDrawer();
@@ -2202,7 +2276,7 @@ $("#sideBtn").onclick = () => {
   render(false);
 };
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
-const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad" };
+const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */
 function applyTheme() {
   const t = localStorage.getItem("vkb:theme");
