@@ -2,6 +2,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, rea
 import { join } from "node:path";
 import { IMAGE_TYPES } from "../transcript.ts";
 import { summarize, type Summary } from "../activity.ts";
+import type { UsageRow } from "../usage.ts";
+
+const HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/;
+const MODEL = /^[A-Za-z0-9._:<>\[\]-]{1,80}$/;
+export const USAGE_MAX_ROWS = 50_000;
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+/** Una fila de uso con la forma esperada, o undefined. */
+function cleanUsage(r: any): UsageRow | undefined {
+  if (!r || typeof r !== "object" || typeof r.hour !== "string" || !HOUR.test(r.hour) || typeof r.model !== "string" || !MODEL.test(r.model)) return undefined;
+  return { hour: r.hour, model: r.model, input: num(r.input), output: num(r.output), write5m: num(r.write5m), write1h: num(r.write1h), read: num(r.read) };
+}
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** Nombre de máquina: el mismo formato que acepta el store (con puntos), pero nunca «.» ni «..». */
@@ -40,6 +51,22 @@ export class TranscriptStore {
     const s = summarize(this.read(machine, sessionId, 0, Number.MAX_SAFE_INTEGER).entries as { kind?: string; at?: string }[]);
     this.sums.set(k, { total, s });
     return s;
+  }
+
+  /** Reemplaza el uso de la sesión (la máquina manda siempre el total). Devuelve cuántas filas quedaron. */
+  setUsage(machine: string, sessionId: string, rows: unknown[]): number {
+    check(machine, sessionId);
+    const clean = rows.slice(0, USAGE_MAX_ROWS).map(cleanUsage).filter((r): r is UsageRow => !!r);
+    mkdirSync(this.tdir(machine), { recursive: true, mode: 0o700 });
+    write600(join(this.tdir(machine), `${sessionId}.usage.json`), JSON.stringify(clean));
+    return clean.length;
+  }
+
+  usage(machine: string, sessionId: string): UsageRow[] {
+    if (!MACHINE.test(machine) || !ID.test(sessionId)) return [];
+    const p = join(this.tdir(machine), `${sessionId}.usage.json`);
+    if (!existsSync(p)) return [];
+    try { const j = JSON.parse(readFileSync(p, "utf8")); return Array.isArray(j) ? j.map(cleanUsage).filter((r): r is UsageRow => !!r) : []; } catch { return []; }
   }
 
   private tdir(m: string) { return join(this.dir, "hub-transcripts", m); }

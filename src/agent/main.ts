@@ -11,6 +11,7 @@ import { PendingRegistry } from "./pending.ts";
 import { startAgentServer, deliverToSession } from "./server.ts";
 import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
 import { TranscriptFeed } from "./transcript-feed.ts";
+import { UsageFeed } from "./usage-feed.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { listDirs } from "./dirs.ts";
@@ -85,9 +86,10 @@ const roots = [...new Set([
 
 const token = readAgentToken(dir);
 let feed: TranscriptFeed | undefined;
+let usage: UsageFeed | undefined;
 const link = config.hubUrl && token
   ? new HubLink({ hubUrl: config.hubUrl, token, machine: config.machine, snapshot: () => ({ mode: config.mode, sessions: sessionsNow() }), handle, log,
-      onConnect: async () => { await feed?.connected(); void feed?.sync(); },
+      onConnect: async () => { await feed?.connected(); usage?.resend(); void feed?.sync(); },
       onDisconnect: () => feed?.disconnected() })
   : undefined;
 if (link) {
@@ -101,10 +103,11 @@ if (link) {
       return { status: r.status, bytes: Number(j.bytes) || 0 };
     },
   });
+  usage = new UsageFeed({ state, log, post: async (b) => (await link.request("POST", "/agent/usage", b)).status });
   setInterval(() => {
     // Si al conectar no se pudieron pedir los cursores, se reintenta acá.
     if (link.isConnected() && !feed!.ready()) void feed!.connected().catch((e) => log(`conversación: ${(e as Error).message}`));
-    void feed!.sync();
+    void feed!.sync().then(() => { if (link.isConnected()) return usage!.sync(); });
   }, 3000).unref();
 }
 let soon: NodeJS.Timeout | undefined;

@@ -92,6 +92,10 @@ export async function startHubServer(o: HubServerOpts) {
       const r = transcripts.append(m.name, body.sessionId, { fromBytes: body.fromBytes, toBytes: body.toBytes, entries: body.entries, images: body.images ?? [], reset: body.reset === true });
       return send(res, r.ok ? 200 : 409, r);
     }
+    if (url.pathname === "/agent/usage") {
+      if (typeof body.sessionId !== "string" || !SID.test(body.sessionId) || !Array.isArray(body.rows)) return send(res, 400);
+      return send(res, 200, { ok: true, rows: transcripts.setUsage(m.name, body.sessionId, body.rows) });
+    }
     if (url.pathname === "/agent/ping") return send(res, 200, { ok: true });
     if (url.pathname === "/agent/snapshot") {
       if (!Array.isArray(body.sessions)) return send(res, 400);
@@ -145,7 +149,7 @@ export async function startHubServer(o: HubServerOpts) {
         if (!Number.isInteger(days) || days < 1 || days > 90) return send(res, 400, { error: "días" });
         try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { return send(res, 400, { error: "zona horaria" }); }
         const list = o.store.sessions().filter((r) => r.engaged).map((r) => ({
-          project: r.project, machine: r.machine, createdAt: r.createdAt, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId),
+          project: r.project, machine: r.machine, createdAt: r.createdAt, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId), usage: transcripts.usage(r.machine, r.sessionId),
         }));
         const saved = o.store.projectColors();
         const colors = Object.fromEntries([...new Set(list.map((x) => x.project))].map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));

@@ -10,19 +10,35 @@ export function fmtDuration(ms) {
 }
 
 /** Los proyectos con horas en el período, de mayor a menor: es el orden de la leyenda y de los segmentos. */
-export function projectTotals(days) {
+export function projectTotals(days, key = "byProject") {
   const t = new Map();
-  for (const d of days) for (const [p, ms] of Object.entries(d.byProject ?? {})) t.set(p, (t.get(p) ?? 0) + ms);
+  for (const d of days) for (const [p, ms] of Object.entries(d[key] ?? {})) t.set(p, (t.get(p) ?? 0) + ms);
   return [...t].map(([project, ms]) => ({ project, ms })).sort((a, b) => b.ms - a.ms || a.project.localeCompare(b.project));
 }
 
-/** Barras apiladas por día: segmentos en el orden de los totales y el máximo para la escala. */
-export function stacks(days) {
-  const order = projectTotals(days).map((x) => x.project);
+/** Barras apiladas por día: segmentos en el orden de los totales y el máximo para la escala. Sirve para horas y para costo. */
+export function stacks(days, key = "byProject", totalKey = "activeMs") {
+  const order = projectTotals(days, key).map((x) => x.project);
   return {
-    max: Math.max(0, ...days.map((d) => d.activeMs)),
-    days: days.map((d) => ({ date: d.date, total: d.activeMs, segments: order.filter((p) => d.byProject?.[p]).map((p) => ({ project: p, ms: d.byProject[p] })) })),
+    max: Math.max(0, ...days.map((d) => d[totalKey] ?? 0)),
+    days: days.map((d) => ({ date: d.date, total: d[totalKey] ?? 0, segments: order.filter((p) => d[key]?.[p]).map((p) => ({ project: p, ms: d[key][p] })) })),
   };
+}
+
+const dec = (v, digits) => v.toFixed(digits).replace(".", ",");
+/** «950», «12 k», «1,3 M», «2,4 B». */
+export function fmtTokens(n) {
+  if (n < 1000) return String(Math.round(n));
+  if (n < 1e6) return `${Math.round(n / 1e3)} k`;
+  if (n < 1e9) return `${dec(n / 1e6, 1)} M`;
+  return `${dec(n / 1e9, 1)} B`;
+}
+/** «US$ 12,35»; desde mil, sin centavos y con punto de miles. */
+export function fmtUsd(v) {
+  if (!v) return "US$ 0";
+  if (v < 0.01) return "< US$ 0,01";
+  if (v < 1000) return `US$ ${dec(v, 2)}`;
+  return `US$ ${Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 }
 
 /** Etiquetas del eje: el primer día, el último y uno por semana, salvo si queda pegado al último. */

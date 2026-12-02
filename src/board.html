@@ -341,7 +341,7 @@
 import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
-import { fmtDuration, projectTotals, stacks, axisLabels } from "/web/activity-view.js";
+import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
 import { dropAction, yoursKind } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
@@ -602,6 +602,23 @@ function plotEl(days, height, max, segsOf, tipOf, fmtTick) {
   const ax = el("div", "xaxis"); for (const l of axisLabels(days.map((d) => d.date))) ax.append(el("span", null, l));
   const w = el("div"); w.append(plot, ax); return w;
 }
+/** Tokens y costo por modelo, con la caché aparte: es donde se ve qué modelo pesa. */
+function modelTable(d) {
+  const c = el("div", "chart");
+  c.append(el("h3", null, "Por modelo"), el("div", "sub", "Entrada, salida (incluye el razonamiento), escritura y lectura de caché, en el período."));
+  const t = el("table", "act-table"); const hr = el("tr");
+  for (const h of ["Modelo", "Entrada", "Salida", "Escritura de caché", "Lectura de caché", "Costo estimado"]) hr.append(el("th", null, h));
+  t.append(hr);
+  for (const m of d.byModel ?? []) {
+    const tr = el("tr");
+    tr.append(el("td", null, m.model), el("td", null, fmtTokens(m.input)), el("td", null, fmtTokens(m.output)), el("td", null, fmtTokens(m.write5m + m.write1h)), el("td", null, fmtTokens(m.read)), el("td", null, m.cost === null ? "sin precio" : fmtUsd(m.cost)));
+    t.append(tr);
+  }
+  if (!(d.byModel ?? []).length) { const tr = el("tr"); const td = el("td", null, "Sin tokens registrados en el período."); td.colSpan = 6; tr.append(td); t.append(tr); }
+  c.append(t);
+  if (d.totals.unpricedTokens) c.append(el("div", "sub", `${fmtTokens(d.totals.unpricedTokens)} tokens de modelos sin precio conocido no suman al costo.`));
+  return c;
+}
 function renderActivity() {
   loadActivity();
   const box = el("div", "act");
@@ -617,14 +634,15 @@ function renderActivity() {
   const tile = (v, k) => { const t = el("div", "tile"); t.append(el("div", "v", v), el("div", "k", k)); return t; };
   tiles.append(tile(String(d.totals.sessions), "sesiones con actividad"), tile(String(d.totals.started), "arrancadas"), tile(String(d.totals.finished), "terminadas por mí"),
     tile(fmtDuration(d.totals.activeMs), "horas activas"), tile(fmtDuration(d.median.activeMs), "activo por sesión (típico)"),
-    tile(fmtDuration(d.median.spanMs), "de punta a punta (típico)"), tile(String(Math.round(d.median.userMessages * 10) / 10), "mensajes tuyos por sesión (típico)"));
+    tile(fmtDuration(d.median.spanMs), "de punta a punta (típico)"), tile(String(Math.round(d.median.userMessages * 10) / 10), "mensajes tuyos por sesión (típico)"),
+    tile(fmtTokens(d.totals.tokens ?? 0), "tokens"), tile(fmtUsd(d.totals.cost ?? 0), "costo estimado"), tile(fmtUsd(d.median.cost ?? 0), "costo por sesión (típico)"));
   box.append(tiles);
   if (act.table) {
     const t = el("table", "act-table"); const hr = el("tr");
-    for (const h of ["Día", "Arrancadas", "Trabajadas", "Terminadas", "Horas activas"]) hr.append(el("th", null, h));
+    for (const h of ["Día", "Arrancadas", "Trabajadas", "Terminadas", "Horas activas", "Tokens", "Costo estimado"]) hr.append(el("th", null, h));
     t.append(hr);
-    for (const x of [...d.days].reverse()) { const tr = el("tr"); tr.append(el("td", null, longDate(x.date)), el("td", null, String(x.started)), el("td", null, String(x.worked)), el("td", null, String(x.finished)), el("td", null, fmtDuration(x.activeMs))); t.append(tr); }
-    const c = el("div", "chart"); c.append(t); box.append(c); return box;
+    for (const x of [...d.days].reverse()) { const tr = el("tr"); tr.append(el("td", null, longDate(x.date)), el("td", null, String(x.started)), el("td", null, String(x.worked)), el("td", null, String(x.finished)), el("td", null, fmtDuration(x.activeMs)), el("td", null, fmtTokens(x.tokens ?? 0)), el("td", null, fmtUsd(x.cost ?? 0))); t.append(tr); }
+    const c = el("div", "chart"); c.append(t); box.append(c, modelTable(d)); return box;
   }
   const st = stacks(d.days), totals = projectTotals(d.days), max = niceMax(st.max / 3600e3) * 3600e3; // horas redondas
   const colorOf = (p) => d.colors?.[p] ?? "slate";
@@ -639,6 +657,19 @@ function renderActivity() {
   if (!totals.length) lg.append(el("span", null, "Sin horas activas en el período."));
   hours.append(lg);
   box.append(hours);
+  // Costo estimado por día, por proyecto: precio de lista de la API para los tokens que usó cada sesión.
+  const cs = stacks(d.days, "costByProject", "cost"), cmax = niceMax(cs.max);
+  const cost = el("div", "chart");
+  cost.append(el("h3", null, "Costo estimado por día"), el("div", "sub", "A precio de lista de la API de Anthropic, por proyecto. Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API."));
+  cost.append(plotEl(cs.days, 160, cmax,
+    (x) => x.segments.map((s) => ({ v: s.ms, color: colorOf(s.project) })),
+    (x) => [...x.segments.map((s) => tipRow(s.project, fmtUsd(s.ms), colorOf(s.project))), tipRow("Total", fmtUsd(x.total)), tipRow("Tokens", fmtTokens(d.days.find((y) => y.date === x.date)?.tokens ?? 0))],
+    (v) => fmtUsd(v)));
+  const clg = el("div", "legend");
+  for (const p of projectTotals(d.days, "costByProject")) { const it = el("span", `it pc-${colorOf(p.project)}`); it.append(el("span", "sw"), el("span", null, p.project), el("b", null, fmtUsd(p.ms))); clg.append(it); }
+  if (!cs.max) clg.append(el("span", null, "Sin tokens registrados en el período."));
+  cost.append(clg);
+  box.append(cost, modelTable(d));
   const mult = el("div", "multiples");
   for (const [k, title, sub] of [["started", "Arrancadas", "sesiones nuevas"], ["worked", "Trabajadas", "sesiones con actividad ese día"], ["finished", "Terminadas", "marcadas «Terminada por mí»"]]) {
     const c = el("div", "chart"); const m = niceMax(Math.max(0, ...d.days.map((x) => x[k])));

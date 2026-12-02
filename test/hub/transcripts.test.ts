@@ -91,3 +91,16 @@ test("summary resume la conversación guardada y la recalcula cuando llegan entr
   st.append("mac", "S1", { fromBytes: 10, toBytes: 20, entries: [{ kind: "user", at: "2026-12-01T11:00:00Z" }], images: [] });
   assert.equal(st.summary("mac", "S1")?.userCount, 2);
 });
+
+test("usage: guarda las filas de uso de la sesión limpias, con permisos 600, y las devuelve", () => {
+  const d = dir();
+  const st = new TranscriptStore(d);
+  assert.deepEqual(st.usage("mac", "S1"), []);
+  const ok = { hour: "2026-12-01T10:00:00Z", model: "claude-opus-5-5", input: 1, output: 2, write5m: 3, write1h: 4, read: 5 };
+  const n = st.setUsage("mac", "S1", [ok, { ...ok, hour: "ayer" }, { ...ok, input: -3 }, { ...ok, model: "x".repeat(200) }, "no", { ...ok, extra: 1 }]);
+  assert.equal(n, 3); // lo que sobra de una fila se descarta; una fila sin forma, entera
+  assert.deepEqual(st.usage("mac", "S1"), [ok, { ...ok, input: 0 }, ok]);
+  assert.equal(statSync(join(d, "hub-transcripts", "mac", "S1.usage.json")).mode & 0o777, 0o600);
+  assert.throws(() => st.setUsage("mac", "../x", []));
+  assert.equal(new TranscriptStore(d).usage("mac", "S1").length, 3);
+});

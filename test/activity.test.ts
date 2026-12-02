@@ -35,7 +35,7 @@ test("activity: arrancadas, trabajadas, terminadas y horas por día, con mediana
   assert.deepEqual(r.days.map((d) => d.date), ["2026-11-30", "2026-12-01"]);
   assert.deepEqual(r.days.map((d) => [d.started, d.worked, d.finished, d.activeMs]), [[1, 1, 0, 4 * 60e3], [1, 2, 1, 12 * 60e3]]);
   assert.deepEqual(r.days[1].byProject, { os: 2 * 60e3, dl: 10 * 60e3 });
-  assert.deepEqual(r.totals, { sessions: 2, started: 2, finished: 1, activeMs: 16 * 60e3 });
+  assert.deepEqual(r.totals, { sessions: 2, started: 2, finished: 1, activeMs: 16 * 60e3, tokens: 0, cost: 0, unpricedTokens: 0 });
   assert.equal(r.median.activeMs, 8 * 60e3); // 6 y 10 min
   assert.equal(r.median.userMessages, 1.5);
   assert.equal(r.median.spanMs, (25 * 60 + 2 + 10) / 2 * 60e3); // a: 25 h 2 min; b: 10 min
@@ -45,4 +45,30 @@ test("activity: filtra por proyecto y por máquina", () => {
   const now = new Date("2026-12-01T15:00:00Z");
   const s = (project: string, machine: string) => ({ project, machine, createdAt: "2026-12-01T10:00:00Z" });
   assert.equal(activity([s("os", "mac"), s("dl", "mac"), s("os", "linux")], { days: 1, tz: "UTC", now, project: "os", machine: "mac" }).totals.started, 1);
+});
+
+test("activity: tokens y costo estimado por día, por proyecto y por modelo", () => {
+  const now = new Date("2026-12-01T15:00:00Z");
+  const z = { write5m: 0, write1h: 0, read: 0 };
+  const a = { project: "os", machine: "mac", createdAt: "2026-12-01T10:00:00Z", usage: [
+    { hour: "2026-11-30T10:00:00Z", model: "claude-opus-5-5", input: 1e6, output: 0, ...z },
+    { hour: "2026-12-01T10:00:00Z", model: "claude-opus-5-5", input: 0, output: 1e6, ...z },
+    { hour: "2026-12-01T11:00:00Z", model: "raro", input: 10, output: 0, ...z },
+  ] };
+  const b = { project: "dl", machine: "linux", createdAt: "2026-12-01T13:00:00Z", usage: [
+    { hour: "2026-12-01T13:00:00Z", model: "claude-haiku-5-5", input: 0, output: 2e6, ...z },
+    { hour: "2026-10-01T13:00:00Z", model: "claude-haiku-5-5", input: 0, output: 9e9, ...z }, // fuera del rango
+  ] };
+  const r = activity([a, b], { days: 2, tz: "UTC", now });
+  assert.deepEqual(r.days.map((d) => [d.tokens, d.cost]), [[1e6, 4], [3e6 + 10, 21]]);
+  assert.deepEqual(r.days[1].costByProject, { os: 20, dl: 1 });
+  assert.equal(r.totals.tokens, 4e6 + 10);
+  assert.equal(r.totals.cost, 25);
+  assert.equal(r.totals.unpricedTokens, 10);
+  assert.deepEqual(r.byModel, [
+    { model: "claude-opus-5-5", input: 1e6, output: 1e6, write5m: 0, write1h: 0, read: 0, tokens: 2e6, cost: 24 },
+    { model: "claude-haiku-5-5", input: 0, output: 2e6, write5m: 0, write1h: 0, read: 0, tokens: 2e6, cost: 1 },
+    { model: "raro", input: 10, output: 0, write5m: 0, write1h: 0, read: 0, tokens: 10, cost: null },
+  ]);
+  assert.equal(r.median.cost, 12.5); // a: 24, b: 1
 });

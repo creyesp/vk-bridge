@@ -33,3 +33,25 @@ test("axisLabels: el primero, el último y uno por semana en el medio, sin pisar
   assert.equal(l[28], ""); // le tocaría por semana, pero está demasiado cerca del último
   assert.deepEqual(axisLabels(["2026-12-01"]), ["1/12"]);
 });
+
+test("fmtTokens y fmtUsd: números cortos para las tarjetas", async () => {
+  const { fmtTokens, fmtUsd } = await import("../src/web/activity-view.js");
+  assert.equal(fmtTokens(0), "0");
+  assert.equal(fmtTokens(950), "950");
+  assert.equal(fmtTokens(12_400), "12 k");
+  assert.equal(fmtTokens(1_250_000), "1,3 M");
+  assert.equal(fmtTokens(2_400_000_000), "2,4 B");
+  assert.equal(fmtUsd(0), "US$ 0");
+  assert.equal(fmtUsd(0.004), "< US$ 0,01");
+  assert.equal(fmtUsd(12.345), "US$ 12,35");
+  assert.equal(fmtUsd(1234.5), "US$ 1.235");
+});
+
+test("stacks por costo: usa costByProject y el costo del día", async () => {
+  const { stacks, projectTotals } = await import("../src/web/activity-view.js");
+  const days = [{ date: "2026-12-01", activeMs: 0, byProject: {}, cost: 3, costByProject: { os: 1, dl: 2 } }];
+  assert.deepEqual(projectTotals(days, "costByProject"), [{ project: "dl", ms: 2 }, { project: "os", ms: 1 }]);
+  const s = stacks(days, "costByProject", "cost");
+  assert.equal(s.max, 3);
+  assert.deepEqual(s.days[0].segments, [{ project: "dl", ms: 2 }, { project: "os", ms: 1 }]);
+});

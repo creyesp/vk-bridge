@@ -406,6 +406,16 @@ test("actividad: suma por día desde las sesiones y conversaciones del centro; v
     assert.equal(r.days.length, 7);
     assert.equal(r.totals.started, 1);
     assert.equal(typeof r.colors.x, "string");
+    // La máquina manda el uso de la sesión entero; la actividad lo suma con su costo.
+    const hour = `${today.slice(0, 13)}:00:00Z`;
+    const u = await h.agentPost(tok, "/agent/usage", { sessionId: "S1", rows: [{ hour, model: "claude-opus-5-5", input: 1e6, output: 0, write5m: 0, write1h: 0, read: 0 }] });
+    assert.equal(u.status, 200);
+    assert.equal((await h.agentPost(tok, "/agent/usage", { sessionId: "../x", rows: [] })).status, 400);
+    assert.equal((await h.agentPost(tok, "/agent/usage", { sessionId: "S1", rows: "no" })).status, 400);
+    const r2 = await (await h.board("/api/activity?days=7&tz=UTC")).json();
+    assert.equal(r2.totals.tokens, 1e6);
+    assert.equal(r2.totals.cost, 4);
+    assert.equal(r2.byModel[0].model, "claude-opus-5-5");
   } finally { await h.s.close(); }
 });
 
