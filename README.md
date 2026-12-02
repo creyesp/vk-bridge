@@ -81,6 +81,12 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 
 Arriba del tablero, a la vista: Proyecto y Máquina (y Agente si hay más de uno) como chips, más «Archivadas». El estado no es un filtro: ya lo dicen las columnas. Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.
 
+### Barra lateral: acciones rápidas y carpetas
+
+- **Al pasar el mouse por una sesión:** ✓ la marca terminada por vos (o se lo saca), ○ la marca leída o no leída, + abre una **sesión hija** (nueva, en la misma máquina y carpeta, que nace colgada de esta), ✎ le cambia el nombre, y ⋯ abre el menú completo.
+- **Carpetas:** el ícono de carpeta al lado del título crea una, dentro del workspace. Las carpetas van arriba de los proyectos; una sesión entra con su «⋯» → «Mover a la carpeta» o arrastrándola a la carpeta, y sus hijas la siguen. Soltarla sobre un proyecto la saca de la carpeta. Borrar una carpeta no borra sesiones.
+- **Colgar una sesión de otra:** arrastrala sobre la otra (de la misma máquina), o «⋯» → «Mover debajo de».
+
 ### Menú «⋯» de cada sesión
 
 En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mientras el menú está abierto):

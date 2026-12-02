@@ -130,3 +130,13 @@ test("workspaces: qué está en el elegido, y qué cuentas preguntar (solo si ha
   assert.deepEqual(accountsToAsk(accounts, [{ id: "main" }]), []);
   assert.deepEqual(accountsToAsk(accounts, [{ id: "main" }, { id: "w2" }]).map((a) => a.account), [".claude-personal"]);
 });
+
+test("sideGroups: las carpetas del workspace primero, con sus sesiones y las hijas de esas; el resto por proyecto", async () => {
+  const { sideGroups } = await import("../src/web/board.js");
+  const c = (id, o = {}) => ({ sessionId: id, machine: "mac", project: "os", updatedAt: "2026-12-02T10:00:00Z", title: id, ...o });
+  const cards = [c("a", { folder: "f1" }), c("hija", { parentSessionId: "a" }), c("b"), c("d", { project: "dl" }), c("x", { folder: "f-otro-ws" })];
+  const folders = [{ id: "f1", name: "Clientes", workspace: "main" }, { id: "f2", name: "Vacía", workspace: "main" }, { id: "f-otro-ws", name: "Otra", workspace: "w2" }];
+  const g = sideGroups(cards, folders, "main", (x, y) => x.sessionId.localeCompare(y.sessionId));
+  assert.deepEqual(g.folders.map((f) => [f.folder.name, f.items.map((i) => [i.card.sessionId, i.depth])]), [["Clientes", [["a", 0], ["hija", 1]]], ["Vacía", []]]);
+  assert.deepEqual(g.projects.map((p) => [p.project, p.items.map((i) => i.card.sessionId)]), [["dl", ["d"]], ["os", ["b", "x"]]]); // la carpeta de otro workspace no cuenta
+});

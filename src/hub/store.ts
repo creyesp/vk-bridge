@@ -15,9 +15,11 @@ export type Priority = (typeof PRIORITIES)[number];
  * Lo que solo sabe el centro (lo pone la persona en el tablero). `customTitle`, `projectOverride` y `parentOverride`
  * le ganan a lo que dice la máquina; `parentOverride: ""` es «sin madre».
  */
-type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; priority?: Priority; pinned?: boolean; unread?: boolean; customTitle?: string; projectOverride?: string; parentOverride?: string };
-const CENTER_KEYS = ["manual", "finishedAt", "coordinator", "priority", "pinned", "unread", "customTitle", "projectOverride", "parentOverride"] as const;
-export type MetaPatch = { pinned?: boolean; unread?: boolean; title?: string; project?: string; parent?: string | null };
+type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; priority?: Priority; pinned?: boolean; unread?: boolean; customTitle?: string; projectOverride?: string; parentOverride?: string; folder?: string };
+const CENTER_KEYS = ["manual", "finishedAt", "coordinator", "priority", "pinned", "unread", "customTitle", "projectOverride", "parentOverride", "folder"] as const;
+export type MetaPatch = { pinned?: boolean; unread?: boolean; title?: string; project?: string; parent?: string | null; folder?: string | null };
+/** Una carpeta de la barra lateral: agrupa sesiones a mano, dentro de un workspace. */
+export type Folder = { id: string; name: string; workspace: string };
 export type HubSession = PublicSession & Extra & { machine: string; archived: boolean; workspace: string };
 /** Un nivel arriba de los proyectos: cada sesión va al workspace de su proyecto, si no al de su cuenta de Claude, si no al principal. */
 export type Workspace = { id: string; name: string };
@@ -32,7 +34,7 @@ export type Draft = {
 };
 export type DraftInput = { id?: string; title?: string; prompt: string; machine: string; cwd: string; model?: string; permissionMode?: string; parent?: { machine: string; sessionId: string }; workspace?: string };
 type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft>; deleted: Record<string, string>;
-  workspaces: Workspace[]; accountWorkspace: Record<string, string>; projectWorkspace: Record<string, string> };
+  workspaces: Workspace[]; accountWorkspace: Record<string, string>; projectWorkspace: Record<string, string>; folders: Folder[] };
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
@@ -60,7 +62,7 @@ export class HubStore {
   private constructor(path: string) {
     this.path = path;
     this.machinesPath = join(dirname(path), "hub-machines.json");
-    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {}, workspaces: [{ id: MAIN_WORKSPACE, name: "Principal" }], accountWorkspace: {}, projectWorkspace: {} });
+    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {}, workspaces: [{ id: MAIN_WORKSPACE, name: "Principal" }], accountWorkspace: {}, projectWorkspace: {}, folders: [] });
     this.rows = readJson<{ machines: MachineRow[] }>(this.machinesPath, { machines: [] }).machines;
   }
   static load(path: string): HubStore { return new HubStore(path); }
@@ -191,6 +193,29 @@ export class HubStore {
     this.save();
     return d;
   }
+  /* ---------- Carpetas ---------- */
+  folders(): Folder[] { return this.data.folders.map((f) => ({ ...f })); }
+  createFolder(workspace: string, name: string): Folder {
+    if (!this.hasWorkspace(workspace)) throw new Error("ese workspace no existe");
+    const n = String(name ?? "").trim().slice(0, 60);
+    if (!n) throw new Error("falta el nombre");
+    const f = { id: randomUUID().replace(/-/g, "").slice(0, 12), name: n, workspace };
+    this.data.folders.push(f); this.save();
+    return { ...f };
+  }
+  renameFolder(id: string, name: string): boolean {
+    const f = this.data.folders.find((x) => x.id === id); const n = String(name ?? "").trim().slice(0, 60);
+    if (!f || !n) return false;
+    f.name = n; this.save(); return true;
+  }
+  /** Borra la carpeta; sus sesiones quedan sueltas (no se borra ninguna). */
+  deleteFolder(id: string): boolean {
+    if (!this.data.folders.some((f) => f.id === id)) return false;
+    this.data.folders = this.data.folders.filter((f) => f.id !== id);
+    for (const s of Object.values(this.data.sessions)) if (s.folder === id) delete s.folder;
+    this.save(); return true;
+  }
+
   /* ---------- Workspaces ---------- */
   workspaces(): Workspace[] { return this.data.workspaces.map((w) => ({ ...w })); }
   hasWorkspace(id: string): boolean { return this.data.workspaces.some((w) => w.id === id); }
@@ -255,6 +280,7 @@ export class HubStore {
   setMeta(machine: string, sessionId: string, p: MetaPatch): boolean {
     const s = this.data.sessions[key(machine, sessionId)];
     if (!s) return false;
+    if (p.folder && !this.data.folders.some((f) => f.id === p.folder)) throw new Error("esa carpeta no existe");
     if (p.parent !== undefined && p.parent !== null && p.parent !== "") {
       if (p.parent === sessionId) throw new Error("una sesión no puede ir debajo de sí misma");
       if (!this.data.sessions[key(machine, p.parent)]) throw new Error("esa sesión no existe en esta máquina");
@@ -264,6 +290,7 @@ export class HubStore {
     if (p.title !== undefined) { const t = String(p.title).trim().slice(0, 200); if (t) s.customTitle = t; else delete s.customTitle; }
     if (p.project !== undefined) { const t = String(p.project).trim().slice(0, 100); if (t) s.projectOverride = t; else delete s.projectOverride; }
     if (p.parent !== undefined) { if (p.parent === null) delete s.parentOverride; else s.parentOverride = String(p.parent); }
+    if (p.folder !== undefined) { if (p.folder) s.folder = p.folder; else delete s.folder; }
     this.save();
     return true;
   }

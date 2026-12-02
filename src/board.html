@@ -82,7 +82,17 @@
   .more:hover, .more.open { background: var(--hover); color: var(--ink); }
   .card .more { position: absolute; top: 8px; right: 8px; opacity: 0; } .card:hover .more, .card .more.open { opacity: 1; }
   .card .chead { padding-right: 22px; }
-  .sitem { position: relative; } .sitem .more { position: absolute; right: 4px; top: 4px; opacity: 0; background: var(--hover); } .sitem:hover .more, .sitem .more.open { opacity: 1; }
+  .sitem { position: relative; }
+  /* Acciones rápidas de una sesión en la barra lateral */
+  .sitem .qa { position: absolute; right: 4px; top: 4px; display: none; gap: 1px; background: var(--hover); border-radius: 7px; padding: 1px; }
+  .sitem:hover .qa, .sitem .qa:has(.open) { display: inline-flex; }
+  .sitem .qa .qb, .sitem .qa .more { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); cursor: pointer; position: static; opacity: 1; background: none; font-size: 13px; }
+  .sitem .qa .qb:hover, .sitem .qa .more:hover { color: var(--ink); background: var(--panel); } .sitem .qa .qb.on { color: var(--yours); }
+  .sitem .qa svg { width: 13px; height: 13px; }
+  .sitem.dragging { opacity: .4; } .sitem.sdrop, .group > summary.sdrop { box-shadow: inset 0 0 0 1.5px var(--yours); background: color-mix(in srgb, var(--yours) 10%, transparent); }
+  .group.folder > summary .ficon { width: 14px; height: 14px; color: var(--muted); }
+  .sempty { color: var(--faint); font-size: 12px; padding: 4px 10px 8px 28px; }
+  .side-top .fadd { color: var(--muted); padding: 2px 4px; border-radius: 6px; } .side-top .fadd:hover { color: var(--ink); background: var(--hover); } .side-top .fadd svg { width: 15px; height: 15px; }
   .sitem.unread .t, .card.unread .ttl { font-weight: 700; color: var(--strong); }
   .card.unread::before { content: ""; position: absolute; left: -4px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: var(--yours); }
   .pin { width: 12px; height: 12px; color: var(--muted); flex: none; }
@@ -440,7 +450,7 @@
 </nav>
 <div class="mpop" id="mPop" hidden><h3 id="mPopHead">Máquinas</h3><div id="machines"></div></div>
 <aside>
-  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span></div>
+  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span><button class="fadd" id="folderBtn" type="button" title="Nueva carpeta"></button></div>
   <button class="newsess" id="newBtn" type="button"></button>
   <nav class="side-scroll" id="side"></nav>
 </aside>
@@ -476,12 +486,15 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
+  folderadd: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M8 7.3v3.4M6.3 9h3.4"/>',
+  dotq: '<circle cx="8" cy="8" r="3"/>',
   vboard: '<rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/>',
   vlist: '<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/>',
   vcoord: '<circle cx="8" cy="3.5" r="1.8"/><circle cx="3.5" cy="12.5" r="1.8"/><circle cx="12.5" cy="12.5" r="1.8"/><path d="M8 5.3v2.7M8 8 4.6 11M8 8l3.4 3"/>',
@@ -655,12 +668,61 @@ function select(sid) {
 // Color del proyecto: el centro manda el nombre (de su paleta); acá es solo una clase.
 const colorOf = (project) => data?.colors?.[project] ?? "slate";
 let paletteFor = "";
+/** Una sesión en la barra lateral: título, estado, acciones rápidas al pasar el mouse y arrastrable. */
+function sideItem(c, depth) {
+  const st = statusOf(c);
+  const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}${c.unread ? " unread" : ""}`);
+  it.style.setProperty("--depth", String(Math.min(depth, 4)));
+  it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
+  const qa = el("span", "qa");
+  const q = (icon, title, fn, on = false) => { const b = el("span", `qb${on ? " on" : ""}`); b.setAttribute("role", "button"); b.title = title; b.append(svg(icon)); b.onclick = (e) => { e.stopPropagation(); fn(b); }; return b; };
+  const done = c.manual?.state === "done";
+  qa.append(
+    q("done", done ? "Sacar «terminada por mí»" : "Marcar terminada", () => setManual(sidOf(c), done ? null : "done"), done),
+    q("dotq", c.unread ? "Marcar como leída" : "Marcar como no leída", () => menuAct(c, { unread: !c.unread }), c.unread),
+    ...(c.agent === "claude" ? [q("plus", "Nueva sesión hija", (b) => menuForm(c, "child", b))] : []),
+    q("draft", "Cambiar nombre", (b) => menuForm(c, "rename", b)),
+    moreBtn(c),
+  );
+  it.append(qa);
+  it.onclick = () => select(sidOf(c));
+  if (!state.archived) {
+    // Arrastrar una sesión sobre otra la cuelga de ella; sobre una carpeta la mete ahí; sobre un proyecto la saca de su carpeta.
+    it.draggable = true;
+    it.ondragstart = (e) => { sideDrag = c; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", sidOf(c)); it.classList.add("dragging"); };
+    it.ondragend = () => { sideDrag = null; it.classList.remove("dragging"); document.querySelectorAll(".sdrop").forEach((x) => x.classList.remove("sdrop")); };
+    it.ondragover = (e) => { if (sideDrag && sideDrag !== c && sideDrag.machine === c.machine) { e.preventDefault(); it.classList.add("sdrop"); } };
+    it.ondragleave = () => it.classList.remove("sdrop");
+    it.ondrop = (e) => { e.preventDefault(); it.classList.remove("sdrop"); const d = sideDrag; if (d && d !== c) menuAct(d, { parent: c.sessionId }); };
+  }
+  return it;
+}
+let sideDrag = null;
+/** Soltar una sesión sobre la cabecera de una carpeta o de un proyecto. */
+function dropOn(sum, patch) {
+  sum.ondragover = (e) => { if (sideDrag) { e.preventDefault(); sum.classList.add("sdrop"); } };
+  sum.ondragleave = () => sum.classList.remove("sdrop");
+  sum.ondrop = (e) => { e.preventDefault(); sum.classList.remove("sdrop"); if (sideDrag) menuAct(sideDrag, patch); };
+}
 function renderSide() {
   const cards = allCards();
   $("#sideCount").textContent = String(cards.length);
   const order = { yours: 0, working: 1, waiting: 2, done: 3 };
-  const groups = sessionTree(cards, (a, b) => Number(!!b.pinned) - Number(!!a.pinned) || order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt));
-  $("#side").replaceChildren(...groups.map(({ project: proj, items }) => {
+  const cmp = (a, b) => Number(!!b.pinned) - Number(!!a.pinned) || order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt);
+  const { folders, projects } = sideGroups(cards, data?.folders ?? [], state.ws, cmp);
+  const folderEls = folders.map(({ folder: f, items }) => {
+    const g = el("details", "group folder");
+    g.open = localStorage.getItem(`vkb:closedf:${f.id}`) !== "1";
+    g.addEventListener("toggle", () => localStorage.setItem(`vkb:closedf:${f.id}`, g.open ? "0" : "1"));
+    const sum = el("summary");
+    const caret = svg("caret"); caret.classList.add("caret");
+    const fi = svg("folder"); fi.classList.add("ficon");
+    sum.append(caret, fi, el("span", null, f.name), el("span", "count", String(items.length)), folderMoreBtn(f));
+    dropOn(sum, { folder: f.id });
+    g.append(sum, ...(items.length ? items.map(({ card, depth }) => sideItem(card, depth)) : [el("div", "sempty", "Arrastrá sesiones acá")]));
+    return g;
+  });
+  const projectEls = projects.map(({ project: proj, items }) => {
     const g = el("details", "group");
     g.open = localStorage.getItem(`vkb:closed:${proj}`) !== "1";
     g.addEventListener("toggle", () => localStorage.setItem(`vkb:closed:${proj}`, g.open ? "0" : "1"));
@@ -671,6 +733,7 @@ function renderSide() {
     const add = el("button", "addp", "+"); add.title = `Nueva sesión en ${proj}`;
     add.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openNew(newSessionDefaults(allCards(), proj)); };
     sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)), projectMoreBtn(proj), add);
+    dropOn(sum, { folder: null });
     g.append(sum);
     if (paletteFor === proj) {
       const pal = el("div", "palette");
@@ -681,17 +744,46 @@ function renderSide() {
       }
       g.append(pal);
     }
-    for (const { card: c, depth } of items) {
-      const st = statusOf(c);
-      const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}${c.unread ? " unread" : ""}`);
-      it.style.setProperty("--depth", String(Math.min(depth, 4)));
-      it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
-      it.append(moreBtn(c));
-      it.onclick = () => select(sidOf(c));
-      g.append(it);
-    }
+    for (const { card: c, depth } of items) g.append(sideItem(c, depth));
     return g;
-  }));
+  });
+  $("#side").replaceChildren(...folderEls, ...projectEls);
+}
+/** El «⋯» de una carpeta: cambiar el nombre o borrarla (sus sesiones vuelven a su proyecto). */
+function folderMoreBtn(f) {
+  const b = el("span", "more pmore", "⋯"); b.setAttribute("role", "button"); b.title = "Opciones de la carpeta";
+  b.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (ctxFor === `f:${f.id}`) return closeCtx();
+    closeCtx(); ctxFor = `f:${f.id}`; b.classList.add("open");
+    const m = el("div", "ctx");
+    m.append(mi("Cambiar nombre…", "", () => (folderForm(b, f), false)),
+      mi("Borrar la carpeta", "", () => { if (confirm(`¿Borrar la carpeta «${f.name}»? Sus sesiones vuelven a su proyecto.`)) post(`/api/folders/${f.id}/delete`, {}).then(() => refresh(true)); }, "danger"));
+    ctxEl = m; ctxEl.anchor = b; placeMenu(m, b);
+  };
+  return b;
+}
+/** Crear una carpeta (sin `f`) o cambiarle el nombre. Con `then`, se llama con la carpeta creada. */
+function folderForm(anchor, f, then) {
+  closeCtx(); ctxFor = "folder";
+  const m = el("div", "ctx"); const form = el("form", "form");
+  const input = el("input"); input.maxLength = 60; input.placeholder = "Nombre de la carpeta"; if (f) input.value = f.name;
+  const ok = el("button", "btn primary", f ? "Guardar" : "Crear"); ok.type = "submit";
+  const no = el("button", "btn ghost", "Cancelar"); no.type = "button"; no.onclick = closeCtx;
+  const row = el("div", "row"); row.append(no, ok);
+  form.append(el("div", "lbl", f ? "Nombre de la carpeta" : `Carpeta nueva en «${wsName(state.ws)}»`), input, row);
+  input.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeCtx(); } };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const r = f ? await post(`/api/folders/${f.id}`, { name: input.value }) : await post("/api/folders", { workspace: state.ws, name: input.value });
+    if (!r.data.ok) { alert(r.data.reason ?? "No se pudo"); return; }
+    closeCtx();
+    if (then && r.data.folder) await then(r.data.folder);
+    refresh(true);
+  };
+  m.append(form); ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
+  typing = true; input.onblur = () => (typing = false);
+  setTimeout(() => { input.focus(); input.select(); }, 0);
 }
 
 function renderMachines() {
@@ -1057,12 +1149,17 @@ function openCtx(c, anchor) {
   }));
   m.append(el("hr"));
   m.append(mi(c.pinned ? "Desfijar" : "Fijar", "p", a.p), mi(c.unread ? "Marcar como leído" : "Marcar como no leído", "u", a.u), mi("Cambiar nombre", "r", () => (a.r(), false)));
-  if (c.agent === "claude") m.append(mi("Bifurcar", "f", () => (a.f(), false)));
+  if (c.agent === "claude") m.append(mi("Bifurcar", "f", () => (a.f(), false)), mi("Nueva sesión hija", "", () => (menuForm(c, "child"), false)));
   m.append(el("hr"));
   m.append(subMi("Mover a la sección", (sub) => {
     const projects = [...new Set(allCards().map((x) => x.project))].sort((x, y) => x.localeCompare(y));
     for (const p of projects) { const b = mi(p, "", () => menuAct(c, { project: p })); if (p === c.project) b.append(el("span", "meta", "actual")); sub.append(b); }
     sub.append(el("hr"), mi("Otro proyecto…", "", () => (menuForm(c, "project"), false)), mi("El que dice la máquina", "", () => menuAct(c, { project: "" })));
+  }));
+  m.append(subMi("Mover a la carpeta", (sub) => {
+    for (const f of (data?.folders ?? []).filter((x) => x.workspace === state.ws)) { const b = mi(f.name, "", () => menuAct(c, { folder: f.id })); if (f.id === c.folder) b.append(el("span", "meta", "actual")); sub.append(b); }
+    sub.append(el("hr"), mi("Carpeta nueva…", "", () => (folderForm(ctxEl.anchor, undefined, (f) => menuAct(c, { folder: f.id })), false)));
+    if (c.folder) sub.append(mi("Sacar de la carpeta", "", () => menuAct(c, { folder: null })));
   }));
   m.append(subMi("Mover debajo de", (sub) => {
     sub.append(mi("Sin madre", "", () => menuAct(c, { parent: "" })), mi("La que dice la máquina", "", () => menuAct(c, { parent: null })), el("hr"));
@@ -1076,27 +1173,28 @@ function openCtx(c, anchor) {
   placeMenu(m, anchor);
 }
 /** Cambiar nombre, otro proyecto o bifurcar: el menú se vuelve un formulario chico. */
-function menuForm(c, kind) {
-  const anchor = ctxEl?.anchor; closeCtx();
+function menuForm(c, kind, anchorArg) {
+  const anchor = anchorArg ?? ctxEl?.anchor; closeCtx();
   if (!anchor?.isConnected) return;
   ctxFor = sidOf(c); anchor.classList.add("open");
   const m = el("div", "ctx"); const f = el("form", "form");
-  const input = kind === "fork" ? el("textarea") : el("input");
+  const input = kind === "fork" || kind === "child" ? el("textarea") : el("input");
   if (kind === "rename") { f.append(el("div", "lbl", "Nombre (vacío vuelve al de la app)")); input.value = cleanTitle(c.title); input.maxLength = 200; }
   if (kind === "project") { f.append(el("div", "lbl", "Proyecto")); input.placeholder = "Nombre del proyecto"; input.maxLength = 100; }
   if (kind === "fork") { f.append(el("div", "lbl", "Bifurcar: una copia de la conversación en la misma carpeta. ¿Qué tiene que hacer la copia?")); input.rows = 4; input.required = true; }
-  const ok = el("button", "btn primary", kind === "fork" ? "Bifurcar" : "Guardar"); ok.type = "submit";
+  if (kind === "child") { f.append(el("div", "lbl", "Sesión hija: nueva, en la misma carpeta, colgada de esta. ¿Qué tiene que hacer?")); input.rows = 4; input.required = true; }
+  const ok = el("button", "btn primary", kind === "fork" ? "Bifurcar" : kind === "child" ? "Crear" : "Guardar"); ok.type = "submit";
   const no = el("button", "btn ghost", "Cancelar"); no.type = "button"; no.onclick = closeCtx;
   const row = el("div", "row"); row.append(no, ok);
   f.append(input, row);
-  input.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeCtx(); } if (kind === "fork" && e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
+  input.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeCtx(); } if ((kind === "fork" || kind === "child") && e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
   f.onsubmit = async (e) => {
     e.preventDefault(); ok.disabled = true;
     if (kind === "rename") await menuAct(c, { title: input.value });
     if (kind === "project") await menuAct(c, { project: input.value });
-    if (kind === "fork") {
-      const r = await post(`/api/sessions/${sidOf(c)}/fork`, { prompt: input.value, model: "", permissionMode: "default" });
-      if (!r.data.ok) { alert(`No se pudo bifurcar: ${r.data.reason ?? r.status}`); ok.disabled = false; return; }
+    if (kind === "fork" || kind === "child") {
+      const r = await post(`/api/sessions/${sidOf(c)}/${kind}`, { prompt: input.value, model: "", permissionMode: "default" });
+      if (!r.data.ok) { alert(`No se pudo ${kind === "fork" ? "bifurcar" : "crear la sesión hija"}: ${r.data.reason ?? r.status}`); ok.disabled = false; return; }
       pendingNew = { sid: `${encodeURIComponent(c.machine)}/${encodeURIComponent(r.data.sessionId)}`, at: Date.now() };
       closeCtx(); select(pendingNew.sid); return;
     }
@@ -1911,6 +2009,8 @@ $("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.datas
 // El riel: un ícono por vista, «+ Nueva sesión» en el panel y el botón de tema.
 for (const b of $("#viewSeg").children) b.append(svg(`v${b.dataset.v}`));
 $("#newBtn").append(svg("plus"), el("span", null, "Nueva sesión"));
+$("#folderBtn").append(svg("folderadd"));
+$("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
 const VIEW_TITLES = { board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */
 function applyTheme() {

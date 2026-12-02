@@ -579,3 +579,30 @@ test("workspaces desde el tablero: crear, renombrar, asignar cuenta y proyecto; 
     assert.deepEqual([await act("main"), await act(ws.id)], [0, 2]);
   } finally { await h.s.close(); }
 });
+
+test("carpetas y sesión hija desde el tablero", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { cwd: "/Users/x/repo" })] });
+  try {
+    const post = (p: string, b: unknown) => h.board(p, { method: "POST", body: JSON.stringify(b) });
+    const f = (await (await post("/api/folders", { workspace: "main", name: "Clientes" })).json()).folder;
+    assert.equal((await post("/api/folders", { workspace: "main", name: "" })).status, 400);
+    assert.deepEqual(await (await post("/api/sessions/mac/S1/meta", { folder: f.id })).json(), { ok: true });
+    let b = await (await h.board("/api/board")).json();
+    assert.deepEqual(b.folders.map((x: any) => x.name), ["Clientes"]);
+    assert.equal(b.columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === "S1").folder, f.id);
+    await post(`/api/folders/${f.id}`, { name: "Clientes UY" });
+    assert.deepEqual(await (await post(`/api/folders/${f.id}/delete`, {})).json(), { ok: true });
+    b = await (await h.board("/api/board")).json();
+    assert.deepEqual([b.folders.length, b.columns.flatMap((c: any) => c.cards)[0].folder], [0, undefined]);
+    // Sesión hija: nace en la misma carpeta de trabajo y con la madre ya puesta.
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    assert.equal((await post("/api/sessions/mac/S1/child", { prompt: "" })).status, 400);
+    const r = await (await post("/api/sessions/mac/S1/child", { prompt: "Revisá los tests", model: "", permissionMode: "default" })).json();
+    assert.equal(r.ok, true);
+    assert.deepEqual([a.got[0].type, a.got[0].cwd, a.got[0].parent, a.got[0].sessionId, a.got[0].prompt], ["create-session", "/Users/x/repo", "S1", r.sessionId, "Revisá los tests"]);
+    a.stop();
+  } finally { await h.s.close(); }
+});

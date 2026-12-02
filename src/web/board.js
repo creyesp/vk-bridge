@@ -1,4 +1,5 @@
 // Decisiones del tablero que no dependen del DOM (las testea node --test).
+import { sessionTree } from "./tree.js";
 
 /** Qué estado manual pone soltar una tarjeta en una columna; null si no cambia nada. «Trabajando» lo decide la sesión. */
 export function dropAction(card, to) {
@@ -122,4 +123,29 @@ export function inWorkspace(x, ws) { return (x.workspace ?? "main") === ws; }
 /** Las cuentas de Claude que todavía no tienen workspace; con un solo workspace no hay nada que preguntar. */
 export function accountsToAsk(accounts, workspaces) {
   return workspaces.length > 1 ? accounts.filter((a) => !a.workspace) : [];
+}
+
+/**
+ * La barra lateral: primero las carpetas del workspace (cada sesión en la suya, o en la de su madre si no tiene),
+ * con sus hijas debajo; después el resto, por proyecto.
+ */
+export function sideGroups(cards, folders, ws, compare) {
+  const mine = folders.filter((f) => f.workspace === ws);
+  const ids = new Set(mine.map((f) => f.id));
+  const byKey = new Map(cards.map((c) => [`${c.machine}/${c.sessionId}`, c]));
+  const folderOf = (c) => {
+    const seen = new Set();
+    for (let x = c; x && !seen.has(x); x = x.parentSessionId ? byKey.get(`${x.machine}/${x.parentSessionId}`) : undefined) {
+      seen.add(x);
+      if (x.folder && ids.has(x.folder)) return x.folder;
+    }
+    return undefined;
+  };
+  const inFolder = new Map(mine.map((f) => [f.id, []]));
+  const rest = [];
+  for (const c of cards) { const f = folderOf(c); if (f) inFolder.get(f).push(c); else rest.push(c); }
+  return {
+    folders: mine.map((folder) => ({ folder, items: sessionTree(inFolder.get(folder.id), compare).flatMap((g) => g.items) })),
+    projects: sessionTree(rest, compare),
+  };
 }

@@ -141,7 +141,7 @@ export async function startHubServer(o: HubServerOpts) {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1", allDone: url.searchParams.get("done") === "all",
         }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt).map((d) => ({ ...d, workspace: o.store.draftWorkspace(d) })),
-          workspaces: o.store.workspaces(), accounts: o.store.accounts() });
+          workspaces: o.store.workspaces(), accounts: o.store.accounts(), folders: o.store.folders() });
       }
       const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
       if (req.method === "GET" && dm) {
@@ -220,6 +220,16 @@ export async function startHubServer(o: HubServerOpts) {
         const ok = o.store.setManual(machine, sessionId, state, typeof body.note === "string" ? body.note : "", now());
         return ok ? send(res, 200, { ok: true }) : send(res, 404, { ok: false, reason: "sesión inexistente" });
       }
+      // Carpetas de la barra lateral.
+      if (url.pathname === "/api/folders") {
+        try { return send(res, 200, { ok: true, folder: o.store.createFolder(String(body.workspace ?? ""), String(body.name ?? "")) }); }
+        catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+      }
+      const fr = url.pathname.match(/^\/api\/folders\/([A-Za-z0-9]{1,40})(\/delete)?$/);
+      if (fr) {
+        const ok = fr[2] ? o.store.deleteFolder(fr[1]) : o.store.renameFolder(fr[1], String(body.name ?? ""));
+        return ok ? send(res, 200, { ok: true }) : send(res, 400, { ok: false, reason: "carpeta o nombre inválido" });
+      }
       // Workspaces: un nivel arriba de los proyectos.
       if (url.pathname === "/api/workspaces") {
         try { return send(res, 200, { ok: true, workspace: o.store.createWorkspace(String(body.name ?? "")) }); }
@@ -293,7 +303,7 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, r);
       }
 
-      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files|meta|delete|fork)$/);
+      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files|meta|delete|fork|child)$/);
       if (!sm) return send(res, 404);
       const [machine, sessionId, action] = [decodeURIComponent(sm[1]), decodeURIComponent(sm[2]), sm[3]];
       const s = o.store.get(machine, sessionId);
@@ -307,6 +317,7 @@ export async function startHubServer(o: HubServerOpts) {
         if (typeof body.title === "string") p.title = body.title;
         if (typeof body.project === "string") p.project = body.project;
         if (typeof body.parent === "string" || body.parent === null) p.parent = body.parent;
+        if (typeof body.folder === "string" || body.folder === null) p.folder = body.folder;
         try { o.store.setMeta(machine, sessionId, p); } catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
         return send(res, 200, { ok: true });
       }
@@ -315,6 +326,17 @@ export async function startHubServer(o: HubServerOpts) {
         transcripts.remove(machine, sessionId);
         log(`sesión ${machine}/${sessionId.slice(0, 8)} eliminada desde el tablero`);
         return send(res, 200, { ok: true });
+      }
+      if (action === "child") {
+        // Una sesión nueva en la misma carpeta de trabajo, que nace colgada de esta.
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        const model = String(body.model ?? ""), permissionMode = String(body.permissionMode ?? "default");
+        if (!prompt || prompt.length > PROMPT_MAX || !MODELS.includes(model) || !PERMISSION_MODES.includes(permissionMode)) return send(res, 400, { ok: false, reason: "datos inválidos" });
+        const newId = randomUUID();
+        const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
+        const r = await o.bus.send(machine, { type: "create-session", sessionId: newId, parent: sessionId, cwd: s.cwd, prompt, model, permissionMode, name }, 20_000);
+        log(`sesión hija de ${machine}/${sessionId.slice(0, 8)}: ${r.ok ? newId.slice(0, 8) : (r as any).reason}`);
+        return send(res, 200, r.ok ? { ok: true, sessionId: newId } : r);
       }
       if (action === "fork") {
         // Una copia de la conversación con otro id, en la misma carpeta (claude --resume … --fork-session).

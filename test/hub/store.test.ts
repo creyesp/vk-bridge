@@ -241,3 +241,22 @@ test("workspaces: hay uno principal; la sesión va al de su proyecto, si no al d
   const d = again.saveDraft({ prompt: "x", machine: "mac", cwd: "/tmp/casa", workspace: pers.id }, T1);
   assert.equal(again.draftWorkspace(d), pers.id);
 });
+
+test("carpetas: se crean por workspace, se renombran, se borran (las sesiones quedan sueltas) y una sesión va a una con setMeta", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  const f = store.createFolder("main", "  Clientes  ");
+  assert.equal(f.name, "Clientes");
+  assert.throws(() => store.createFolder("nope", "x"), /workspace/);
+  assert.throws(() => store.createFolder("main", " "), /nombre/);
+  store.setMeta("mac", "a", { folder: f.id });
+  assert.equal(store.get("mac", "a")!.folder, f.id);
+  assert.throws(() => store.setMeta("mac", "a", { folder: "nope" }), /carpeta/);
+  store.upsert("mac", ses("a", T1.toISOString(), { folder: "otra" }), T1); // la máquina no la pisa
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).get("mac", "a")!.folder, f.id);
+  assert.equal(store.renameFolder(f.id, "Clientes 2"), true);
+  assert.deepEqual(store.folders().map((x) => [x.name, x.workspace]), [["Clientes 2", "main"]]);
+  assert.equal(store.deleteFolder(f.id), true);
+  assert.equal(store.get("mac", "a")!.folder, undefined);
+  assert.equal(store.folders().length, 0);
+});

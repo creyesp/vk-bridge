@@ -71,7 +71,8 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     // Registro previo: queda oculto hasta el primer prompt y ya sabe cómo retomarse.
     handleEvent({ agent: "claude", hook_event_name: "SessionStart", session_id: c.sessionId, cwd: c.cwd, env: { entrypoint: "cli" } }, deps);
     const rec = state.get(c.sessionId);
-    if (rec) { rec.tmux = a.tmux; state.save(); }
+    // Una hija creada desde el tablero nace con su madre (no hay «derived-from» en su conversación).
+    if (rec) { rec.tmux = a.tmux; if (c.parent && /^[A-Za-z0-9_-]{1,100}$/.test(c.parent)) rec.parentSessionId = c.parent; state.save(); }
     log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
     return { ok: true };
   }
