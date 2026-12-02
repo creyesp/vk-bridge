@@ -37,6 +37,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
+- **Pantalla completa:** el botón al lado de la cruz (o ⇧F) agranda el panel de la sesión a toda la ventana; se recuerda para la próxima.
 - **Cerrar el panel:** con la cruz, con Esc o con un click afuera. Un click en otra sesión (tarjeta, fila o barra lateral) la abre en su lugar. El borrador del mensaje queda guardado.
 - **El cuadro de cierre de la app** (lo que quedó hecho, la pregunta y sus botones) aparece debajo de la lista de tareas. Cada botón le manda su respuesta a la sesión; los de la app, como «Hacer commit», le mandan el pedido escrito. Desaparece cuando le escribís a la sesión.
 
@@ -68,6 +69,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   2. **Su cuenta de Claude** en esa máquina (la carpeta de configuración: `~/.claude`, `~/.claude-personal`). Con más de un workspace, la primera vez que aparece una cuenta el tablero pregunta a cuál va, y queda así.
   3. Si no, el principal.
 - **Los borradores** quedan en el workspace donde se anotan, salvo que su proyecto tenga otro.
+- **Cambiar la cuenta de workspace:** selector de workspace → «Cuentas de Claude» → la cuenta → el workspace.
 
 ### Filtros
 

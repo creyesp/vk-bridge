@@ -67,6 +67,7 @@
   .ctx .mi.danger { color: var(--error); } .ctx hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
   .ctx .sub { display: none; position: absolute; top: -6px; left: calc(100% + 4px); min-width: 220px; max-height: 340px; overflow: auto; }
   .ctx.flip .sub { left: auto; right: calc(100% + 4px); }
+  .ctx .sub:has(.sub) { overflow: visible; max-height: none; } /* un submenú con submenús no recorta el de adentro */
   .ctx .mi:hover > .sub, .ctx .mi:focus-within > .sub { display: block; }
   .ctx .sub .mi .meta { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
   .ctx .form { display: flex; flex-direction: column; gap: 8px; padding: 6px; width: 300px; }
@@ -190,6 +191,9 @@
   .coordtag svg { width: 12px; height: 12px; }
   .kidsum { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; color: var(--muted); }
   .drawer.wide { width: min(1280px, 100vw); }
+  .drawer.full { width: 100vw; border-left: 0; } /* a pantalla completa: tapa también la barra lateral */
+  .drawer.full .dhead, .drawer.full .dbody > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
+  .dhead .xs { display: flex; gap: 2px; margin-left: auto; align-self: flex-start; } .dhead .xs .x { margin-left: 0; }
   .dcols { display: flex; flex: 1; min-height: 0; }
   .dmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .kids { width: 400px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: 14px 16px; background: var(--bg); }
@@ -443,6 +447,8 @@ import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LA
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
+  shrink: '<path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5L14 2M6.5 9.5L2 14"/>',
   pin: '<path d="M6 2.5h4l-.6 4 2.1 2.2H4.5l2.1-2.2z"/><path d="M8 8.7V13.5"/>',
   draft: '<path d="M3 13h2.5L13 5.5 10.5 3 3 10.5z"/><path d="M9 4.5L11.5 7"/>',
   working: '<path d="M2.5 4h6M2.5 8h4M2.5 12h6"/><circle cx="12" cy="8" r="2.2"/>',
@@ -459,7 +465,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -520,6 +526,16 @@ function openWsMenu(anchor) {
   const m = el("div", "ctx");
   for (const w of data?.workspaces ?? []) { const b = mi(w.name, "", () => switchWs(w.id)); if (w.id === state.ws) b.append(el("span", "k", "✓")); m.append(b); }
   m.append(el("hr"), mi("Nuevo workspace…", "", () => (wsForm(anchor, "new"), false)), mi(`Cambiar nombre de «${wsName(state.ws)}»…`, "", () => (wsForm(anchor, "rename"), false)));
+  // Cambiar a qué workspace va cada cuenta de Claude (lo que se eligió la primera vez).
+  if ((data?.accounts ?? []).length) m.append(el("hr"), subMi("Cuentas de Claude", (sub) => {
+    for (const a of data.accounts) sub.append(subMi(`${a.machine} · ${a.account}`, (s2) => {
+      for (const w of data.workspaces) {
+        const b = mi(w.name, "", () => post("/api/accounts/workspace", { machine: a.machine, account: a.account, workspace: w.id }).then((r) => { if (!r.data.ok) alert(r.data.reason); refresh(true); }));
+        if (w.id === (a.workspace ?? "")) b.append(el("span", "k", "✓"));
+        s2.append(b);
+      }
+    }));
+  }));
   ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
   m.style.left = `${anchor.getBoundingClientRect().left}px`;
 }
@@ -1553,7 +1569,11 @@ function renderDrawer(keepComposer) {
   meta.append(el("span", null, ago(c.updatedAt)));
   hwrap.append(meta, manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
   const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
-  head.append(hwrap, x);
+  // Agrandar a toda la pantalla, o volver al panel; se recuerda para la próxima sesión que abras.
+  const full = el("button", "x"); full.append(svg(state.full ? "shrink" : "expand"));
+  full.title = state.full ? "Volver al panel (⇧F)" : "Pantalla completa (⇧F)"; full.onclick = () => toggleFull();
+  const xs = el("div", "xs"); xs.append(full, x);
+  head.append(hwrap, xs);
 
   // Debajo de la conversación: lo que pasa ahora.
   const tail = [];
@@ -1662,7 +1682,16 @@ function renderDrawer(keepComposer) {
   }
   v.body.scrollTop = top;
   d.classList.add("open");
+  d.classList.toggle("full", state.full);
 }
+
+function toggleFull() {
+  state.full = !state.full; localStorage.setItem("vkb:full", state.full ? "1" : "0");
+  renderDrawer(true);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F" && e.shiftKey && !e.metaKey && !e.ctrlKey && state.sel && !typing && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) { e.preventDefault(); toggleFull(); }
+});
 
 /* ---------- Ciclo ---------- */
 function render(force) {
