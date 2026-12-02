@@ -248,3 +248,15 @@ test("scheduledAttention: las tareas con alguna ejecución que te pide algo (te 
   ]);
   assert.deepEqual([...s].sort(), ["linux/c", "mac/a"]);
 });
+
+test("workspacesNeedingYou: los workspaces con alguna sesión que te toca o con un pedido pendiente", async () => {
+  const { workspacesNeedingYou } = await import("../src/web/board.js");
+  const s = workspacesNeedingYou([
+    { workspace: "main", col: "yours" },
+    { workspace: "personal", col: "working", pending: { kind: "question" } },
+    { workspace: "ds", col: "done" },
+    { workspace: "um", col: "yours", manual: { state: "done" } },
+    { workspace: "plauz", col: "working" },
+  ]);
+  assert.deepEqual([...s].sort(), ["main", "personal"]);
+});

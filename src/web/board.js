@@ -234,3 +234,7 @@ export function findCard(cards, schedules, sid) {
 export function scheduledAttention(cards) {
   return new Set(cards.filter((c) => c.scheduled && (c.col === "yours" || c.pending)).map((c) => `${c.machine}/${c.scheduled}`));
 }
+/** Los workspaces con alguna sesión que te pide algo (te toca o tiene un pedido pendiente): el selector los marca con un punto. */
+export function workspacesNeedingYou(cards) {
+  return new Set(cards.filter((c) => c.manual?.state !== "done" && (c.col === "yours" || c.pending)).map((c) => c.workspace ?? "main"));
+}

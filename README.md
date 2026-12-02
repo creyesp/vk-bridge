@@ -82,6 +82,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   2. **Su cuenta de Claude** en esa máquina (la carpeta de configuración: `~/.claude`, `~/.claude-personal`). Con más de un workspace, la primera vez que aparece una cuenta el tablero pregunta a cuál va, y queda así.
   3. Si no, el principal.
 - **Los borradores** quedan en el workspace donde se anotan, salvo que su proyecto tenga otro.
+- **Punto de aviso:** si en otro workspace hay una sesión que te toca o que tiene un permiso o una pregunta pendiente, el botón del workspace lleva un punto azul y el selector marca cuál.
 - **Atajo:** ⌥⌘1 … ⌥⌘9 (Alt+Ctrl en Linux y Windows) salta al workspace en esa posición del selector.
 - **Cambiar la cuenta de workspace:** selector de workspace → «Cuentas de Claude» → la cuenta → el workspace.
 
@@ -122,6 +123,7 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 - **Vista «Programadas»** (ícono de calendario en el riel): una tarjeta por cada tarea programada local de la app de Claude, de cada máquina y de cada perfil (`~/Library/Application Support/Claude*/claude-code-sessions/…/scheduled-tasks.json`). Cada tarjeta muestra nombre, descripción (la del `SKILL.md`), «Activa» o «Pausada», la frecuencia en palabras cuando el cron es simple (si no, el cron tal cual; la hora es la de la máquina) y cuántas veces corrió. Al entrar se ven todas sus ejecuciones, no solo las de 24 h, y cada una abre su conversación.
 - **El agente manda solo lo que se muestra:** id, nombre, descripción, cron, si está prendida, la última corrida y el perfil. Nunca el prompt ni las carpetas. Lo manda al conectar y cada minuto si cambió.
 - **Las ejecuciones no van al tablero, la lista, la Home ni la barra lateral:** una tarea programada no termina nunca, así que no tiene sentido como tarjeta del kanban. Se reconocen solas porque su primer mensaje viene de un «scheduled-trigger» con el nombre de la tarea.
+- **Mover una tarea a otro workspace:** el «⋯» de la tarjeta (o del detalle) tiene «Mover al workspace». Sin elegir, la tarea va al workspace de su última ejecución.
 - **Si una ejecución te pide algo** (le toca a la persona o tiene un permiso o una pregunta pendiente), el ícono del riel y la tarjeta de la tarea llevan un punto azul.
 - **Las ejecuciones de una tarea que la máquina ya no informa** (se borró en la app, o el agente es viejo) no se pierden: la tarea aparece como «Sin datos de la tarea» con sus ejecuciones.
 - **Las rutinas en la nube** (claude.ai) todavía no aparecen: no corren en ninguna máquina.

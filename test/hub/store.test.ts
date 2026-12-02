@@ -295,3 +295,15 @@ test("tareas programadas: las ejecuciones de una tarea que la máquina ya no man
   assert.equal(rest.length, 0);
   assert.deepEqual([t.machine, t.id, t.name, t.cron, t.enabled, t.missing, t.runs.map((r) => r.sessionId)], ["linux", "vieja", "vieja", "", false, true, ["V"]]);
 });
+
+test("tareas programadas: se mueven a otro workspace a mano, y «null» vuelve al de su última ejecución", () => {
+  const { store } = fresh();
+  store.addMachine("mac");
+  store.setSchedules("mac", [{ id: "radar", name: "Radar", cron: "30 7 * * *", enabled: false, profile: "Claude-Personal" }]);
+  const ws = store.createWorkspace("Personal").id;
+  store.setScheduleWorkspace("mac", "radar", ws);
+  assert.equal(store.schedules()[0].workspace, ws);
+  assert.throws(() => store.setScheduleWorkspace("mac", "radar", "no-existe"));
+  store.setScheduleWorkspace("mac", "radar", null);
+  assert.equal(store.schedules()[0].workspace, "main");
+});

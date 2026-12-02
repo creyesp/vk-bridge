@@ -434,6 +434,13 @@ test("tareas programadas: la máquina manda las suyas y el tablero las ve con su
     assert.equal(typeof j.schedules[0].runs[0].resume, "string"); // es una tarjeta, se abre igual que las del tablero
     assert.equal(j.schedules[0].runs[0].createdAt, "2026-11-30T12:00:00Z"); // cuándo arrancó, para listar las ejecuciones
     assert.equal((await (await h.board("/api/schedules?workspace=otro")).json()).schedules.length, 0);
+    const ws = h.store.createWorkspace("Personal").id;
+    const mv = (body: object) => h.board("/api/schedules/mac/worklog-daily/workspace", { method: "POST", body: JSON.stringify(body) });
+    assert.equal((await mv({ workspace: ws })).status, 200);
+    assert.equal((await (await h.board(`/api/schedules?workspace=${ws}`)).json()).schedules.length, 1);
+    assert.equal((await mv({ workspace: "no-existe" })).status, 400);
+    assert.equal((await mv({ workspace: null })).status, 200);
+    assert.equal((await (await h.board(`/api/schedules?workspace=${ws}`)).json()).schedules.length, 0);
   } finally { await h.s.close(); }
 });
 

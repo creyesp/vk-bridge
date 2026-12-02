@@ -257,6 +257,11 @@ export async function startHubServer(o: HubServerOpts) {
         try { o.store.setProjectWorkspace(decodeURIComponent(pw[1]).slice(0, 100), body.workspace === null ? null : String(body.workspace)); return send(res, 200, { ok: true }); }
         catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
       }
+      const sw = url.pathname.match(/^\/api\/schedules\/([^/]+)\/([^/]+)\/workspace$/);
+      if (sw) {
+        try { o.store.setScheduleWorkspace(decodeURIComponent(sw[1]).slice(0, 40), decodeURIComponent(sw[2]).slice(0, 100), body.workspace === null ? null : String(body.workspace)); return send(res, 200, { ok: true }); }
+        catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+      }
       // Borradores: ideas anotadas sin arrancar la sesión.
       if (url.pathname === "/api/drafts") {
         try {
