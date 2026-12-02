@@ -43,12 +43,33 @@
   .sitem { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 10px 6px 28px; border-radius: 7px; cursor: pointer; }
   .sitem:hover, .sitem.sel { background: var(--hover); }
   .sitem .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Menú «⋯» de la sesión */
+  .more { display: inline-grid; place-items: center; width: 24px; height: 22px; border-radius: 6px; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; letter-spacing: 1px; }
+  .more:hover, .more.open { background: var(--hover); color: var(--ink); }
+  .card .more { position: absolute; top: 8px; right: 8px; opacity: 0; } .card:hover .more, .card .more.open { opacity: 1; }
+  .card .chead { padding-right: 22px; }
+  .sitem { position: relative; } .sitem .more { position: absolute; right: 4px; top: 4px; opacity: 0; background: var(--hover); } .sitem:hover .more, .sitem .more.open { opacity: 1; }
+  .sitem.unread .t, .card.unread .ttl { font-weight: 700; color: var(--strong); }
+  .card.unread::before { content: ""; position: absolute; left: -4px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: var(--yours); }
+  .pin { width: 12px; height: 12px; color: var(--muted); flex: none; }
+  .ctx { position: fixed; z-index: 60; min-width: 230px; background: var(--popover, var(--panel)); border-radius: 12px; padding: 6px; font-size: 13.5px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.28), 0 0 0 1px var(--line); }
+  .ctx .mi { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 7px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+  .ctx .mi:hover, .ctx .mi.hl { background: var(--hover); } .ctx .mi .k { margin-left: auto; color: var(--faint); font-size: 12px; } .ctx .mi .arrow { margin-left: auto; color: var(--faint); }
+  .ctx .mi.danger { color: var(--error); } .ctx hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+  .ctx .sub { display: none; position: absolute; top: -6px; left: calc(100% + 4px); min-width: 220px; max-height: 340px; overflow: auto; }
+  .ctx.flip .sub { left: auto; right: calc(100% + 4px); }
+  .ctx .mi:hover > .sub, .ctx .mi:focus-within > .sub { display: block; }
+  .ctx .sub .mi .meta { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
+  .ctx .form { display: flex; flex-direction: column; gap: 8px; padding: 6px; width: 300px; }
+  .ctx .form input, .ctx .form textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+  .ctx .form .row { display: flex; gap: 6px; justify-content: flex-end; margin: 0; } .ctx .form .lbl { color: var(--muted); font-size: 12.5px; }
   .sitem .s { grid-column: 1; font-size: 12px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--yours); align-self: center; }
   .dot.hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--yours); }
   .st-replied { color: var(--ink); }
   .card.act { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--yours) 70%, transparent), var(--shadow); }
-  .card.act .foot > span:nth-child(2) { font-weight: 600; }
+  .card.act .foot .stpill { font-weight: 700; }
   .card[draggable=true] { cursor: grab; } .card.dragging { opacity: .45; }
   .board .col { min-height: calc(100vh - 220px); } /* se puede soltar en toda la columna, no solo sobre sus tarjetas */
   .col.drop { background: color-mix(in srgb, var(--yours) 8%, transparent); border-radius: 12px; outline: 1.5px dashed color-mix(in srgb, var(--yours) 50%, transparent); outline-offset: 4px; }
@@ -120,15 +141,27 @@
   .prio { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px 1px 6px; border: 1px solid var(--line); color: var(--muted); }
   .prio .bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
   .prio .bars i { width: 3px; border-radius: 1px; background: currentColor; opacity: .25; } .prio .bars i:nth-child(1) { height: 4px; } .prio .bars i:nth-child(2) { height: 7px; } .prio .bars i:nth-child(3) { height: 10px; }
-  .prio.high { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, transparent); } .prio.high .bars i { opacity: 1; }
-  .prio.medium { color: var(--working); border-color: color-mix(in srgb, var(--working) 40%, transparent); } .prio.medium .bars i:nth-child(-n+2) { opacity: 1; }
-  .prio.low .bars i:nth-child(1) { opacity: 1; }
+  .prio.high { color: var(--error); background: color-mix(in srgb, var(--error) 16%, transparent); border-color: color-mix(in srgb, var(--error) 45%, transparent); } .prio.high .bars i { opacity: 1; }
+  .prio.medium { color: var(--working); background: color-mix(in srgb, var(--working) 16%, transparent); border-color: color-mix(in srgb, var(--working) 45%, transparent); } .prio.medium .bars i:nth-child(-n+2) { opacity: 1; }
+  .prio.low { color: var(--link); background: color-mix(in srgb, var(--link) 12%, transparent); border-color: color-mix(in srgb, var(--link) 35%, transparent); } .prio.low .bars i:nth-child(1) { opacity: 1; }
+  /* Estado como pill: el color del estado sobre un fondo suave del mismo color. */
+  .stpill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 550; line-height: 1.6;
+    color: var(--muted); background: var(--hover); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stpill.st-working, .stpill.st-yours, .stpill.st-done, .stpill.st-waiting, .stpill.st-error { background: color-mix(in srgb, currentColor 15%, transparent); }
+  .stpill.st-replied { color: var(--yours); background: color-mix(in srgb, var(--yours) 10%, transparent); font-weight: 500; }
   .card .chead { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 2px; padding-right: 12px; } .card .chead .proj { margin-bottom: 0; }
   .sortbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
   .prioset { display: inline-flex; gap: 4px; align-items: center; }
   .prioset button.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
   /* Coordinadoras */
-  .cgroups { display: flex; flex-direction: column; gap: 18px; }
+  .cgroups { display: flex; flex-direction: column; gap: 14px; }
+  .carousel { display: flex; align-items: center; gap: 8px; }
+  .carousel .cchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; padding: 2px; }
+  .carousel .chip { flex: none; display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 13px;
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; max-width: 260px; } .carousel .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .carousel .chip.on { color: var(--ink); border-color: var(--ink); font-weight: 600; } .carousel .chip .pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); flex: none; }
+  .carousel .nav { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 18px; cursor: pointer; flex: none; }
+  .carousel .nav:disabled { opacity: .35; cursor: default; } .carousel .pos { color: var(--faint); font-size: 12.5px; flex: none; }
   .cgroup { display: flex; flex-direction: column; gap: 14px; background: var(--side); border-radius: 14px; padding: 12px; }
   .cgroup .lead { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; } .cgroup .lead .card { width: min(380px, 100%); margin: 0; }
   .cgroup .lead .sub { color: var(--muted); font-size: 12.5px; padding-bottom: 6px; }
@@ -385,12 +418,13 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  pin: '<path d="M6 2.5h4l-.6 4 2.1 2.2H4.5l2.1-2.2z"/><path d="M8 8.7V13.5"/>',
   draft: '<path d="M3 13h2.5L13 5.5 10.5 3 3 10.5z"/><path d="M9 4.5L11.5 7"/>',
   working: '<path d="M2.5 4h6M2.5 8h4M2.5 12h6"/><circle cx="12" cy="8" r="2.2"/>',
   yours: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5"/><path d="M8 11h.01"/>',
@@ -406,7 +440,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: "", project: "", machine: "", agent: "" }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -455,6 +489,9 @@ function visible() {
     (!q || `${c.title} ${c.project} ${c.branch ?? ""} ${c.machine}`.toLowerCase().includes(q)));
 }
 function select(sid) {
+  // Abrirla la marca como leída.
+  const c = sid && allCards().find((x) => sidOf(x) === sid);
+  if (c?.unread) { c.unread = false; void post(`/api/sessions/${sid}/meta`, { unread: false }); }
   state.sel = sid;
   history.replaceState(null, "", sid ? `#${sid}` : location.pathname);
   typing = false;
@@ -469,7 +506,7 @@ function renderSide() {
   const cards = allCards();
   $("#sideCount").textContent = String(cards.length);
   const order = { yours: 0, working: 1, waiting: 2, done: 3 };
-  const groups = sessionTree(cards, (a, b) => order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt));
+  const groups = sessionTree(cards, (a, b) => Number(!!b.pinned) - Number(!!a.pinned) || order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt));
   $("#side").replaceChildren(...groups.map(({ project: proj, items }) => {
     const g = el("details", "group");
     g.open = localStorage.getItem(`vkb:closed:${proj}`) !== "1";
@@ -493,9 +530,10 @@ function renderSide() {
     }
     for (const { card: c, depth } of items) {
       const st = statusOf(c);
-      const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}`);
+      const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}${c.unread ? " unread" : ""}`);
       it.style.setProperty("--depth", String(Math.min(depth, 4)));
       it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
+      it.append(moreBtn(c));
       it.onclick = () => select(sidOf(c));
       g.append(it);
     }
@@ -804,6 +842,120 @@ function renderActivity() {
   return box;
 }
 
+/* ---------- Menú «⋯» de la sesión ---------- */
+let ctxEl = null, ctxFor = "";
+function closeCtx() { ctxEl?.remove(); ctxEl = null; ctxFor = ""; document.querySelectorAll(".more.open").forEach((x) => x.classList.remove("open")); }
+function moreBtn(c) {
+  const b = el("span", `more${ctxFor === sidOf(c) ? " open" : ""}`, "⋯"); b.setAttribute("role", "button"); b.title = "Más opciones";
+  b.onclick = (e) => { e.stopPropagation(); e.preventDefault(); if (ctxFor === sidOf(c)) return closeCtx(); openCtx(c, b); };
+  return b;
+}
+const menuAct = (c, body) => post(`/api/sessions/${sidOf(c)}/meta`, body).then((r) => { if (!r.data.ok) alert(r.data.reason ?? "No se pudo"); refresh(true); });
+/** Las acciones del menú, con su atajo: el mismo que la app. */
+function menuActions(c) {
+  return {
+    p: () => menuAct(c, { pinned: !c.pinned }),
+    u: () => menuAct(c, { unread: !c.unread }),
+    r: () => menuForm(c, "rename"),
+    f: () => menuForm(c, "fork"),
+    a: () => post(`/api/sessions/${sidOf(c)}/${c.archived ? "unarchive" : "archive"}`, {}).then(() => { if (state.sel === sidOf(c)) select(""); refresh(true); }),
+    d: async () => {
+      if (!confirm(`¿Eliminar «${cleanTitle(c.title)}» del tablero?\n\nSe borra lo que el centro guardaba de su conversación y no vuelve a aparecer. En la máquina no se toca nada.`)) return;
+      await post(`/api/sessions/${sidOf(c)}/delete`, {});
+      if (state.sel === sidOf(c)) select("");
+      refresh(true);
+    },
+  };
+}
+function mi(label, key, onClick, cls = "") {
+  const b = el("button", `mi ${cls}`); b.type = "button"; b.append(el("span", null, label));
+  if (key) b.append(el("span", "k", key.toUpperCase()));
+  b.onclick = (e) => { e.stopPropagation(); if (onClick() !== false) closeCtx(); };
+  return b;
+}
+function subMi(label, build) {
+  const b = el("div", "mi"); b.tabIndex = 0; b.append(el("span", null, label), el("span", "arrow", "›"));
+  const sub = el("div", "ctx sub"); build(sub); b.append(sub);
+  return b;
+}
+function placeMenu(m, anchor) {
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  const x = Math.min(Math.max(8, r.right - w), innerWidth - w - 8), y = r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4;
+  m.style.left = `${x}px`; m.style.top = `${y}px`;
+  if (x + w + 230 > innerWidth) m.classList.add("flip"); // los submenús abren a la izquierda
+}
+function openCtx(c, anchor) {
+  closeCtx();
+  ctxFor = sidOf(c); anchor.classList.add("open");
+  const a = menuActions(c);
+  const m = el("div", "ctx"); m.setAttribute("role", "menu");
+  m.append(subMi("Abrir en", (sub) => {
+    sub.append(mi("Panel de la sesión", "", () => select(sidOf(c))));
+    if (c.coordinator) sub.append(mi("Vista Coordinadoras", "", () => { state.view = "coord"; localStorage.setItem("vkb:view", "coord"); render(false); }));
+    sub.append(mi("Terminal: copiar el comando para retomarla", "", () => { navigator.clipboard?.writeText(c.resume); }));
+  }));
+  m.append(el("hr"));
+  m.append(mi(c.pinned ? "Desfijar" : "Fijar", "p", a.p), mi(c.unread ? "Marcar como leído" : "Marcar como no leído", "u", a.u), mi("Cambiar nombre", "r", () => (a.r(), false)));
+  if (c.agent === "claude") m.append(mi("Bifurcar", "f", () => (a.f(), false)));
+  m.append(el("hr"));
+  m.append(subMi("Mover a la sección", (sub) => {
+    const projects = [...new Set(allCards().map((x) => x.project))].sort((x, y) => x.localeCompare(y));
+    for (const p of projects) { const b = mi(p, "", () => menuAct(c, { project: p })); if (p === c.project) b.append(el("span", "meta", "actual")); sub.append(b); }
+    sub.append(el("hr"), mi("Otro proyecto…", "", () => (menuForm(c, "project"), false)), mi("El que dice la máquina", "", () => menuAct(c, { project: "" })));
+  }));
+  m.append(subMi("Mover debajo de", (sub) => {
+    sub.append(mi("Sin madre", "", () => menuAct(c, { parent: "" })), mi("La que dice la máquina", "", () => menuAct(c, { parent: null })), el("hr"));
+    const cands = parentCandidates(allCards(), c).slice(0, 40);
+    if (!cands.length) sub.append(el("div", "mi", "No hay otras sesiones en esta máquina."));
+    for (const x of cands) { const b = mi(cleanTitle(x.title), "", () => menuAct(c, { parent: x.sessionId })); b.append(el("span", "meta", x.coordinator ? "coordinadora" : x.project)); sub.append(b); }
+  }));
+  m.append(el("hr"));
+  m.append(mi(c.archived ? "Desarchivar" : "Archivar", "a", a.a), mi("Eliminar", "d", a.d, "danger"));
+  ctxEl = m; ctxEl.anchor = anchor; ctxEl.card = c;
+  placeMenu(m, anchor);
+}
+/** Cambiar nombre, otro proyecto o bifurcar: el menú se vuelve un formulario chico. */
+function menuForm(c, kind) {
+  const anchor = ctxEl?.anchor; closeCtx();
+  if (!anchor?.isConnected) return;
+  ctxFor = sidOf(c); anchor.classList.add("open");
+  const m = el("div", "ctx"); const f = el("form", "form");
+  const input = kind === "fork" ? el("textarea") : el("input");
+  if (kind === "rename") { f.append(el("div", "lbl", "Nombre (vacío vuelve al de la app)")); input.value = cleanTitle(c.title); input.maxLength = 200; }
+  if (kind === "project") { f.append(el("div", "lbl", "Proyecto")); input.placeholder = "Nombre del proyecto"; input.maxLength = 100; }
+  if (kind === "fork") { f.append(el("div", "lbl", "Bifurcar: una copia de la conversación en la misma carpeta. ¿Qué tiene que hacer la copia?")); input.rows = 4; input.required = true; }
+  const ok = el("button", "btn primary", kind === "fork" ? "Bifurcar" : "Guardar"); ok.type = "submit";
+  const no = el("button", "btn ghost", "Cancelar"); no.type = "button"; no.onclick = closeCtx;
+  const row = el("div", "row"); row.append(no, ok);
+  f.append(input, row);
+  input.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closeCtx(); } if (kind === "fork" && e.key === "Enter" && (e.metaKey || e.ctrlKey)) f.requestSubmit(); };
+  f.onsubmit = async (e) => {
+    e.preventDefault(); ok.disabled = true;
+    if (kind === "rename") await menuAct(c, { title: input.value });
+    if (kind === "project") await menuAct(c, { project: input.value });
+    if (kind === "fork") {
+      const r = await post(`/api/sessions/${sidOf(c)}/fork`, { prompt: input.value, model: "", permissionMode: "default" });
+      if (!r.data.ok) { alert(`No se pudo bifurcar: ${r.data.reason ?? r.status}`); ok.disabled = false; return; }
+      pendingNew = { sid: `${encodeURIComponent(c.machine)}/${encodeURIComponent(r.data.sessionId)}`, at: Date.now() };
+      closeCtx(); select(pendingNew.sid); return;
+    }
+    closeCtx();
+  };
+  m.append(f); ctxEl = m; ctxEl.anchor = anchor; ctxEl.card = c;
+  placeMenu(m, anchor);
+  typing = true; input.onblur = () => (typing = false);
+  setTimeout(() => { input.focus(); if (kind === "rename") input.select(); }, 0);
+}
+document.addEventListener("pointerdown", (e) => { if (ctxEl && !ctxEl.contains(e.target) && !e.target.closest?.(".more")) closeCtx(); }, true);
+document.addEventListener("keydown", (e) => {
+  if (!ctxEl || e.metaKey || e.ctrlKey || e.altKey || ctxEl.querySelector("form")) return;
+  if (e.key === "Escape") { e.stopPropagation(); closeCtx(); return; }
+  const f = menuActions(ctxEl.card)[e.key.toLowerCase()];
+  if (f) { e.preventDefault(); const k = e.key.toLowerCase(); if (k !== "r" && k !== "f") closeCtx(); f(); }
+}, true);
+addEventListener("resize", closeCtx);
+
 /* ---------- Tablero y lista ---------- */
 function draftsNow() { return visibleDrafts(data?.drafts ?? [], state.f, state.q); }
 function draftCard(d) {
@@ -830,12 +982,38 @@ function sortBar() {
   if (state.sort === "priority") bar.append(el("span", null, "La prioridad se pone desde el panel de cada sesión."));
   return bar;
 }
+let coordNav = null, coordNavNext = null;
+document.addEventListener("keydown", (e) => {
+  if (state.view !== "coord" || typing || e.metaKey || e.ctrlKey || e.altKey || state.sel || ctxEl) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
+  if (e.key === "ArrowLeft" && coordNav) { e.preventDefault(); coordNav(); }
+  if (e.key === "ArrowRight" && coordNavNext) { e.preventDefault(); coordNavNext(); }
+});
 function renderCoordinators(cards) {
   const shown = new Set(cards.map(sidOf));
   const groups = coordinatorGroups(allCards(), state.sort).filter((g) => shown.has(sidOf(g.coord)));
   const box = el("div", "cgroups");
   if (!groups.length) { box.append(el("div", "empty", "No hay coordinadoras con estos filtros. Marcá una sesión como coordinadora desde su panel con «Es coordinadora».")); return box; }
-  for (const g of groups) {
+  // Carrusel: una coordinadora por vez, con flechas (o ← →) y un chip por cada una para saltar.
+  let i = groups.findIndex((g) => sidOf(g.coord) === state.coordSel);
+  if (i < 0) i = 0;
+  state.coordSel = sidOf(groups[i].coord);
+  const go = (j) => { state.coordSel = sidOf(groups[(j + groups.length) % groups.length].coord); localStorage.setItem("vkb:coordSel", state.coordSel); render(false); };
+  coordNav = groups.length > 1 ? go.bind(null, i - 1) : null; coordNavNext = groups.length > 1 ? go.bind(null, i + 1) : null;
+  const car = el("div", "carousel");
+  const prev = el("button", "nav", "‹"); prev.title = "Anterior (←)"; prev.disabled = groups.length < 2; prev.onclick = () => go(i - 1);
+  const next = el("button", "nav", "›"); next.title = "Siguiente (→)"; next.disabled = groups.length < 2; next.onclick = () => go(i + 1);
+  const chips = el("div", "cchips");
+  groups.forEach((g, j) => {
+    const ch = el("button", `chip pc-${colorOf(g.coord.project)}${j === i ? " on" : ""}`); ch.title = cleanTitle(g.coord.title);
+    ch.append(el("span", "pdot"), el("span", null, cleanTitle(g.coord.title)), el("span", "n", String(g.total)));
+    ch.onclick = () => go(j);
+    chips.append(ch);
+  });
+  car.append(prev, chips, el("span", "pos", `${i + 1} de ${groups.length}`), next);
+  box.append(car);
+  setTimeout(() => chips.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "nearest" }), 0);
+  for (const g of [groups[i]]) {
     const row = el("section", "cgroup");
     const lead = el("div", "lead"); lead.append(cardEl(g.coord), el("div", "sub", g.total ? `${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : "Todavía no lanzó sesiones."));
     const kc = el("div", "kcols");
@@ -863,8 +1041,10 @@ function cardEl(c) {
     card.ondragend = () => { dragCard = null; card.classList.remove("dragging"); document.querySelectorAll(".col.drop").forEach((x) => x.classList.remove("drop")); };
   }
   const top = el("div", "chead"); top.append(el("div", "proj", c.project));
+  if (c.pinned) { const p = svg("pin"); p.classList.add("pin"); p.setAttribute("aria-label", "Fijada"); top.append(p); }
   if (c.priority) top.append(prioEl(c.priority));
-  card.append(top);
+  card.append(top, moreBtn(c));
+  if (c.unread) card.classList.add("unread");
   if (c.coordinator) {
     const kids = descendants(c), n = kidCounts(kids);
     card.classList.add("coord");
@@ -879,7 +1059,7 @@ function cardEl(c) {
   if (c.col === "waiting" && c.manual?.note) card.append(el("div", "mnote", c.manual.note));
   if (c.coordinator && kidLine?.childNodes.length) card.append(kidLine);
   const foot = el("div", "foot");
-  foot.append(svg("agent"), el("span", st.cls, st.text), el("span", "sep", "·"), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
+  foot.append(el("span", `stpill ${st.cls}`, st.text), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; foot.append(t); }
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
   card.append(foot);
@@ -955,7 +1135,8 @@ function renderList(cards) {
     const st = statusOf(c);
     const tr = el("tr", `pc-${colorOf(c.project)}`);
     const pt = el("td"); if (c.priority) pt.append(prioEl(c.priority));
-    tr.append(el("td", "ttl", cleanTitle(c.title)), pt, el("td", st.cls, st.text), el("td", null, c.project),
+    const sc = el("td"); sc.append(el("span", `stpill ${st.cls}`, st.text));
+    tr.append(el("td", "ttl", cleanTitle(c.title)), pt, sc, el("td", null, c.project),
       el("td", null, c.machine), el("td", null, agentName(c.agent)), el("td", null, ago(c.updatedAt)));
     tr.onclick = () => select(sidOf(c));
     body.append(tr);
@@ -1321,7 +1502,7 @@ function renderDrawer(keepComposer) {
     ta.onfocus = () => (typing = true);
     ta.onblur = () => (typing = false);
     ta.onpaste = (e) => { const fl = [...(e.clipboardData?.files ?? [])]; if (fl.length) { e.preventDefault(); addFiles(sid, fl); } };
-    const chips = el("div", "chips");
+    const chips = el("div", "cchips");
     for (const [i, f] of (files.get(sid) ?? []).entries()) {
       const ch = el("span", "fchip", `${f.name} · ${kb(f.size)}`);
       const rm = el("button", null, "×"); rm.title = "Quitar"; rm.onclick = () => { files.get(sid).splice(i, 1); renderDrawer(true); };
@@ -1551,7 +1732,7 @@ document.addEventListener("pointerdown", (e) => {
   if (!state.sel || e.button !== 0) return;
   const t = e.target;
   if (!(t instanceof Element) || !t.isConnected) return;
-  if (t.closest("#drawer, dialog, .card, table.list tr, .sitem, .tip, .menu")) return;
+  if (t.closest("#drawer, dialog, .card, table.list tr, .sitem, .tip, .menu, .ctx")) return;
   select("");
 });
 refresh(true);

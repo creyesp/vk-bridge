@@ -65,3 +65,11 @@ test("los modelos son los de la plataforma, con su versión; un alias viejo ya n
   assert.deepEqual(MODELS, ["", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
   assert.deepEqual(launchArgs({ ...ok, model: "opus" }, home, bins), { ok: false, reason: "modelo inválido" });
 });
+
+test("bifurcar: retoma la conversación original como copia con el id nuevo; un id raro se rechaza", () => {
+  const FROM = "11111111-2222-4333-8444-555555555555";
+  const r = launchArgs({ ...ok, forkFrom: FROM }, home, bins);
+  assert.ok(r.ok);
+  assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--resume", FROM, "--fork-session", "--session-id", SID, "--permission-mode", "default", ok.prompt]);
+  assert.deepEqual(launchArgs({ ...ok, forkFrom: "../x" }, home, bins), { ok: false, reason: "id inválido" });
+});

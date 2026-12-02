@@ -30,7 +30,8 @@ export function sortCards(cards, by) {
     oldest: (a, b) => -recent(a, b),
     project: (a, b) => String(a.project).localeCompare(String(b.project)) || rank(a) - rank(b) || recent(a, b),
   }[by] ?? recent;
-  return [...cards].sort(cmp);
+  // Lo fijado desde el menú «⋯» va arriba, con cualquier orden.
+  return [...cards].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || cmp(a, b));
 }
 
 /**
@@ -87,4 +88,13 @@ export function pendingGroups(cards, drafts) {
     { key: "working", label: "Trabajando", items: by((c) => c.col === "working") },
     { key: "drafts", label: "Ideas sin arrancar", items: [...drafts].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) },
   ].filter((g) => g.items.length);
+}
+
+/** «Mover debajo de»: sesiones de la misma máquina que no sean ella ni sus descendientes. Coordinadoras primero, después su proyecto. */
+export function parentCandidates(cards, card) {
+  const same = cards.filter((c) => c.machine === card.machine);
+  const below = new Set([card.sessionId]);
+  for (let grew = true; grew;) { grew = false; for (const c of same) if (c.parentSessionId && below.has(c.parentSessionId) && !below.has(c.sessionId)) { below.add(c.sessionId); grew = true; } }
+  const rankOf = (c) => (c.coordinator ? 0 : c.project === card.project ? 1 : 2);
+  return same.filter((c) => !below.has(c.sessionId)).sort((a, b) => rankOf(a) - rankOf(b) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }

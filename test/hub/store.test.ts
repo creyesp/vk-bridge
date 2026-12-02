@@ -179,3 +179,33 @@ test("borradores de una coordinadora: llevan su madre y el proyecto de ella", ()
   assert.equal(store.deleteDraft(d.id), true);
   assert.equal(store.drafts().length, 0);
 });
+
+test("menú de la sesión: fijar, no leído, nombre, proyecto y madre los guarda el centro y la máquina no los pisa", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString(), { appTitle: "De la app", parentSessionId: "p" }), T0);
+  store.upsert("mac", ses("b", T0.toISOString()), T0);
+  assert.equal(store.setMeta("mac", "a", { pinned: true, unread: true, title: "  Mi nombre  ", project: "otro", parent: "b" }), true);
+  store.upsert("mac", ses("a", T1.toISOString(), { appTitle: "De la app 2", parentSessionId: "p", pinned: false, unread: false }), T1);
+  const a = HubStore.load(join(dir, "hub-state.json")).get("mac", "a")!;
+  assert.deepEqual([a.pinned, a.unread, a.title, a.appTitle, a.project, a.parentSessionId], [true, true, "Mi nombre", "Mi nombre", "otro", "b"]);
+  store.setMeta("mac", "a", { pinned: false, unread: false, title: "", project: "", parent: "" });
+  const b = store.get("mac", "a")!;
+  assert.deepEqual([b.pinned, b.unread, b.appTitle, b.project, b.parentSessionId], [undefined, undefined, "De la app 2", "x", undefined]); // parent "" la deja sin madre
+  store.setMeta("mac", "a", { parent: null });
+  assert.equal(store.get("mac", "a")!.parentSessionId, "p"); // null vuelve a la madre que dice la máquina
+  assert.throws(() => store.setMeta("mac", "a", { parent: "a" }), /sí misma/);
+  assert.throws(() => store.setMeta("mac", "a", { parent: "zzz" }), /no existe/);
+  assert.equal(store.setMeta("mac", "nope", { pinned: true }), false);
+});
+
+test("eliminar: la sesión se va del centro y una foto nueva de la máquina no la trae de vuelta", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString()), T0);
+  assert.equal(store.deleteSession("mac", "a", T1), true);
+  assert.equal(store.get("mac", "a"), undefined);
+  assert.equal(store.isDeleted("mac", "a"), true);
+  store.upsert("mac", ses("a", T2.toISOString(), { status: "In progress" }), T2);
+  store.applySnapshot("mac", "present", [ses("a", T2.toISOString())], T2);
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).get("mac", "a"), undefined);
+  assert.equal(store.deleteSession("mac", "a", T2), false);
+});

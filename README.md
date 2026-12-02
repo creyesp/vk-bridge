@@ -60,6 +60,16 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
 
+### Menú «⋯» de cada sesión
+
+En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mientras el menú está abierto):
+- **Abrir en:** el panel, la vista Coordinadoras o copiar el comando para retomarla en la terminal.
+- **Fijar (P):** queda arriba de su columna y de su proyecto. **Marcar como no leído (U):** en negrita hasta que la abrís.
+- **Cambiar nombre (R):** le gana al de la app; vacío vuelve al de la app.
+- **Bifurcar (F):** arranca en la misma máquina una copia de la conversación (`claude --resume … --fork-session`) con un primer mensaje nuevo.
+- **Mover a la sección:** cambia el proyecto donde aparece. **Mover debajo de:** la cuelga de otra sesión de la misma máquina o la deja sin madre.
+- **Archivar (A)** y **Eliminar (D):** eliminar la saca del tablero para siempre y borra lo que el centro guardaba de su conversación; en la máquina no toca nada.
+
 ### Borradores e historial
 
 - **«+» en cada proyecto de la barra lateral:** abre la nueva sesión con la máquina y la carpeta de la sesión más reciente de ese proyecto (la del repo, no la de un worktree).
@@ -81,7 +91,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - **«Marcar terminada»**: la tarea está resuelta, se haya cerrado o no la sesión (por ejemplo, el PR está cerrado pero la tarea no).
   - Los dos se sacan solos cuando la sesión vuelve a trabajar, y a mano con «Quitar». Un pedido de permiso la vuelve a «Te toca».
 - **Coordinadora:** «Es coordinadora» marca una sesión que orquesta a otras. Su tarjeta lo dice, con cuántas hijas tiene en cada estado, y su panel se abre ancho: la conversación a la izquierda y las sesiones que lanzó (y las que lanzaron esas) a la derecha.
-- **Vista «Coordinadoras»**, al lado de Tablero y Lista: cada coordinadora arriba y, debajo, todas sus descendientes de la misma máquina repartidas en Trabajando, Te toca, Esperando a otros y Terminadas.
+- **Vista «Coordinadoras»**, al lado de Tablero y Lista: un carrusel con una coordinadora por vez (flechas, chips con su nombre o ← →) y, debajo, sus borradores y todas sus descendientes de la misma máquina repartidas en Trabajando, Te toca, Esperando a otros y Terminadas.
 - **Prioridad:** Alta, Media o Baja, desde el panel de la sesión. La tarjeta la muestra con barras y texto. Como los estados manuales, la guarda el centro y la máquina no la pisa.
 - **Ordenar:** arriba del tablero, la lista y las coordinadoras se elige el orden dentro de cada columna: por prioridad (y lo más reciente primero), más reciente, más vieja o por proyecto. El navegador recuerda la elección.
 - **Archivadas:** el botón «Archivadas» de la barra de filtros muestra el tablero con lo archivado, sin límite de fecha. Desde el panel se desarchivan.

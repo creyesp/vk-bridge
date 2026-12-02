@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync, renameSync, chmodSync, statSync, truncateSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync, renameSync, chmodSync, statSync, truncateSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { IMAGE_TYPES } from "../transcript.ts";
 import { summarize, type Summary } from "../activity.ts";
@@ -67,6 +67,15 @@ export class TranscriptStore {
     const p = join(this.tdir(machine), `${sessionId}.usage.json`);
     if (!existsSync(p)) return [];
     try { const j = JSON.parse(readFileSync(p, "utf8")); return Array.isArray(j) ? j.map(cleanUsage).filter((r): r is UsageRow => !!r) : []; } catch { return []; }
+  }
+
+  /** Borra todo lo que el centro guardaba de la sesión: conversación (también las anteriores), uso e imágenes. */
+  remove(machine: string, sessionId: string): void {
+    check(machine, sessionId);
+    const td = this.tdir(machine);
+    if (existsSync(td)) for (const f of readdirSync(td)) if (f.startsWith(`${sessionId}.`)) rmSync(join(td, f), { force: true });
+    rmSync(join(this.dir, "hub-media", machine, sessionId), { recursive: true, force: true });
+    this.sums.delete(`${machine}/${sessionId}`);
   }
 
   private tdir(m: string) { return join(this.dir, "hub-transcripts", m); }

@@ -90,11 +90,14 @@ export async function startHubServer(o: HubServerOpts) {
       const ok = typeof body.sessionId === "string" && SID.test(body.sessionId) && Number.isInteger(body.fromBytes) && Number.isInteger(body.toBytes)
         && Array.isArray(body.entries) && Array.isArray(body.images ?? []);
       if (!ok) return send(res, 400);
+      // Eliminada desde el tablero: se acepta y se descarta, así la máquina no reintenta.
+      if (o.store.isDeleted(m.name, body.sessionId)) return send(res, 200, { ok: true, bytes: body.toBytes });
       const r = transcripts.append(m.name, body.sessionId, { fromBytes: body.fromBytes, toBytes: body.toBytes, entries: body.entries, images: body.images ?? [], reset: body.reset === true });
       return send(res, r.ok ? 200 : 409, r);
     }
     if (url.pathname === "/agent/usage") {
       if (typeof body.sessionId !== "string" || !SID.test(body.sessionId) || !Array.isArray(body.rows)) return send(res, 400);
+      if (o.store.isDeleted(m.name, body.sessionId)) return send(res, 200, { ok: true, rows: 0 });
       return send(res, 200, { ok: true, rows: transcripts.setUsage(m.name, body.sessionId, body.rows) });
     }
     if (url.pathname === "/agent/ping") return send(res, 200, { ok: true });
@@ -268,13 +271,40 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, r);
       }
 
-      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files)$/);
+      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files|meta|delete|fork)$/);
       if (!sm) return send(res, 404);
       const [machine, sessionId, action] = [decodeURIComponent(sm[1]), decodeURIComponent(sm[2]), sm[3]];
       const s = o.store.get(machine, sessionId);
       if (!s) return send(res, 404, { ok: false, reason: "sesión inexistente" });
 
       if (action === "archive") { o.store.archive(machine, sessionId, now()); return send(res, 200, { ok: true }); }
+      if (action === "meta") {
+        const p: Record<string, unknown> = {};
+        if (typeof body.pinned === "boolean") p.pinned = body.pinned;
+        if (typeof body.unread === "boolean") p.unread = body.unread;
+        if (typeof body.title === "string") p.title = body.title;
+        if (typeof body.project === "string") p.project = body.project;
+        if (typeof body.parent === "string" || body.parent === null) p.parent = body.parent;
+        try { o.store.setMeta(machine, sessionId, p); } catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+        return send(res, 200, { ok: true });
+      }
+      if (action === "delete") {
+        o.store.deleteSession(machine, sessionId, now());
+        transcripts.remove(machine, sessionId);
+        log(`sesión ${machine}/${sessionId.slice(0, 8)} eliminada desde el tablero`);
+        return send(res, 200, { ok: true });
+      }
+      if (action === "fork") {
+        // Una copia de la conversación con otro id, en la misma carpeta (claude --resume … --fork-session).
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+        const model = String(body.model ?? ""), permissionMode = String(body.permissionMode ?? "default");
+        if (!prompt || prompt.length > PROMPT_MAX || !MODELS.includes(model) || !PERMISSION_MODES.includes(permissionMode) || s.agent !== "claude") return send(res, 400, { ok: false, reason: "datos inválidos" });
+        const newId = randomUUID();
+        const name = `${s.appTitle ?? s.title} (copia)`.slice(0, 100);
+        const r = await o.bus.send(machine, { type: "create-session", sessionId: newId, forkFrom: sessionId, cwd: s.cwd, prompt, model, permissionMode, name }, 20_000);
+        log(`bifurcación de ${machine}/${sessionId.slice(0, 8)} como ${newId.slice(0, 8)}: ${r.ok ? "ok" : (r as any).reason}`);
+        return send(res, 200, r.ok ? { ok: true, sessionId: newId } : r);
+      }
       if (action === "unarchive") { o.store.unarchive(machine, sessionId); return send(res, 200, { ok: true }); }
       if (action === "files") {
         if (typeof body.name !== "string" || typeof body.data !== "string") return send(res, 400);

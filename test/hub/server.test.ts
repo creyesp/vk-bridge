@@ -516,3 +516,36 @@ test("historial: los cierres de la conversación guardada y los borradores manda
     assert.deepEqual(r.days[0].items.map((i: any) => [i.kind, i.title, i.text]), [["recap", "Historial", "Listo el historial."]]);
   } finally { await h.s.close(); }
 });
+
+test("menú «⋯»: cambia lo de la sesión, la bifurca en su máquina y la elimina con su conversación", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { cwd: "/Users/x/repo" }), SES("S2")] });
+  try {
+    const post = (p: string, b: object) => h.board(`/api/sessions/mac/${p}`, { method: "POST", body: JSON.stringify(b) });
+    assert.deepEqual(await (await post("S1/meta", { pinned: true, title: "Nombre mío", parent: "S2" })).json(), { ok: true });
+    const card = async (id: string) => (await (await h.board("/api/board")).json()).columns.flatMap((c: any) => c.cards).find((c: any) => c.sessionId === id);
+    const c1 = await card("S1");
+    assert.deepEqual([c1.pinned, c1.title, c1.parentSessionId], [true, "Nombre mío", "S2"]);
+    assert.equal((await post("S1/meta", { parent: "S1" })).status, 400);
+    assert.equal((await post("NO/meta", { pinned: true })).status, 404);
+    // Bifurcar: una sesión nueva en la misma carpeta que retoma la conversación con otro id.
+    assert.equal((await post("S1/fork", { prompt: "" })).status, 400);
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    const f = await (await post("S1/fork", { prompt: "Probá otro enfoque", model: "", permissionMode: "plan" })).json();
+    assert.equal(f.ok, true);
+    assert.deepEqual([a.got[0].type, a.got[0].cwd, a.got[0].forkFrom, a.got[0].sessionId, a.got[0].prompt, a.got[0].name], ["create-session", "/Users/x/repo", "S1", f.sessionId, "Probá otro enfoque", "Nombre mío (copia)"]);
+    // Eliminar: se va el registro y lo que guardaba el centro; lo que siga mandando la máquina se ignora.
+    await h.agentPost(tok, "/agent/transcript", { sessionId: "S2", fromBytes: 0, toBytes: 5, entries: [{ kind: "user", at: "t", text: "x" }], images: [] });
+    assert.deepEqual(await (await post("S2/delete", {})).json(), { ok: true });
+    assert.equal(await card("S2"), undefined);
+    assert.equal(h.transcripts.read("mac", "S2", 0, 10).total, 0);
+    const again = await h.agentPost(tok, "/agent/transcript", { sessionId: "S2", fromBytes: 5, toBytes: 9, entries: [{ kind: "user", at: "t", text: "y" }], images: [] });
+    assert.equal(again.status, 200);
+    assert.equal(h.transcripts.read("mac", "S2", 0, 10).total, 0);
+    assert.equal((await h.agentPost(tok, "/agent/usage", { sessionId: "S2", rows: [] })).status, 200);
+    assert.deepEqual(h.transcripts.usage("mac", "S2"), []);
+    a.stop();
+  } finally { await h.s.close(); }
+});

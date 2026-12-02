@@ -86,3 +86,20 @@ test("pendingGroups: lo pendiente en orden de urgencia, cada grupo por prioridad
   ]);
   assert.deepEqual(pendingGroups([], []), []);
 });
+
+test("sortCards: lo fijado va arriba con cualquier orden", async () => {
+  const { sortCards } = await import("../src/web/board.js");
+  const c = (id, o = {}) => ({ sessionId: id, updatedAt: "2026-12-02T10:00:00Z", project: "p", ...o });
+  const cards = [c("a", { updatedAt: "2026-12-02T12:00:00Z" }), c("b", { pinned: true, updatedAt: "2026-12-01T00:00:00Z" }), c("h", { priority: "high" })];
+  assert.deepEqual(sortCards(cards, "recent").map((x) => x.sessionId), ["b", "a", "h"]);
+  assert.deepEqual(sortCards(cards, "priority").map((x) => x.sessionId), ["b", "h", "a"]);
+});
+
+test("parentCandidates: sesiones de la misma máquina, sin ella misma ni sus descendientes; primero coordinadoras y su proyecto", async () => {
+  const { parentCandidates } = await import("../src/web/board.js");
+  const c = (id, o = {}) => ({ sessionId: id, machine: "mac", project: "os", title: id, updatedAt: "2026-12-02T10:00:00Z", ...o });
+  const me = c("me");
+  const cards = [me, c("hija", { parentSessionId: "me" }), c("nieta", { parentSessionId: "hija" }), c("otra"), c("K", { coordinator: true, project: "dl" }),
+    c("linux", { machine: "linux" }), c("dl", { project: "dl", updatedAt: "2026-12-02T11:00:00Z" })];
+  assert.deepEqual(parentCandidates(cards, me).map((x) => x.sessionId), ["K", "otra", "dl"]);
+});

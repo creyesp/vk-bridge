@@ -11,7 +11,13 @@ export type ManualState = (typeof MANUAL_STATES)[number];
 export type Manual = { state: ManualState; note: string; at: string };
 export const PRIORITIES = ["high", "medium", "low"] as const;
 export type Priority = (typeof PRIORITIES)[number];
-type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; priority?: Priority };
+/**
+ * Lo que solo sabe el centro (lo pone la persona en el tablero). `customTitle`, `projectOverride` y `parentOverride`
+ * le ganan a lo que dice la máquina; `parentOverride: ""` es «sin madre».
+ */
+type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; priority?: Priority; pinned?: boolean; unread?: boolean; customTitle?: string; projectOverride?: string; parentOverride?: string };
+const CENTER_KEYS = ["manual", "finishedAt", "coordinator", "priority", "pinned", "unread", "customTitle", "projectOverride", "parentOverride"] as const;
+export type MetaPatch = { pinned?: boolean; unread?: boolean; title?: string; project?: string; parent?: string | null };
 export type HubSession = PublicSession & Extra & { machine: string; archived: boolean };
 type Stored = PublicSession & Extra & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
@@ -22,7 +28,7 @@ export type Draft = {
   sentAt?: string; sentTo?: { machine: string; sessionId: string; via: "new" | "coordinator" };
 };
 export type DraftInput = { id?: string; title?: string; prompt: string; machine: string; cwd: string; model?: string; permissionMode?: string; parent?: { machine: string; sessionId: string } };
-type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft> };
+type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft>; deleted: Record<string, string> };
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
@@ -50,7 +56,7 @@ export class HubStore {
   private constructor(path: string) {
     this.path = path;
     this.machinesPath = join(dirname(path), "hub-machines.json");
-    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {} });
+    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {}, deleted: {} });
     this.rows = readJson<{ machines: MachineRow[] }>(this.machinesPath, { machines: [] }).machines;
   }
   static load(path: string): HubStore { return new HubStore(path); }
@@ -87,6 +93,7 @@ export class HubStore {
     const kept: Record<string, Stored> = {};
     for (const [k, s] of Object.entries(this.data.sessions)) if (s.machine !== machine) kept[k] = s;
     for (const s of sessions) {
+      if (this.data.deleted[key(machine, s.sessionId)]) continue; // eliminada desde el tablero
       kept[key(machine, s.sessionId)] = this.merge(machine, s);
     }
     this.data.sessions = kept;
@@ -95,6 +102,7 @@ export class HubStore {
     this.save();
   }
   upsert(machine: string, s: PublicSession, now: Date): void {
+    if (this.data.deleted[key(machine, s.sessionId)]) return;
     this.data.sessions[key(machine, s.sessionId)] = this.merge(machine, s);
     this.touch(machine, now);
     this.save();
@@ -192,6 +200,32 @@ export class HubStore {
     this.save();
     return true;
   }
+  /** Lo del menú «⋯»: fijar, no leído, nombre, proyecto y madre. Un texto vacío vuelve a lo de la máquina. */
+  setMeta(machine: string, sessionId: string, p: MetaPatch): boolean {
+    const s = this.data.sessions[key(machine, sessionId)];
+    if (!s) return false;
+    if (p.parent !== undefined && p.parent !== null && p.parent !== "") {
+      if (p.parent === sessionId) throw new Error("una sesión no puede ir debajo de sí misma");
+      if (!this.data.sessions[key(machine, p.parent)]) throw new Error("esa sesión no existe en esta máquina");
+    }
+    if (p.pinned !== undefined) { if (p.pinned) s.pinned = true; else delete s.pinned; }
+    if (p.unread !== undefined) { if (p.unread) s.unread = true; else delete s.unread; }
+    if (p.title !== undefined) { const t = String(p.title).trim().slice(0, 200); if (t) s.customTitle = t; else delete s.customTitle; }
+    if (p.project !== undefined) { const t = String(p.project).trim().slice(0, 100); if (t) s.projectOverride = t; else delete s.projectOverride; }
+    if (p.parent !== undefined) { if (p.parent === null) delete s.parentOverride; else s.parentOverride = String(p.parent); }
+    this.save();
+    return true;
+  }
+  /** La saca del centro para siempre: ni una foto nueva de la máquina la trae de vuelta. */
+  deleteSession(machine: string, sessionId: string, now: Date): boolean {
+    const k = key(machine, sessionId);
+    if (!this.data.sessions[k]) return false;
+    delete this.data.sessions[k];
+    this.data.deleted[k] = now.toISOString();
+    this.save();
+    return true;
+  }
+  isDeleted(machine: string, sessionId: string): boolean { return !!this.data.deleted[key(machine, sessionId)]; }
   unarchive(machine: string, sessionId: string): boolean {
     const s = this.data.sessions[key(machine, sessionId)];
     if (!s) return false;
@@ -205,17 +239,19 @@ export class HubStore {
   private merge(machine: string, s: PublicSession): Stored {
     const prev = this.data.sessions[key(machine, s.sessionId)];
     const back = prev?.manual && s.status === "In progress" && s.updatedAt > prev.manual.at;
-    const { manual: _m, finishedAt: _f, coordinator: _c, priority: _p, ...fromMachine } = s as Stored; // solo el centro los escribe
+    const fromMachine: any = { ...s };
+    for (const k of CENTER_KEYS) delete fromMachine[k]; // solo el centro los escribe
     const out: Stored = { ...fromMachine, machine, archivedAt: prev?.archivedAt };
-    if (prev?.manual && !back) out.manual = prev.manual;
-    if (prev?.finishedAt) out.finishedAt = prev.finishedAt;
-    if (prev?.coordinator) out.coordinator = true;
-    if (prev?.priority) out.priority = prev.priority;
+    for (const k of CENTER_KEYS) if (prev?.[k] !== undefined && !(k === "manual" && back)) (out as any)[k] = prev[k];
     return out;
   }
   private view(s: Stored): HubSession {
     const { archivedAt, ...rest } = s;
-    return { ...rest, archived: !!archivedAt && archivedAt >= s.updatedAt };
+    const v: HubSession = { ...rest, archived: !!archivedAt && archivedAt >= s.updatedAt };
+    if (s.customTitle) { v.title = s.customTitle; v.appTitle = s.customTitle; }
+    if (s.projectOverride) v.project = s.projectOverride;
+    if (s.parentOverride !== undefined) v.parentSessionId = s.parentOverride || undefined;
+    return v;
   }
   private save(): void { writeJson(this.path, this.data); }
 }

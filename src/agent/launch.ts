@@ -15,7 +15,8 @@ export const MODELS = MODEL_OPTIONS.map((m) => m.id);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const PROMPT_MAX = 20_000;
 
-export type LaunchRequest = { sessionId: string; cwd: string; prompt: string; permissionMode: string; model: string; name: string };
+/** `forkFrom`: retoma esa conversación como copia, con el id nuevo (bifurcar desde el tablero). */
+export type LaunchRequest = { sessionId: string; cwd: string; prompt: string; permissionMode: string; model: string; name: string; forkFrom?: string };
 export type LaunchArgs = { ok: true; file: string; args: string[]; tmux: string } | { ok: false; reason: string };
 
 export const tmuxName = (sessionId: string) => `vkb-${sessionId.slice(0, 8)}`;
@@ -23,6 +24,7 @@ export const tmuxName = (sessionId: string) => `vkb-${sessionId.slice(0, 8)}`;
 /** Valida el pedido y arma el comando: tmux en segundo plano corriendo claude. Sin shell: cada valor es un argumento. */
 export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string; claude?: string; agentUrl?: string; scope?: string }): LaunchArgs {
   if (!UUID.test(String(r.sessionId))) return { ok: false, reason: "id inválido" };
+  if (r.forkFrom !== undefined && !UUID.test(String(r.forkFrom))) return { ok: false, reason: "id inválido" };
   if (!PERMISSION_MODES.includes(r.permissionMode)) return { ok: false, reason: "modo de permisos inválido" };
   if (!MODELS.includes(r.model ?? "")) return { ok: false, reason: "modelo inválido" };
   const prompt = String(r.prompt ?? "").trim();
@@ -40,7 +42,7 @@ export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string
   const t = tmuxName(r.sessionId);
   // Los hooks de la sesión le hablan al agente que la creó.
   const env = bins.agentUrl ? ["-e", `VK_BRIDGE_AGENT_URL=${bins.agentUrl}`] : [];
-  const args = ["new-session", "-d", "-s", t, "-c", r.cwd, ...env, "--", bins.claude, "--session-id", r.sessionId, "--permission-mode", r.permissionMode];
+  const args = ["new-session", "-d", "-s", t, "-c", r.cwd, ...env, "--", bins.claude, ...(r.forkFrom ? ["--resume", r.forkFrom, "--fork-session"] : []), "--session-id", r.sessionId, "--permission-mode", r.permissionMode];
   if (r.model) args.push("--model", r.model);
   if (name) args.push("-n", name);
   args.push(prompt);
