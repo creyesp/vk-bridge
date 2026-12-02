@@ -13,6 +13,8 @@ import type { PublicSession } from "../../src/public-session.ts";
 const J = { "content-type": "application/json" };
 const ENV = { entrypoint: "cli", messagingSocket: "/tmp/s.sock", messagingToken: "tok" };
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+/** Espera una condición en lugar de un tiempo fijo: con la máquina ocupada, 30 ms no alcanzan. */
+const until = async (f: () => boolean, ms = 2000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error("timeout esperando la condición"); await sleep(5); } };
 
 async function boot(o: { mode?: MachineMode; waitAwayMs?: number; hubConnected?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "vka-"));
@@ -41,7 +43,7 @@ test("/events registra la sesión y avisa el cambio sin token ni socket", async 
   const a = await boot();
   try {
     assert.equal((await a.ev({ hook_event_name: "UserPromptSubmit", prompt: "hola" })).status, 202);
-    await sleep(30);
+    await until(() => a.state.get("S1")?.token === "tok");
     assert.equal(a.state.get("S1")!.token, "tok");
     const last = a.changes.at(-1)!;
     assert.equal(last.sessionId, "S1");
@@ -73,7 +75,7 @@ test("permiso en present espera con botones y la decisión vuelve como JSON del 
   try {
     await a.ev({ hook_event_name: "UserPromptSubmit", prompt: "hola" });
     const resP = a.decision(PERM);
-    await sleep(50);
+    await until(() => !!a.pending.current("S1"));
     const p = a.pending.current("S1")!;
     assert.equal(p.kind, "permission");
     assert.equal(p.actionable, true);
@@ -82,7 +84,7 @@ test("permiso en present espera con botones y la decisión vuelve como JSON del 
     const res = await resP;
     assert.equal(res.status, 200);
     assert.equal((await res.json()).hookSpecificOutput.decision.behavior, "allow");
-    await sleep(10);
+    await until(() => a.changes.at(-1)?.pending === undefined);
     assert.equal(a.changes.at(-1)!.pending, undefined);
   } finally { await a.s.close(); }
 });
@@ -105,7 +107,7 @@ test("pregunta en present no espera: 204 y queda visible sin botones", async () 
     assert.ok(Date.now() - t0 < 500);
     assert.equal(a.pending.current("S1")?.actionable, false);
     await a.ev({ hook_event_name: "Stop" });
-    await sleep(30);
+    await until(() => a.pending.current("S1") === undefined);
     assert.equal(a.pending.current("S1"), undefined);
   } finally { await a.s.close(); }
 });
@@ -114,7 +116,7 @@ test("pregunta en away espera y devuelve answers", async () => {
   const a = await boot({ mode: "away" });
   try {
     const resP = a.decision(ASK);
-    await sleep(50);
+    await until(() => !!a.pending.current("S1"));
     const p = a.pending.current("S1")!;
     assert.equal(p.actionable, true);
     a.pending.resolve(p.requestId, { kind: "question", answers: { "¿A o B?": "B" } });
@@ -137,11 +139,11 @@ test("si el hook corta la conexión, el pedido se borra", async () => {
   try {
     const ctl = new AbortController();
     const resP = a.decision(PERM, { signal: ctl.signal }).catch(() => null);
-    await sleep(50);
+    await until(() => !!a.pending.current("S1"));
     assert.ok(a.pending.current("S1"));
     ctl.abort();
     await resP;
-    await sleep(50);
+    await until(() => a.pending.current("S1") === undefined && a.changes.at(-1)?.pending === undefined);
     assert.equal(a.pending.current("S1"), undefined);
     assert.equal(a.changes.at(-1)!.pending, undefined);
   } finally { await a.s.close(); }
@@ -150,8 +152,8 @@ test("si el hook corta la conexión, el pedido se borra", async () => {
 test("un PostToolUse no corta un permiso cuyo hook sigue esperando (otro pedido en paralelo de la misma herramienta)", async () => {
   const a = await boot();
   try {
-    const p1 = a.decision(PERM); await sleep(30);
-    const p2 = a.decision(PERM); await sleep(30);
+    const p1 = a.decision(PERM); await until(() => a.pending.count("S1") === 1);
+    const p2 = a.decision(PERM); await until(() => a.pending.count("S1") === 2);
     assert.equal(a.pending.count("S1"), 2);
     const first = a.pending.current("S1")!;
     a.pending.resolve(first.requestId, { kind: "permission", behavior: "allow" });
@@ -218,7 +220,7 @@ test("I3: un PostToolUse de otra herramienta o de un subagente no borra el permi
   const a = await boot();
   try {
     const resP = a.decision(PERM);
-    await sleep(50);
+    await until(() => !!a.pending.current("S1"));
     await a.ev({ hook_event_name: "PostToolUse", tool_name: "Read" });
     await a.ev({ hook_event_name: "PostToolUse", tool_name: "Bash", agent_id: "sub-1" });
     await a.ev({ hook_event_name: "Stop", agent_id: "sub-1" });

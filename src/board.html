@@ -503,7 +503,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
+import { wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -591,9 +591,17 @@ function wsName(id) { return data?.workspaces?.find((w) => w.id === id)?.name ??
 function renderWorkspace() {
   if (data && !data.workspaces?.some((w) => w.id === state.ws)) { state.ws = "main"; localStorage.setItem("vkb:ws", "main"); }
   const b = $("#wsBtn"); const name = wsName(state.ws);
-  b.textContent = name.slice(0, 1).toUpperCase(); b.title = `Workspace: ${name} (cambiar)`;
+  b.textContent = name.slice(0, 1).toUpperCase(); b.title = `Workspace: ${name} (cambiar; ${IS_MAC ? "⌥⌘" : "Alt+Ctrl+"}1…9 salta a cada uno)`;
   b.onclick = (e) => { e.stopPropagation(); if (ctxFor === "ws") return closeCtx(); openWsMenu(b); };
 }
+const IS_MAC = /Mac/.test(navigator.platform);
+// ⌥⌘1…9 cambia de workspace desde cualquier lado (salvo mientras se escribe en un campo).
+document.addEventListener("keydown", (e) => {
+  const id = wsForShortcut(e, data?.workspaces ?? []);
+  if (!id) return;
+  e.preventDefault();
+  if (id !== state.ws) switchWs(id);
+});
 function switchWs(id) {
   state.ws = id; localStorage.setItem("vkb:ws", id);
   state.f = { status: [], project: [], machine: [], agent: [], kind: [] }; state.coordSel = "";
@@ -603,7 +611,12 @@ function switchWs(id) {
 function openWsMenu(anchor) {
   closeCtx(); ctxFor = "ws"; anchor.classList.add("open");
   const m = el("div", "ctx");
-  for (const w of data?.workspaces ?? []) { const b = mi(w.name, "", () => switchWs(w.id)); if (w.id === state.ws) b.append(el("span", "k", "✓")); m.append(b); }
+  (data?.workspaces ?? []).forEach((w, i) => {
+    const b = mi(w.name, "", () => switchWs(w.id));
+    if (w.id === state.ws) b.append(el("span", "meta", "✓"));
+    if (i < 9) b.append(el("span", "k", `${IS_MAC ? "⌥⌘" : "Alt+Ctrl+"}${i + 1}`));
+    m.append(b);
+  });
   m.append(el("hr"), mi("Nuevo workspace…", "", () => (wsForm(anchor, "new"), false)), mi(`Cambiar nombre de «${wsName(state.ws)}»…`, "", () => (wsForm(anchor, "rename"), false)));
   // Cambiar a qué workspace va cada cuenta de Claude (lo que se eligió la primera vez).
   if ((data?.accounts ?? []).length) m.append(el("hr"), subMi("Cuentas de Claude", (sub) => {

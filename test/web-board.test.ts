@@ -178,3 +178,15 @@ test("splitChips: los elegidos primero, después los de más sesiones abiertas, 
   assert.deepEqual(splitChips(["dl", "os", "um", "vk"], ["vk"], cards, 2), { shown: ["vk", "um"], rest: ["dl", "os"] });
   assert.deepEqual(splitChips(["dl", "os"], [], cards, 5), { shown: ["os", "dl"], rest: [] });
 });
+
+test("wsForShortcut: ⌥⌘ + número elige el workspace en esa posición (por la tecla física, porque ⌥ cambia el carácter)", async () => {
+  const { wsForShortcut } = await import("../src/web/board.js");
+  const ws = [{ id: "main" }, { id: "w2" }, { id: "w3" }];
+  const k = (o) => ({ altKey: true, metaKey: true, ctrlKey: false, shiftKey: false, code: "Digit2", ...o });
+  assert.equal(wsForShortcut(k({}), ws), "w2");
+  assert.equal(wsForShortcut(k({ code: "Digit1", key: "¡" }), ws), "main");
+  assert.equal(wsForShortcut(k({ code: "Digit4" }), ws), undefined); // no hay cuarto
+  assert.equal(wsForShortcut(k({ altKey: false }), ws), undefined);
+  assert.equal(wsForShortcut(k({ metaKey: false, ctrlKey: true }), ws), "w2"); // en Linux o Windows, ⌥ + Ctrl
+  assert.equal(wsForShortcut(k({ code: "KeyA" }), ws), undefined);
+});

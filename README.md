@@ -76,6 +76,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   2. **Su cuenta de Claude** en esa máquina (la carpeta de configuración: `~/.claude`, `~/.claude-personal`). Con más de un workspace, la primera vez que aparece una cuenta el tablero pregunta a cuál va, y queda así.
   3. Si no, el principal.
 - **Los borradores** quedan en el workspace donde se anotan, salvo que su proyecto tenga otro.
+- **Atajo:** ⌥⌘1 … ⌥⌘9 (Alt+Ctrl en Linux y Windows) salta al workspace en esa posición del selector.
 - **Cambiar la cuenta de workspace:** selector de workspace → «Cuentas de Claude» → la cuenta → el workspace.
 
 ### Filtros

@@ -173,3 +173,10 @@ export function splitChips(projects, selected, cards, limit) {
   const shown = order.slice(0, Math.max(limit, sel.length));
   return { shown, rest: [...projects].filter((p) => !shown.includes(p)).sort((a, b) => a.localeCompare(b)) };
 }
+
+/** ⌥⌘1…9 (o Alt+Ctrl en Linux y Windows): el workspace en esa posición. Se mira la tecla física: ⌥ cambia el carácter. */
+export function wsForShortcut(e, workspaces) {
+  if (!e.altKey || !(e.metaKey || e.ctrlKey) || e.shiftKey) return undefined;
+  const m = /^Digit([1-9])$/.exec(e.code ?? "");
+  return m ? workspaces[Number(m[1]) - 1]?.id : undefined;
+}
