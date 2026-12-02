@@ -48,3 +48,43 @@ export function coordinatorGroups(all, by) {
     return { coord, total: out.length, byCol };
   });
 }
+
+/**
+ * Para «+» en un proyecto de la barra lateral: la máquina y la carpeta de su sesión más reciente,
+ * prefiriendo una máquina conectada. Un worktree de Claude se cambia por la carpeta del repo.
+ */
+export function newSessionDefaults(cards, project) {
+  const xs = cards.filter((c) => c.project === project && c.cwd).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const c = xs.find((x) => x.machineConnected) ?? xs[0];
+  if (!c) return {};
+  return { machine: c.machine, cwd: c.cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, "") };
+}
+
+/** Lo que se ve de un borrador: su nombre o la primera línea del pedido. */
+export function draftTitle(d) {
+  return String(d.title || "").trim() || String(d.prompt ?? "").split("\n")[0].trim().slice(0, 120);
+}
+/** Los borradores con los filtros del tablero (proyecto, máquina, búsqueda), lo más nuevo arriba. */
+export function visibleDrafts(drafts, f, q) {
+  const s = String(q ?? "").trim().toLowerCase();
+  return drafts
+    .filter((d) => (!f.project || d.project === f.project) && (!f.machine || d.machine === f.machine)
+      && (!s || `${d.title} ${d.prompt} ${d.project}`.toLowerCase().includes(s)))
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+/** Los borradores colgados de una coordinadora. */
+export function draftsOf(drafts, coord) {
+  return drafts.filter((d) => d.parent?.machine === coord.machine && d.parent?.sessionId === coord.sessionId);
+}
+
+/** La parte «Pendiente» del historial: de lo más urgente a las ideas sin arrancar. */
+export function pendingGroups(cards, drafts) {
+  const by = (pred) => sortCards(cards.filter(pred), "priority");
+  return [
+    { key: "action", label: "Necesita tu acción", items: by((c) => c.col === "yours" && yoursKind(c) === "action") },
+    { key: "replied", label: "Respondió, te toca", items: by((c) => c.col === "yours" && yoursKind(c) === "replied") },
+    { key: "waiting", label: "Esperando a otros", items: by((c) => c.col === "waiting") },
+    { key: "working", label: "Trabajando", items: by((c) => c.col === "working") },
+    { key: "drafts", label: "Ideas sin arrancar", items: [...drafts].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) },
+  ].filter((g) => g.items.length);
+}

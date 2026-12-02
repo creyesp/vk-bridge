@@ -467,3 +467,52 @@ test("el tablero recibe la lista de modelos que valida la máquina", async () =>
     assert.deepEqual(b.models.map((m: any) => m.label), ["Por defecto", "Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
   } finally { await h.s.close(); }
 });
+
+test("borradores: se guardan sin máquina conectada, salen en el tablero y al mandarlos arrancan una sesión o le escriben a la coordinadora", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("K")] });
+  try {
+    const save = (b: object) => h.board("/api/drafts", { method: "POST", body: JSON.stringify(b) });
+    const bad = await save({ prompt: "", machine: "mac", cwd: "/x" });
+    assert.equal(bad.status, 400);
+    assert.equal((await bad.json()).reason, "falta el pedido");
+    const d = (await (await save({ title: "Idea", prompt: "Probar el historial", machine: "mac", cwd: "/Users/x/repo", model: "claude-opus-5-5", permissionMode: "plan" })).json()).draft;
+    const k = (await (await save({ prompt: "Delegar el bug", machine: "mac", cwd: "/Users/x/repo", parent: { machine: "mac", sessionId: "K" } })).json()).draft;
+    const listed = async () => (await (await h.board("/api/board")).json()).drafts.map((x: any) => x.id).sort();
+    assert.deepEqual(await listed(), [d.id, k.id].sort());
+    const sendIt = (id: string, via: string) => h.board(`/api/drafts/${id}/send`, { method: "POST", body: JSON.stringify({ via }) });
+    assert.deepEqual(await (await sendIt(d.id, "new")).json(), { ok: false, reason: "máquina desconectada" });
+    assert.equal((await sendIt(d.id, "coordinator")).status, 400); // no tiene coordinadora
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    const r = await (await sendIt(d.id, "new")).json();
+    assert.equal(r.ok, true);
+    assert.deepEqual({ ...a.got[0], id: undefined, sessionId: undefined }, { type: "create-session", cwd: "/Users/x/repo", prompt: "Probar el historial", model: "claude-opus-5-5", permissionMode: "plan", name: "Idea", id: undefined, sessionId: undefined });
+    assert.equal(r.sessionId, a.got[0].sessionId);
+    const r2 = await (await sendIt(k.id, "coordinator")).json();
+    assert.equal(r2.ok, true);
+    assert.deepEqual([a.got[1].type, a.got[1].sessionId, a.got[1].text], ["message", "K", "Delegar el bug"]);
+    assert.deepEqual(await listed(), []); // mandados: salen del tablero y quedan en el historial
+    assert.equal((await sendIt(d.id, "new")).status, 409);
+    const k2 = (await (await save({ prompt: "otra", machine: "mac", cwd: "/x" })).json()).draft;
+    assert.deepEqual(await (await h.board(`/api/drafts/${k2.id}/delete`, { method: "POST", body: "{}" })).json(), { ok: true });
+    assert.equal((await h.board(`/api/drafts/${k2.id}/delete`, { method: "POST", body: "{}" })).status, 404);
+    a.stop();
+  } finally { await h.s.close(); }
+});
+
+test("historial: los cierres de la conversación guardada y los borradores mandados, por día; valida días y zona", async () => {
+  const h = await boot();
+  try {
+    const tok = h.store.addMachine("mac");
+    const t = new Date().toISOString();
+    await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1", { createdAt: t, updatedAt: t, appTitle: "Historial" })] });
+    await h.agentPost(tok, "/agent/transcript", { sessionId: "S1", fromBytes: 0, toBytes: 10, images: [],
+      entries: [{ kind: "tool", uuid: "u", at: t, side: false, toolUseId: "w", name: "mcp__ccd_turn__wrap_up", summary: "", input: JSON.stringify({ recap: "Listo el historial." }) }] });
+    assert.equal((await h.board("/api/history?days=0&tz=UTC")).status, 400);
+    assert.equal((await h.board("/api/history?days=7&tz=No/Existe")).status, 400);
+    const r = await (await h.board("/api/history?days=7&tz=UTC")).json();
+    assert.deepEqual(r.days[0].items.map((i: any) => [i.kind, i.title, i.text]), [["recap", "Historial", "Listo el historial."]]);
+  } finally { await h.s.close(); }
+});

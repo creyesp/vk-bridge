@@ -147,3 +147,35 @@ test("prioridad: se pone y se saca, persiste y una foto de la máquina no la toc
   assert.equal(store.get("mac", "a")?.priority, undefined);
   assert.equal(store.setPriority("mac", "nope", "low"), false);
 });
+
+test("borradores: se guardan, se editan, se mandan y persisten; el proyecto sale de las sesiones de esa carpeta", () => {
+  const { dir, store } = fresh();
+  store.upsert("mac", ses("a", T0.toISOString(), { cwd: "/Users/x/Projects/wildfi-os", project: "wildfi-os" }), T0);
+  const d = store.saveDraft({ title: "Historial", prompt: "Armar la vista de historial", machine: "mac", cwd: "/Users/x/Projects/wildfi-os/.claude/worktrees/w1", model: "claude-opus-5-5", permissionMode: "auto" }, T0);
+  assert.equal(d.project, "wildfi-os");
+  assert.equal(d.createdAt, T0.toISOString());
+  const e = store.saveDraft({ id: d.id, title: "Historial y pendientes", prompt: "Armar la vista", machine: "mac", cwd: "/tmp/nuevo" }, T1);
+  assert.equal(e.id, d.id);
+  assert.equal(e.project, "nuevo"); // sin sesiones en esa carpeta: el nombre de la carpeta
+  assert.equal(e.createdAt, T0.toISOString());
+  assert.equal(e.updatedAt, T1.toISOString());
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).drafts()[0].title, "Historial y pendientes");
+  assert.throws(() => store.saveDraft({ prompt: " ", machine: "mac", cwd: "/x" }, T1), /pedido/);
+  assert.throws(() => store.saveDraft({ id: "no-existe", prompt: "x", machine: "mac", cwd: "/x" }, T1), /borrador/);
+  assert.equal(store.markDraftSent(d.id, { machine: "mac", sessionId: "S9", via: "new" }, T2), true);
+  const sent = store.drafts().find((x) => x.id === d.id)!;
+  assert.deepEqual([sent.sentAt, sent.sentTo], [T2.toISOString(), { machine: "mac", sessionId: "S9", via: "new" }]);
+  assert.throws(() => store.saveDraft({ id: d.id, prompt: "x", machine: "mac", cwd: "/x" }, T2), /ya se mandó/);
+  assert.equal(store.deleteDraft("nope"), false);
+});
+
+test("borradores de una coordinadora: llevan su madre y el proyecto de ella", () => {
+  const { store } = fresh();
+  store.upsert("linux", ses("K", T0.toISOString(), { cwd: "/home/x/os", project: "os" }), T0);
+  const d = store.saveDraft({ prompt: "Investigar el bug de horas", machine: "linux", cwd: "/home/x/os", parent: { machine: "linux", sessionId: "K" } }, T0);
+  assert.deepEqual(d.parent, { machine: "linux", sessionId: "K" });
+  assert.equal(d.project, "os");
+  assert.throws(() => store.saveDraft({ prompt: "x", machine: "linux", cwd: "/x", parent: { machine: "linux", sessionId: "NO" } }, T0), /coordinadora/);
+  assert.equal(store.deleteDraft(d.id), true);
+  assert.equal(store.drafts().length, 0);
+});

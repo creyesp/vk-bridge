@@ -48,3 +48,41 @@ test("coordinatorGroups: cada coordinadora con sus descendientes de la misma má
     { working: [], yours: ["h1"], waiting: ["h2"], done: ["n1"] });
   assert.equal(g[0].total, 0); // «otra» dice venir de K, pero K es de mac y ella de linux: no es su hija
 });
+
+test("newSessionDefaults: máquina y carpeta de la sesión más reciente del proyecto, prefiriendo una máquina conectada", async () => {
+  const { newSessionDefaults } = await import("../src/web/board.js");
+  const c = (id, machine, cwd, updatedAt, connected = true, project = "os") => ({ sessionId: id, machine, cwd, updatedAt, machineConnected: connected, project });
+  const cards = [
+    c("a", "mac", "/Users/x/os", "2026-12-01T10:00:00Z"),
+    c("b", "linux", "/home/x/os", "2026-12-02T10:00:00Z", false),
+    c("c", "mac", "/Users/x/os/.claude/worktrees/feat-1", "2026-12-01T12:00:00Z"),
+    c("d", "mac", "/Users/x/dl", "2026-12-03T10:00:00Z", true, "dl"),
+  ];
+  assert.deepEqual(newSessionDefaults(cards, "os"), { machine: "mac", cwd: "/Users/x/os" }); // el repo, no el worktree de otra sesión
+  assert.deepEqual(newSessionDefaults([cards[1]], "os"), { machine: "linux", cwd: "/home/x/os" }); // sin conectada, igual propone
+  assert.deepEqual(newSessionDefaults(cards, "nada"), {});
+});
+
+import { draftTitle } from "../src/web/board.js";
+test("visibleDrafts: los mismos filtros de proyecto, máquina y búsqueda; los de una coordinadora van con ella", async () => {
+  const { visibleDrafts, draftsOf } = await import("../src/web/board.js");
+  const d = (id, o = {}) => ({ id, title: "", prompt: "p", project: "os", machine: "mac", updatedAt: "2026-12-02T10:00:00Z", ...o });
+  const ds = [d("a", { title: "Historial" }), d("b", { project: "dl", updatedAt: "2026-12-02T11:00:00Z" }), d("c", { machine: "linux", prompt: "revisar horas" }), d("k", { parent: { machine: "mac", sessionId: "K" } })];
+  assert.deepEqual(visibleDrafts(ds, {}, "").map((x) => x.id), ["b", "a", "c", "k"]);
+  assert.deepEqual(visibleDrafts(ds, { project: "os", machine: "mac" }, "").map((x) => x.id), ["a", "k"]);
+  assert.deepEqual(visibleDrafts(ds, {}, "HORAS").map((x) => x.id), ["c"]);
+  assert.deepEqual(draftsOf(ds, { machine: "mac", sessionId: "K" }).map((x) => x.id), ["k"]);
+  assert.equal(draftTitle(d("x", { prompt: "Una idea larga\nsegunda línea" })), "Una idea larga");
+});
+
+test("pendingGroups: lo pendiente en orden de urgencia, cada grupo por prioridad; los vacíos no salen", async () => {
+  const { pendingGroups } = await import("../src/web/board.js");
+  const c = (id, col, o = {}) => ({ sessionId: id, col, updatedAt: "2026-12-02T10:00:00Z", ...o });
+  const cards = [c("w", "working"), c("r", "yours"), c("act", "yours", { pending: { kind: "permission" } }), c("e", "waiting"), c("hi", "yours", { priority: "high", updatedAt: "2026-12-01T00:00:00Z" }), c("ok", "done")];
+  const drafts = [{ id: "d", title: "Idea", prompt: "x", updatedAt: "2026-12-02T09:00:00Z" }];
+  const g = pendingGroups(cards, drafts);
+  assert.deepEqual(g.map((x) => [x.key, x.items.map((i) => i.sessionId ?? i.id)]), [
+    ["action", ["act"]], ["replied", ["hi", "r"]], ["waiting", ["e"]], ["working", ["w"]], ["drafts", ["d"]],
+  ]);
+  assert.deepEqual(pendingGroups([], []), []);
+});

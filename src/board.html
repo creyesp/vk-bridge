@@ -38,6 +38,8 @@
   .group > summary .caret { transition: transform .15s; color: var(--muted); }
   .group[open] > summary .caret { transform: rotate(90deg); }
   .group > summary .count { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 12px; }
+  .group > summary .addp { border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; padding: 0 4px; border-radius: 6px; cursor: pointer; }
+  .group > summary .addp:hover { color: var(--ink); background: var(--hover); }
   .sitem { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 10px 6px 28px; border-radius: 7px; cursor: pointer; }
   .sitem:hover, .sitem.sel { background: var(--hover); }
   .sitem .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -87,7 +89,11 @@
   .content { flex: 1; overflow: auto; padding: 18px 22px 28px; }
 
   /* Tablero */
-  .board { display: grid; grid-template-columns: repeat(4, minmax(230px, 1fr)); gap: 22px; align-items: start; }
+  .board { display: grid; grid-template-columns: minmax(190px, .8fr) repeat(4, minmax(220px, 1fr)); gap: 22px; align-items: start; overflow-x: auto; }
+  .card.draft { border: 1.5px dashed var(--line); box-shadow: none; background: transparent; }
+  .card.draft .ttl { font-weight: 550; } .card.draft .dprev { color: var(--muted); font-size: 12.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .col .hint { color: var(--faint); font-size: 12.5px; padding: 4px 2px; }
+  .col .newdraft { width: 100%; margin-bottom: 10px; }
   .colhead { display: flex; align-items: center; gap: 8px; padding: 4px 4px 12px; font-weight: 600; font-size: 15px; }
   .colhead .n { color: var(--faint); font-weight: 400; }
   .col[data-key=working] .colhead svg { color: var(--working); }
@@ -140,6 +146,19 @@
   .kids .card { margin-bottom: 10px; } .kids .lvl2 { margin-left: 16px; }
   @media (max-width: 900px) { .dcols { flex-direction: column; } .kids { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 40vh; } }
   /* Actividad */
+  /* Historial */
+  .hist { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 26px; align-items: start; max-width: 1200px; }
+  .hist h2 { font-size: 15px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; } .hist h2 .n { color: var(--faint); font-weight: 400; font-size: 13px; }
+  .hist .pgroup { margin-bottom: 16px; } .hist .pgroup h3 { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 0 0 6px; display: flex; gap: 6px; }
+  .hrow { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+  .hrow:hover { background: var(--hover); } .hrow .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+  .hrow .meta { color: var(--faint); font-size: 12px; white-space: nowrap; } .hrow .pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); flex: none; align-self: center; }
+  .hday { margin-bottom: 18px; } .hday h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); text-transform: capitalize; }
+  .hitem { display: grid; grid-template-columns: 22px 1fr; gap: 4px 8px; padding: 8px 6px; border-radius: 8px; } .hitem:hover { background: var(--hover); }
+  .hitem svg { width: 14px; height: 14px; margin-top: 3px; color: var(--muted); } .hitem.finished svg { color: var(--done); } .hitem.sent svg { color: var(--yours); }
+  .hitem .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .hitem .head .link { font-weight: 600; }
+  .hitem .txt { grid-column: 2; color: var(--body); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; }
+  @media (max-width: 1000px) { .hist { grid-template-columns: 1fr; } }
   .act { display: flex; flex-direction: column; gap: 22px; max-width: 1100px; }
   .act-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .act-bar .note { margin: 0; }
@@ -222,6 +241,7 @@
   details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
   @media (max-width: 900px) { body { grid-template-columns: 1fr; } aside { display: none; } .board { grid-template-columns: 1fr; } }
+  #newForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
 
   /* Conversación */
   .conv { display: flex; flex-direction: column; gap: 14px; }
@@ -334,7 +354,7 @@
 <main>
   <div class="top">
     <h1>Sesiones</h1>
-    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button><button data-v="coord">Coordinadoras</button><button data-v="activity">Actividad</button></div>
+    <div class="seg" id="viewSeg"><button data-v="board" class="on">Tablero</button><button data-v="list">Lista</button><button data-v="coord">Coordinadoras</button><button data-v="history">Historial</button><button data-v="activity">Actividad</button></div>
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
     <span id="status">…</span>
     <button class="btn primary" id="newBtn">Nueva sesión</button>
@@ -356,7 +376,8 @@
     <label>Nombre <small>(opcional)</small><input id="nName" maxlength="100" autocomplete="off"></label>
     <label>Primer mensaje<textarea id="nPrompt" required rows="5" placeholder="¿Qué querés que haga?"></textarea></label>
     <p class="note">Corre en tmux en esa máquina; se puede tomar después con <code>tmux attach</code>.</p>
-    <div class="row end"><button type="button" class="btn" id="nCancel">Cancelar</button><button type="submit" class="btn primary" id="nGo">Crear</button></div>
+    <p class="note" id="nDraftNote" hidden></p>
+    <div class="row end"><button type="button" class="btn ghost grow" id="nDiscard" hidden>Descartar borrador</button><button type="button" class="btn" id="nCancel">Cancelar</button><button type="button" class="btn" id="nSaveDraft">Guardar borrador</button><button type="button" class="btn" id="nToCoord" hidden>Mandar a la coordinadora</button><button type="submit" class="btn primary" id="nGo">Crear</button></div>
   </form>
 </dialog>
 <script type="module">
@@ -364,12 +385,13 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS } from "/web/board.js";
+import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  draft: '<path d="M3 13h2.5L13 5.5 10.5 3 3 10.5z"/><path d="M9 4.5L11.5 7"/>',
   working: '<path d="M2.5 4h6M2.5 8h4M2.5 12h6"/><circle cx="12" cy="8" r="2.2"/>',
   yours: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5"/><path d="M8 11h.01"/>',
   done: '<path d="M3 8.5l3 3 7-7"/>',
@@ -456,7 +478,9 @@ function renderSide() {
     const caret = svg("caret"); caret.classList.add("caret");
     const sw = el("button", `swatch pc-${colorOf(proj)}`); sw.title = "Color del proyecto";
     sw.onclick = (e) => { e.preventDefault(); e.stopPropagation(); paletteFor = paletteFor === proj ? "" : proj; renderSide(); };
-    sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)));
+    const add = el("button", "addp", "+"); add.title = `Nueva sesión en ${proj}`;
+    add.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openNew(newSessionDefaults(allCards(), proj)); };
+    sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)), add);
     g.append(sum);
     if (paletteFor === proj) {
       const pal = el("div", "palette");
@@ -567,6 +591,7 @@ function prioSetEl(c, sid) {
 function manualEl(c, sid) {
   const box = el("div", "manual");
   const co = el("button", "btn ghost", c.coordinator ? "Dejar de coordinar" : "Es coordinadora");
+  if (c.coordinator) { var idea = el("button", "btn ghost", "Anotar una idea"); idea.title = "Un borrador para esta coordinadora: se manda cuando esté listo."; idea.onclick = () => openNew({ parent: { machine: c.machine, sessionId: c.sessionId }, machine: c.machine, cwd: c.cwd }); }
   co.title = "Una sesión coordinadora orquesta a otras: el panel la muestra al lado de sus hijas.";
   co.onclick = async () => { await post(`/api/sessions/${sid}/coordinator`, { on: !c.coordinator }); refresh(true); };
   const m = c.manual;
@@ -575,7 +600,7 @@ function manualEl(c, sid) {
     now.append(svg(m.state), el("span", null, m.state === "waiting" ? `Esperando a otros${m.note ? `: ${m.note}` : ""}` : `Terminada por mí${m.note ? `: ${m.note}` : ""}`));
     const off = el("button", "btn ghost", "Quitar");
     off.onclick = () => setManual(sid, null);
-    box.append(now, el("span", "lbl", ago(m.at)), off, co);
+    box.append(now, el("span", "lbl", ago(m.at)), off, co, ...(idea ? [idea] : []));
     return box;
   }
   if (noteFor === sid) {
@@ -593,7 +618,7 @@ function manualEl(c, sid) {
   }
   const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); typing = true; }; // mientras está abierto, el refresco no lo redibuja
   const done = el("button", "btn ghost", "Marcar terminada"); done.onclick = () => setManual(sid, "done");
-  box.append(el("span", "lbl", "Marcar:"), wait, done, co);
+  box.append(el("span", "lbl", "Marcar:"), wait, done, co, ...(idea ? [idea] : []));
   return box;
 }
 
@@ -609,6 +634,72 @@ function loadActivity() {
   act.loading = true;
   fetch(`/api/activity?${key}`).then((r) => r.json()).then((d) => { act.data = d; act.key = key; act.at = Date.now(); })
     .catch(() => { act.data = null; }).finally(() => { act.loading = false; if (state.view === "activity") render(false); });
+}
+/* ---------- Historial ---------- */
+const hist = { days: Number(localStorage.getItem("vkb:histDays")) || 30, data: null, key: "", at: 0, loading: false };
+function loadHistory() {
+  const q = new URLSearchParams({ days: String(hist.days), tz: TZ });
+  if (state.f.project) q.set("project", state.f.project);
+  if (state.f.machine) q.set("machine", state.f.machine);
+  const key = q.toString();
+  if (hist.loading || (hist.key === key && Date.now() - hist.at < 30_000)) return;
+  hist.loading = true;
+  fetch(`/api/history?${key}`).then((r) => r.json()).then((d) => { hist.data = d; hist.key = key; hist.at = Date.now(); })
+    .catch(() => { hist.data = null; }).finally(() => { hist.loading = false; if (state.view === "history") render(false); });
+}
+const hhmmOf = (iso) => new Date(iso).toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" });
+function renderHistory(cards) {
+  loadHistory();
+  const box = el("div", "hist");
+  // Pendiente: lo que todavía pide algo, de lo más urgente a las ideas sin arrancar.
+  const left = el("section");
+  const groups = pendingGroups(cards, draftsNow());
+  const lh = el("h2"); lh.append(el("span", null, "Pendiente"), el("span", "n", String(groups.reduce((n, g) => n + g.items.length, 0))));
+  left.append(lh);
+  if (!groups.length) left.append(el("div", "empty", "Nada pendiente con estos filtros."));
+  for (const g of groups) {
+    const sec = el("div", "pgroup"); const h = el("h3"); h.append(el("span", null, g.label), el("span", "n", String(g.items.length))); sec.append(h);
+    for (const x of g.items) {
+      const isDraft = g.key === "drafts";
+      const row = el("button", `hrow pc-${colorOf(x.project)}`);
+      row.append(el("span", "pdot"), el("span", "t", isDraft ? draftTitle(x) : cleanTitle(x.title)));
+      if (x.priority) row.append(prioEl(x.priority));
+      row.append(el("span", "meta", `${x.project} · ${ago(x.updatedAt)}`));
+      row.onclick = () => (isDraft ? openNew({ draft: x }) : select(sidOf(x)));
+      sec.append(row);
+    }
+    left.append(sec);
+  }
+  // Hecho: lo que cada sesión dejó dicho al cerrar, las terminadas y las ideas que se mandaron.
+  const right = el("section");
+  const hh = el("h2"); hh.append(el("span", null, "Hecho"));
+  const seg = el("div", "seg"); seg.style.marginLeft = "auto";
+  for (const n of [7, 30, 90]) { const b = el("button", n === hist.days ? "on" : "", `${n} días`); b.onclick = () => { hist.days = n; localStorage.setItem("vkb:histDays", String(n)); render(false); }; seg.append(b); }
+  hh.append(seg); right.append(hh);
+  const d = hist.data;
+  if (!d) right.append(el("div", "empty", hist.loading ? "Armando el historial…" : "No se pudo traer el historial."));
+  else if (!d.days.length) right.append(el("div", "empty", "Sin cierres en el período. Aparecen cuando una sesión de la app termina una tarea, cuando marcás una terminada o cuando mandás un borrador."));
+  for (const day of d?.days ?? []) {
+    const sec = el("div", "hday"); sec.append(el("h3", null, longDate(day.date)));
+    for (const it of day.items) {
+      const row = el("div", `hitem ${it.kind} pc-${colorOf(it.project)}`);
+      row.append(svg(it.kind === "finished" ? "done" : it.kind === "sent" ? "draft" : "agent"));
+      const head = el("div", "head");
+      const label = it.kind === "finished" ? "Terminada por mí" : it.kind === "sent" ? (it.via === "coordinator" ? "Idea mandada a la coordinadora" : "Idea mandada como sesión") : null;
+      const sid = it.session && `${encodeURIComponent(it.session.machine)}/${encodeURIComponent(it.session.sessionId)}`;
+      const known = sid && allCards().some((c) => sidOf(c) === sid);
+      const t = known ? el("button", "link", it.title) : el("span", null, it.title);
+      if (known) t.onclick = () => select(sid);
+      head.append(t, el("span", "tag", it.project), el("span", "meta", hhmmOf(it.at)));
+      if (label) head.append(el("span", "meta", `· ${label}`));
+      row.append(head);
+      if (it.text) row.append(el("div", "txt", it.text));
+      sec.append(row);
+    }
+    right.append(sec);
+  }
+  box.append(left, right);
+  return box;
 }
 let tipEl = null;
 function showTip(e, rows, title) {
@@ -714,6 +805,19 @@ function renderActivity() {
 }
 
 /* ---------- Tablero y lista ---------- */
+function draftsNow() { return visibleDrafts(data?.drafts ?? [], state.f, state.q); }
+function draftCard(d) {
+  const card = el("button", `card draft pc-${colorOf(d.project)}`);
+  const top = el("div", "chead"); top.append(el("div", "proj", d.project)); card.append(top);
+  const mom = d.parent && allCards().find((x) => x.machine === d.parent.machine && x.sessionId === d.parent.sessionId);
+  if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
+  card.append(el("div", "ttl", draftTitle(d)));
+  if (d.title) card.append(el("div", "dprev", d.prompt));
+  const foot = el("div", "foot"); foot.append(svg("draft"), el("span", null, "Borrador"), el("span", "sep", "·"), el("span", "tag", d.machine), el("span", null, ago(d.updatedAt)));
+  card.append(foot);
+  card.onclick = () => openNew({ draft: d });
+  return card;
+}
 function prioEl(p) {
   const t = el("span", `prio ${p}`); const b = el("span", "bars"); b.append(el("i"), el("i"), el("i"));
   t.append(b, el("span", null, PRIORITY_LABELS[p] ?? p)); t.title = `Prioridad ${String(PRIORITY_LABELS[p] ?? p).toLowerCase()}`;
@@ -735,6 +839,11 @@ function renderCoordinators(cards) {
     const row = el("section", "cgroup");
     const lead = el("div", "lead"); lead.append(cardEl(g.coord), el("div", "sub", g.total ? `${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : "Todavía no lanzó sesiones."));
     const kc = el("div", "kcols");
+    const dcol = el("div", "kcol"); const dh = el("h4"); const kds = draftsOf(visibleDrafts(data?.drafts ?? [], {}, ""), g.coord);
+    dh.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(kds.length)));
+    const nb = el("button", "btn ghost newdraft", "+ Idea"); nb.onclick = () => openNew({ parent: { machine: g.coord.machine, sessionId: g.coord.sessionId }, machine: g.coord.machine, cwd: g.coord.cwd });
+    dcol.append(dh, nb, ...kds.map(draftCard));
+    kc.append(dcol);
     for (const key of ["working", "yours", "waiting", "done"]) {
       const col = el("div", "kcol"); const h = el("h4"); h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(g.byCol[key].length)));
       col.append(h, ...(g.byCol[key].length ? g.byCol[key].map(cardEl) : [el("div", "none", "—")]));
@@ -779,6 +888,14 @@ function cardEl(c) {
 }
 function renderBoard(cards) {
   const board = el("div", "board");
+  if (!state.archived) {
+    const ds = draftsNow();
+    const col = el("section", "col drafts");
+    const h = el("div", "colhead"); h.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(ds.length)));
+    const nb = el("button", "btn ghost newdraft", "+ Anotar una idea"); nb.onclick = () => openNew({ asDraft: true, ...(state.f.project ? newSessionDefaults(allCards(), state.f.project) : {}) });
+    col.append(h, nb, ...(ds.length ? ds.map(draftCard) : [el("div", "hint", "Lo que querés hacer, sin arrancar todavía la sesión.")]));
+    board.append(col);
+  }
   for (const key of ["working", "yours", "waiting", "done"]) {
     const list = sortCards(cards.filter((c) => c.col === key), state.sort);
     const col = el("section", "col"); col.dataset.key = key;
@@ -1259,6 +1376,8 @@ function renderDrawer(keepComposer) {
     const side = el("aside", "kids");
     side.append(el("h3", null, `Sesiones hijas · ${kids.length}`), el("div", "sub", kids.length ? `${n.working} trabajando · ${n.yours} te tocan · ${n.waiting} esperando · ${n.done} terminadas` : "Todavía no lanzó otras sesiones."));
     for (const { card, lvl } of kids) { const ce = cardEl(card); if (lvl > 1) ce.classList.add("lvl2"); side.append(ce); }
+    const kds = draftsOf(data?.drafts ?? [], c);
+    if (kds.length) { side.append(el("h3", null, `Borradores · ${kds.length}`)); for (const x of kds) side.append(draftCard(x)); }
     const cols = el("div", "dcols"); cols.append(main, side);
     d.replaceChildren(parts[0], cols);
     d.classList.add("wide");
@@ -1278,9 +1397,9 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : renderBoard(cards);
+  const view = state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : renderBoard(cards);
   $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
-    ...(state.view === "activity" ? [] : [sortBar()]), view);
+    ...(state.view === "activity" || state.view === "history" ? [] : [sortBar()]), view);
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {
@@ -1304,19 +1423,67 @@ function fillFolders() {
   $("#nFolders").replaceChildren(...(m?.folders ?? []).map((f) => { const o = el("option"); o.value = f; return o; }));
   if (!$("#nCwd").value && m?.folders?.length) $("#nCwd").value = m.folders[0];
 }
-$("#newBtn").onclick = () => {
-  const ms = (data?.machines ?? []).filter((m) => m.connected);
-  if (!ms.length) { alert("No hay ninguna máquina conectada."); return; }
-  const last = localStorage.getItem("vkb:newMachine");
-  $("#nMachine").replaceChildren(...ms.map((m) => { const o = el("option", null, m.name); o.value = m.name; if (m.name === last) o.selected = true; return o; }));
+/**
+ * Abre el diálogo. `o.machine` y `o.cwd` lo prellenan (el «+» de un proyecto); `o.draft` abre un borrador para
+ * editarlo o mandarlo; `o.parent` cuelga el borrador nuevo de una coordinadora.
+ */
+let dlg = { draft: null, parent: null };
+function openNew(o = {}) {
+  const d = o.draft ?? null;
+  dlg = { draft: d, parent: d?.parent ?? o.parent ?? null };
+  // Un borrador se puede anotar para una máquina apagada; crear la sesión pide que esté conectada.
+  const ms = [...(data?.machines ?? [])].sort((a, b) => Number(b.connected) - Number(a.connected));
+  if (!ms.length) { alert("No hay máquinas unidas al centro."); return; }
+  const m0 = d?.machine ?? o.machine;
+  const want = ms.some((m) => m.name === m0) ? m0 : (localStorage.getItem("vkb:newMachine") ?? ms[0].name);
+  $("#nMachine").replaceChildren(...ms.map((m) => { const op = el("option", null, m.connected ? m.name : `${m.name} (desconectada)`); op.value = m.name; if (m.name === want) op.selected = true; return op; }));
   // Los modelos los manda el centro: es la misma lista que valida la máquina.
-  $("#nModel").replaceChildren(...(data?.models ?? [{ id: "", label: "Por defecto" }]).map((m) => { const o = el("option", null, m.label); o.value = m.id; return o; }));
-  $("#nCwd").value = "";
+  $("#nModel").replaceChildren(...(data?.models ?? [{ id: "", label: "Por defecto" }]).map((m) => { const op = el("option", null, m.label); op.value = m.id; return op; }));
+  $("#nModel").value = d?.model ?? "";
+  $("#nMode").value = d?.permissionMode || "default";
+  $("#nName").value = d?.title ?? "";
+  $("#nPrompt").value = d?.prompt ?? (o.asDraft || o.parent ? "" : $("#nPrompt").value);
+  $("#nCwd").value = d ? d.cwd : m0 && m0 === $("#nMachine").value ? (o.cwd ?? "") : "";
   $("#nBrowse").hidden = true;
+  const mom = dlg.parent && allCards().find((x) => x.machine === dlg.parent.machine && x.sessionId === dlg.parent.sessionId);
+  $("#newDlg h2").textContent = d ? "Borrador" : dlg.parent || o.asDraft ? "Anotar una idea" : "Nueva sesión de Claude";
+  $("#nDraftNote").hidden = !mom;
+  $("#nDraftNote").textContent = mom ? `Para la coordinadora «${cleanTitle(mom.title)}».` : "";
+  $("#nDiscard").hidden = !d;
+  $("#nToCoord").hidden = !mom;
+  $("#nGo").textContent = d || dlg.parent ? "Crear sesión" : "Crear";
   fillFolders();
   $("#newDlg").showModal();
   $("#nPrompt").focus();
+}
+/** Guarda lo que hay en el diálogo como borrador (nuevo o el abierto) y lo devuelve. */
+async function saveDraftFromDlg() {
+  const r = await post("/api/drafts", {
+    id: dlg.draft?.id, title: $("#nName").value, prompt: $("#nPrompt").value, machine: $("#nMachine").value, cwd: $("#nCwd").value.trim(),
+    model: $("#nModel").value, permissionMode: $("#nMode").value, ...(dlg.parent ? { parent: dlg.parent } : {}),
+  });
+  if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status));
+  return r.data.draft;
+}
+$("#nSaveDraft").onclick = async () => {
+  try { await saveDraftFromDlg(); $("#newDlg").close(); $("#nPrompt").value = ""; $("#nName").value = ""; refresh(true); }
+  catch (err) { alert(`No se pudo guardar el borrador: ${err.message}`); }
 };
+$("#nDiscard").onclick = async () => {
+  if (!dlg.draft || !confirm("¿Descartar este borrador?")) return;
+  await post(`/api/drafts/${dlg.draft.id}/delete`, {});
+  $("#newDlg").close(); $("#nPrompt").value = ""; $("#nName").value = ""; refresh(true);
+};
+$("#nToCoord").onclick = async () => {
+  try {
+    const d = await saveDraftFromDlg();
+    const r = await post(`/api/drafts/${d.id}/send`, { via: "coordinator" });
+    if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status));
+    $("#newDlg").close(); $("#nPrompt").value = ""; $("#nName").value = "";
+    select(`${encodeURIComponent(d.parent.machine)}/${encodeURIComponent(d.parent.sessionId)}`);
+  } catch (err) { alert(`No se pudo mandar: ${err.message}`); }
+};
+$("#newBtn").onclick = () => openNew();
 $("#nMachine").onchange = () => { $("#nCwd").value = ""; fillFolders(); $("#nBrowse").hidden = true; };
 /** Recorre las carpetas de la máquina elegida (dentro de su home), para no tener que saber la ruta de antemano. */
 async function browseTo(path) {
@@ -1359,9 +1526,12 @@ $("#newForm").onsubmit = async (e) => {
   go.disabled = true; go.textContent = "Creando…";
   const machine = $("#nMachine").value;
   try {
-    const r = await post(`/api/machines/${encodeURIComponent(machine)}/sessions`, {
-      cwd: $("#nCwd").value.trim(), prompt: $("#nPrompt").value, model: $("#nModel").value, permissionMode: $("#nMode").value, name: $("#nName").value,
-    });
+    // Un borrador (o una idea para una coordinadora) se guarda y se manda: así queda en el historial de dónde salió.
+    const r = dlg.draft || dlg.parent
+      ? await saveDraftFromDlg().then((d) => post(`/api/drafts/${d.id}/send`, { via: "new" }))
+      : await post(`/api/machines/${encodeURIComponent(machine)}/sessions`, {
+        cwd: $("#nCwd").value.trim(), prompt: $("#nPrompt").value, model: $("#nModel").value, permissionMode: $("#nMode").value, name: $("#nName").value,
+      });
     if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status));
     localStorage.setItem("vkb:newMachine", machine);
     $("#newDlg").close();
@@ -1369,7 +1539,7 @@ $("#newForm").onsubmit = async (e) => {
     pendingNew = { sid: `${encodeURIComponent(machine)}/${encodeURIComponent(r.data.sessionId)}`, at: Date.now() };
     select(pendingNew.sid);
   } catch (err) { alert(`No se pudo crear la sesión: ${err.message}`); }
-  go.disabled = false; go.textContent = "Crear";
+  go.disabled = false; go.textContent = dlg.draft || dlg.parent ? "Crear sesión" : "Crear";
 };
 
 $("#viewSeg").onclick = (e) => { const v = e.target.dataset?.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };

@@ -60,6 +60,13 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - El título es el que le pone la app (`agent-name`), cuando lo hay.
 - **Color por proyecto:** el punto al lado del nombre del proyecto abre una paleta de 10 colores. El color queda en el centro y marca las tarjetas, las filas de la lista y el panel. Sin elegir, cada proyecto tiene uno fijo según su nombre.
 
+### Borradores e historial
+
+- **«+» en cada proyecto de la barra lateral:** abre la nueva sesión con la máquina y la carpeta de la sesión más reciente de ese proyecto (la del repo, no la de un worktree).
+- **Borradores:** la columna «Borradores» guarda ideas sin arrancar la sesión. Se anotan con «+ Anotar una idea» o con «Guardar borrador» en el diálogo de nueva sesión, aunque la máquina esté apagada. Al abrir uno se edita, se descarta o se manda con «Crear sesión».
+- **En una coordinadora:** «Anotar una idea» (en su panel o en la vista Coordinadoras) la cuelga de ella. Al mandarla se puede crear la sesión o pasársela a la coordinadora como mensaje.
+- **Vista «Historial»:** a la izquierda lo pendiente (lo que necesita tu acción, lo que respondió, lo que espera a otros, lo que trabaja y las ideas sin arrancar); a la derecha lo hecho por día: lo que cada sesión dejó dicho al cerrar una tarea, las marcadas como terminadas y las ideas que se mandaron. Respeta los filtros de proyecto y máquina.
+
 ### Sesiones sin hooks
 
 - **Claude Code carga el plugin de hooks solo al arrancar una sesión.** Las que ya corrían cuando se instaló vk-bridge en la máquina no avisan nada.

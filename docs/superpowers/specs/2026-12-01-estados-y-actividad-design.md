@@ -52,3 +52,10 @@ Pedidos de César mientras se construía lo de arriba:
 - **Una respuesta cuenta una sola vez por máquina.** Las sesiones hijas arrancan con el historial de la madre y repiten sus respuestas (en la Mac, 4.233 respuestas aparecían en más de una sesión). La máquina lee las sesiones de la más vieja a la más nueva y cada respuesta queda en la primera que la tuvo.
 - **El cuadro de cierre de la app** (`wrap_up`) se muestra en el panel con su resumen, su pregunta y botones que le mandan la respuesta a la sesión.
 - **Límites del costo:** no modela el modo rápido (2×) ni el precio de Haiku 5.5 pasados los 100K tokens de entrada.
+
+## Sumado el 2026-12-02, segunda tanda
+
+- **«+» por proyecto** en la barra lateral, con máquina y carpeta de la sesión más reciente del proyecto (`newSessionDefaults`).
+- **Borradores** (`drafts` en `hub-state.json`): título, pedido, máquina, carpeta, modelo, permisos y, si es de una coordinadora, `parent`. El proyecto sale de la coordinadora o de la sesión más cercana en esa carpeta. `POST /api/drafts` crea o edita, `POST /api/drafts/:id/delete` descarta, `POST /api/drafts/:id/send {via: "new" | "coordinator"}` lo manda y lo deja registrado con la sesión que lo recibió.
+- **Historial** (`GET /api/history`): los `recap` de cada `wrap_up` que guarda el centro, las sesiones marcadas «Terminada por mí» y los borradores mandados, por día. Lo pendiente se arma en el navegador con el tablero (`pendingGroups`).
+- **Sesiones sin hooks:** el agente mira los procesos de Claude Code cada 15 s y suma las sesiones que no conoce, con la etiqueta «sin hooks».

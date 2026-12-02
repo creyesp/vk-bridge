@@ -7,6 +7,7 @@ import { readBody } from "../agent/server.ts";
 import { answersFor } from "../agent/pending.ts";
 import { boardView, PALETTE, defaultColor } from "../board-view.ts";
 import { activity } from "../activity.ts";
+import { history } from "../history.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import { MANUAL_STATES, PRIORITIES, type HubStore } from "./store.ts";
@@ -135,7 +136,7 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, { ...boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1",
-        }, o.store.projectColors()), models: MODEL_OPTIONS });
+        }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt) });
       }
       const dm = url.pathname.match(/^\/api\/machines\/([^/]+)\/dirs$/);
       if (req.method === "GET" && dm) {
@@ -154,6 +155,15 @@ export async function startHubServer(o: HubServerOpts) {
         const saved = o.store.projectColors();
         const colors = Object.fromEntries([...new Set(list.map((x) => x.project))].map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));
         return send(res, 200, { ...activity(list, { days, tz, now: now(), project: url.searchParams.get("project") || undefined, machine: url.searchParams.get("machine") || undefined }), colors });
+      }
+      if (req.method === "GET" && url.pathname === "/api/history") {
+        const days = Number(url.searchParams.get("days") ?? 30), tz = url.searchParams.get("tz") || "UTC";
+        if (!Number.isInteger(days) || days < 1 || days > 90) return send(res, 400, { error: "días" });
+        try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { return send(res, 400, { error: "zona horaria" }); }
+        const list = o.store.sessions().filter((r) => r.engaged).map((r) => ({
+          machine: r.machine, sessionId: r.sessionId, project: r.project, title: r.appTitle ?? r.title, finishedAt: r.finishedAt, summary: transcripts.summary(r.machine, r.sessionId),
+        }));
+        return send(res, 200, history(list, o.store.drafts(), { days, tz, now: now(), project: url.searchParams.get("project") || undefined, machine: url.searchParams.get("machine") || undefined }));
       }
       const tm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(transcript|media\/([^/]+))$/);
       if (req.method === "GET" && tm) {
@@ -202,6 +212,37 @@ export async function startHubServer(o: HubServerOpts) {
         if (state !== null && !MANUAL_STATES.includes(state)) return send(res, 400, { ok: false, reason: "estado inválido" });
         const ok = o.store.setManual(machine, sessionId, state, typeof body.note === "string" ? body.note : "", now());
         return ok ? send(res, 200, { ok: true }) : send(res, 404, { ok: false, reason: "sesión inexistente" });
+      }
+      // Borradores: ideas anotadas sin arrancar la sesión.
+      if (url.pathname === "/api/drafts") {
+        try {
+          const d = o.store.saveDraft({ id: typeof body.id === "string" ? body.id : undefined, title: body.title, prompt: body.prompt, machine: body.machine, cwd: body.cwd,
+            model: MODELS.includes(String(body.model ?? "")) ? String(body.model ?? "") : "", permissionMode: PERMISSION_MODES.includes(String(body.permissionMode)) ? String(body.permissionMode) : "",
+            parent: body.parent && typeof body.parent === "object" ? { machine: String(body.parent.machine), sessionId: String(body.parent.sessionId) } : undefined }, now());
+          return send(res, 200, { ok: true, draft: d });
+        } catch (e) { return send(res, 400, { ok: false, reason: (e as Error).message }); }
+      }
+      const dr = url.pathname.match(/^\/api\/drafts\/([A-Za-z0-9]{1,40})\/(send|delete)$/);
+      if (dr) {
+        const d = o.store.drafts().find((x) => x.id === dr[1]);
+        if (!d) return send(res, 404, { ok: false, reason: "ese borrador no existe" });
+        if (dr[2] === "delete") { o.store.deleteDraft(d.id); return send(res, 200, { ok: true }); }
+        if (d.sentAt) return send(res, 409, { ok: false, reason: "ya se mandó" });
+        if (body.via === "coordinator") {
+          if (!d.parent) return send(res, 400, { ok: false, reason: "no tiene coordinadora" });
+          const text = d.title ? `${d.title}\n\n${d.prompt}` : d.prompt;
+          const r = await o.bus.send(d.parent.machine, { type: "message", sessionId: d.parent.sessionId, text }, 10_000);
+          log(`borrador ${d.id} a la coordinadora ${d.parent.sessionId.slice(0, 8)}: ${r.ok ? "entregado" : (r as any).reason}`);
+          if (r.ok) o.store.markDraftSent(d.id, { machine: d.parent.machine, sessionId: d.parent.sessionId, via: "coordinator" }, now());
+          return send(res, 200, r);
+        }
+        if (body.via !== "new") return send(res, 400, { ok: false, reason: "falta cómo mandarlo" });
+        if (!o.store.machine(d.machine)) return send(res, 404, { ok: false, reason: "máquina inexistente" });
+        const sessionId = randomUUID();
+        const r = await o.bus.send(d.machine, { type: "create-session", sessionId, cwd: d.cwd, prompt: d.prompt, permissionMode: d.permissionMode || "default", model: d.model, name: d.title }, 20_000);
+        log(`borrador ${d.id} como sesión nueva en ${d.machine} (${sessionId.slice(0, 8)}): ${r.ok ? "ok" : (r as any).reason}`);
+        if (r.ok) o.store.markDraftSent(d.id, { machine: d.machine, sessionId, via: "new" }, now());
+        return send(res, 200, r.ok ? { ok: true, sessionId } : r);
       }
       const ns = url.pathname.match(/^\/api\/machines\/([^/]+)\/sessions$/);
       if (ns) {

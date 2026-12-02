@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, renameSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { newToken, hashToken, type Machine } from "./machines.ts";
 import type { PublicSession } from "../public-session.ts";
 import type { MachineMode, Pending } from "../types.ts";
@@ -14,7 +15,14 @@ type Extra = { manual?: Manual; finishedAt?: string; coordinator?: boolean; prio
 export type HubSession = PublicSession & Extra & { machine: string; archived: boolean };
 type Stored = PublicSession & Extra & { machine: string; archivedAt?: string };
 type MachineRow = { name: string; tokenHash: string; revoked: boolean };
-type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string> };
+/** Una idea anotada sin arrancar la sesión; cuando está lista se manda como sesión nueva o a su coordinadora. */
+export type Draft = {
+  id: string; title: string; prompt: string; machine: string; cwd: string; project: string; model: string; permissionMode: string;
+  parent?: { machine: string; sessionId: string }; createdAt: string; updatedAt: string;
+  sentAt?: string; sentTo?: { machine: string; sessionId: string; via: "new" | "coordinator" };
+};
+export type DraftInput = { id?: string; title?: string; prompt: string; machine: string; cwd: string; model?: string; permissionMode?: string; parent?: { machine: string; sessionId: string } };
+type Data = { modes: Record<string, MachineMode>; lastSeen: Record<string, string>; sessions: Record<string, Stored>; projectColors: Record<string, string>; drafts: Record<string, Draft> };
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
@@ -42,7 +50,7 @@ export class HubStore {
   private constructor(path: string) {
     this.path = path;
     this.machinesPath = join(dirname(path), "hub-machines.json");
-    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {} });
+    this.data = readJson<Data>(path, { modes: {}, lastSeen: {}, sessions: {}, projectColors: {}, drafts: {} });
     this.rows = readJson<{ machines: MachineRow[] }>(this.machinesPath, { machines: [] }).machines;
   }
   static load(path: string): HubStore { return new HubStore(path); }
@@ -134,6 +142,53 @@ export class HubStore {
     const s = this.data.sessions[key(machine, sessionId)];
     if (!s) return false;
     if (p) s.priority = p; else delete s.priority;
+    this.save();
+    return true;
+  }
+  drafts(): Draft[] { return Object.values(this.data.drafts).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); }
+
+  /** Crea o edita un borrador. El proyecto sale de la coordinadora, o de la sesión más cercana en esa carpeta. */
+  saveDraft(i: DraftInput, now: Date): Draft {
+    const prompt = String(i.prompt ?? "").trim();
+    if (!prompt) throw new Error("falta el pedido");
+    if (prompt.length > 20_000) throw new Error("el pedido es demasiado largo");
+    const machine = String(i.machine ?? ""), cwd = String(i.cwd ?? "").trim();
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(machine)) throw new Error("máquina inválida");
+    if (!cwd.startsWith("/") || cwd.length > 4096) throw new Error("carpeta inválida");
+    const prev = i.id ? this.data.drafts[i.id] : undefined;
+    if (i.id && !prev) throw new Error("ese borrador no existe");
+    if (prev?.sentAt) throw new Error("ese borrador ya se mandó");
+    let parent: Draft["parent"];
+    if (i.parent) {
+      const m = this.data.sessions[key(String(i.parent.machine), String(i.parent.sessionId))];
+      if (!m) throw new Error("la coordinadora no existe");
+      parent = { machine: m.machine, sessionId: m.sessionId };
+    }
+    const mom = parent && this.data.sessions[key(parent.machine, parent.sessionId)];
+    const near = Object.values(this.data.sessions).filter((x) => x.machine === machine && x.cwd && (cwd === x.cwd || cwd.startsWith(`${x.cwd}/`)))
+      .sort((a, b) => b.cwd.length - a.cwd.length || b.updatedAt.localeCompare(a.updatedAt))[0];
+    const d: Draft = {
+      id: prev?.id ?? randomUUID().replace(/-/g, "").slice(0, 16),
+      title: String(i.title ?? "").trim().slice(0, 100), prompt, machine, cwd,
+      project: mom?.project ?? near?.project ?? (cwd.split("/").filter(Boolean).pop() || "Sin repo"),
+      model: String(i.model ?? "").slice(0, 80), permissionMode: String(i.permissionMode ?? "").slice(0, 40),
+      ...(parent ? { parent } : {}), createdAt: prev?.createdAt ?? now.toISOString(), updatedAt: now.toISOString(),
+    };
+    this.data.drafts[d.id] = d;
+    this.save();
+    return d;
+  }
+  /** Queda en el historial como mandado, con la sesión que lo recibió. */
+  markDraftSent(id: string, to: NonNullable<Draft["sentTo"]>, now: Date): boolean {
+    const d = this.data.drafts[id];
+    if (!d || d.sentAt) return false;
+    d.sentAt = now.toISOString(); d.sentTo = { machine: to.machine, sessionId: to.sessionId, via: to.via };
+    this.save();
+    return true;
+  }
+  deleteDraft(id: string): boolean {
+    if (!this.data.drafts[id]) return false;
+    delete this.data.drafts[id];
     this.save();
     return true;
   }

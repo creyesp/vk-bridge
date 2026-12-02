@@ -8,7 +8,7 @@ export { canMessage } from "./public-session.ts";
 export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
-  canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; priority?: string; archived?: boolean; detected?: boolean;
+  cwd: string; canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; priority?: string; archived?: boolean; detected?: boolean;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -32,7 +32,7 @@ export function resumeCommand(r: { agent: Agent; cwd: string; sessionId: string;
 
 function toCard(r: HubSession, connected: boolean): Card {
   return {
-    sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin,
+    sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin, cwd: r.cwd,
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
     manual: r.manual, coordinator: r.coordinator || undefined, priority: r.priority, archived: r.archived || undefined, detected: r.detected || undefined,

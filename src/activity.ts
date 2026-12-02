@@ -4,25 +4,31 @@ import { costOf, type UsageRow } from "./usage.ts";
 /** Un hueco mayor que esto entre dos pasos del turno es espera (un permiso, una pregunta), no trabajo. */
 const IDLE_MS = 10 * 60e3;
 
-export type Summary = { first?: string; last?: string; userCount: number; turns: { start: string; activeMs: number }[]; hours: string[] };
+export type Summary = { first?: string; last?: string; userCount: number; turns: { start: string; activeMs: number }[]; hours: string[]; recaps: { at: string; text: string }[] };
+const RECAPS_MAX = 200;
 export type ActivitySession = { project: string; machine: string; createdAt: string; finishedAt?: string; summary?: Summary; usage?: UsageRow[] };
 export type Day = { date: string; started: number; worked: number; finished: number; activeMs: number; byProject: Record<string, number>; tokens: number; cost: number; costByProject: Record<string, number> };
 type ModelTotal = { model: string; input: number; output: number; write5m: number; write1h: number; read: number; tokens: number; cost: number | null };
 
 /** Resume una conversación: turnos (desde cada mensaje tuyo) con su tiempo activo, y una marca por hora con actividad. */
-export function summarize(entries: { kind?: string; at?: string }[]): Summary {
+export function summarize(entries: { kind?: string; at?: string; name?: string; input?: string }[]): Summary {
   const xs = entries.filter((x) => typeof x.at === "string" && !Number.isNaN(Date.parse(x.at))).sort((a, b) => a.at!.localeCompare(b.at!));
   const turns: Summary["turns"] = [];
   const hours = new Set<string>();
   let userCount = 0, prev = 0;
+  const recaps: Summary["recaps"] = [];
   for (const x of xs) {
+    // Lo que la sesión dejó dicho al cerrar cada tarea (wrap_up de la app): es lo que cuenta el historial.
+    if (x.kind === "tool" && /(^|__)wrap_up$/.test(String(x.name ?? ""))) {
+      try { const r = JSON.parse(String(x.input ?? "")).recap; if (typeof r === "string" && r.trim()) recaps.push({ at: x.at!, text: r.trim().slice(0, 1000) }); } catch { /* recortado o roto */ }
+    }
     const t = Date.parse(x.at!);
     hours.add(`${new Date(t).toISOString().slice(0, 13)}:00:00Z`);
     if (x.kind === "user") { userCount++; turns.push({ start: x.at!, activeMs: 0 }); }
     else if (turns.length && t - prev <= IDLE_MS) turns[turns.length - 1].activeMs += t - prev;
     prev = t;
   }
-  return { first: xs[0]?.at, last: xs.at(-1)?.at, userCount, turns, hours: [...hours] };
+  return { first: xs[0]?.at, last: xs.at(-1)?.at, userCount, turns, hours: [...hours], recaps: recaps.slice(-RECAPS_MAX) };
 }
 
 /** La fecha local (AAAA-MM-DD) de un instante en una zona horaria IANA. */
