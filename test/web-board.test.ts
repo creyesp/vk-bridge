@@ -147,3 +147,11 @@ test("sideVisible: el panel de sesiones se ve donde ayuda a moverse; lo elegido 
   assert.equal(sideVisible("history", { history: true }), true);
   assert.equal(sideVisible("board", { board: false }), false);
 });
+
+test("filtro «Tipo»: normales o programadas", async () => {
+  const { matchesFilters } = await import("../src/web/board.js");
+  const c = (o = {}) => ({ col: "working", project: "os", machine: "mac", agent: "claude", title: "t", ...o });
+  assert.equal(matchesFilters(c({ scheduled: "worklog-daily" }), { kind: ["scheduled"] }, ""), true);
+  assert.equal(matchesFilters(c(), { kind: ["scheduled"] }, ""), false);
+  assert.equal(matchesFilters(c(), { kind: ["normal"] }, ""), true);
+});

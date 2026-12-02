@@ -28,7 +28,14 @@ function summaryOf(input: any): string {
 }
 
 /** Convierte las líneas del JSONL de Claude Code en entradas de conversación e imágenes aparte. */
-export type Meta = { parentSessionId?: string; title?: string };
+export type Meta = { parentSessionId?: string; title?: string; scheduled?: string };
+/** El nombre de la tarea programada que lanzó la sesión (su primer mensaje viene de un «scheduled-trigger»). */
+export function scheduledName(o: any): string | undefined {
+  if (o?.type !== "user" || o.origin?.subkind !== "scheduled-trigger") return undefined;
+  const c = o.message?.content;
+  const text = typeof c === "string" ? c : Array.isArray(c) ? c.map((b: any) => String(b?.text ?? "")).join(" ") : "";
+  return /<scheduled-task name="([^"]{1,100})"/.exec(text)?.[1] ?? "programada";
+}
 const SID = /^[A-Za-z0-9_-]{1,100}$/;
 
 export function parseTranscript(lines: string[]): { entries: Entry[]; images: Img[]; meta: Meta } {
@@ -46,6 +53,8 @@ export function parseTranscript(lines: string[]): { entries: Entry[]; images: Im
       continue;
     }
     if (o.type === "agent-name" && typeof o.agentName === "string" && o.agentName.trim()) { meta.title = o.agentName.trim().slice(0, 200); continue; }
+    const sched = scheduledName(o);
+    if (sched && !meta.scheduled) meta.scheduled = sched;
     const base: Base = { uuid: String(o.uuid ?? ""), at: String(o.timestamp ?? ""), side: !!o.isSidechain };
     let n = 0;
     const takeImage = (b: any): string | undefined => {

@@ -41,3 +41,15 @@ test("importPast: suma como terminadas las sesiones interactivas que el agente n
   assert.equal(state.get(C), undefined);
   assert.deepEqual(importPast({ state, roots: [root], resolveProjectName: (c) => c }), []); // la segunda vez no hay nada nuevo
 });
+
+test("markScheduled: a las sesiones ya conocidas les completa el nombre de su tarea programada, una vez", async () => {
+  const { markScheduled } = await import("../../src/agent/import-past.ts");
+  const dir = mkdtempSync(join(tmpdir(), "ms-"));
+  const f = join(dir, "s.jsonl");
+  writeFileSync(f, L({ type: "user", entrypoint: "claude-desktop", origin: { kind: "task-notification", subkind: "scheduled-trigger" }, message: { content: '<scheduled-task name="worklog-daily"> x' } }) + "\n");
+  const state = State.load(join(dir, "state.json"));
+  state.set("S", { sessionId: "S", agent: "claude", cwd: "/x", project: "x", title: "t", titleGeneric: false, status: "Done", ended: true, updatedAt: "t", createdAt: "t", archived: false, engaged: true, messages: [], transcriptPath: f } as any);
+  assert.deepEqual(markScheduled(state), ["S"]);
+  assert.equal(state.get("S")!.scheduled, "worklog-daily");
+  assert.deepEqual(markScheduled(state), []);
+});

@@ -91,6 +91,8 @@
   .sitem .qa .qb, .sitem .qa .more { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); cursor: pointer; position: static; opacity: 1; background: none; font-size: 13px; }
   .sitem .qa .qb:hover, .sitem .qa .more:hover { color: var(--ink); background: var(--panel); } .sitem .qa .qb.on { color: var(--yours); }
   .sitem .qa svg { width: 13px; height: 13px; }
+  .tag.sched { display: inline-flex; align-items: center; gap: 4px; color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 40%, transparent); } .tag.sched svg { width: 11px; height: 11px; }
+  .sitem .schedic { width: 12px; height: 12px; color: var(--waiting); margin-right: 5px; vertical-align: -1px; }
   .sitem.dragging { opacity: .4; } .sitem.sdrop, .group > summary.sdrop { box-shadow: inset 0 0 0 1.5px var(--yours); background: color-mix(in srgb, var(--yours) 10%, transparent); }
   .group.folder > summary .ficon { width: 14px; height: 14px; color: var(--muted); }
   .sempty { color: var(--faint); font-size: 12px; padding: 4px 10px 8px 28px; }
@@ -496,6 +498,7 @@ import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LA
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
+  clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>',
   panel: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6.2 2.5v11"/>',
   folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
   folderadd: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M8 7.3v3.4M6.3 9h3.4"/>',
@@ -527,7 +530,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -579,7 +582,7 @@ function renderWorkspace() {
 }
 function switchWs(id) {
   state.ws = id; localStorage.setItem("vkb:ws", id);
-  state.f = { status: [], project: [], machine: [], agent: [] }; state.coordSel = "";
+  state.f = { status: [], project: [], machine: [], agent: [], kind: [] }; state.coordSel = "";
   act.key = ""; hist.key = ""; // la actividad y el historial se vuelven a pedir para este workspace
   select("");
 }
@@ -678,7 +681,9 @@ function sideItem(c, depth) {
   const st = statusOf(c);
   const it = el("div", `sitem${sidOf(c) === state.sel ? " sel" : ""}${depth ? " child" : ""}${c.unread ? " unread" : ""}`);
   it.style.setProperty("--depth", String(Math.min(depth, 4)));
-  it.append(el("span", "t", cleanTitle(c.title)), c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
+  const tt = el("span", "t", cleanTitle(c.title));
+  if (c.scheduled) { const k = svg("clock"); k.classList.add("schedic"); tt.prepend(k); it.title = `Programada: ${c.scheduled}`; }
+  it.append(tt, c.col === "yours" ? el("span", yoursKind(c) === "action" ? "dot" : "dot hollow") : el("span"), el("span", `s ${st.cls}`, st.text));
   const qa = el("span", "qa");
   const q = (icon, title, fn, on = false) => { const b = el("span", `qb${on ? " on" : ""}`); b.setAttribute("role", "button"); b.title = title; b.append(svg(icon)); b.onclick = (e) => { e.stopPropagation(); fn(b); }; return b; };
   const done = c.manual?.state === "done";
@@ -849,12 +854,13 @@ function renderFilters() {
   const projects = [...new Set(cards.map((c) => c.project))].sort((a, b) => a.localeCompare(b));
   const clear = el("button", "clear", "Limpiar");
   clear.hidden = !(filtersActive(state.f) || state.q);
-  clear.onclick = () => { state.f = { status: [], project: [], machine: [], agent: [] }; state.q = ""; $("#q").value = ""; render(false); };
+  clear.onclick = () => { state.f = { status: [], project: [], machine: [], agent: [], kind: [] }; state.q = ""; $("#q").value = ""; render(false); };
   const agents = [...new Set(cards.map((c) => c.agent))];
   $("#filters").replaceChildren(
     fgroup("project", "Proyecto", projects.map((p) => [p, p, `pc-${colorOf(p)}`])),
     fgroup("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
     ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
+    ...(cards.some((c) => c.scheduled) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["scheduled", "Programadas"]])] : []),
     archBtn(),
     clear,
   );
@@ -1324,6 +1330,7 @@ function cardEl(c) {
   const foot = el("div", "foot");
   foot.append(el("span", `stpill ${st.cls}`, st.text), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; foot.append(t); }
+  if (c.scheduled) { const t = el("span", "tag sched"); t.append(svg("clock"), el("span", null, c.scheduled)); t.title = `Lanzada por la tarea programada «${c.scheduled}»`; foot.append(t); }
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
   card.append(foot);
   card.onclick = () => select(sidOf(c));
@@ -1725,6 +1732,7 @@ function renderDrawer(keepComposer) {
   meta.append(el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Detectada corriendo en la máquina; el estado sale de su conversación."; meta.append(t); }
+  if (c.scheduled) meta.append(el("span", "tag sched", `programada: ${c.scheduled}`));
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
   hwrap.append(meta, manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));

@@ -127,3 +127,10 @@ test("detectSessions: una sesión con hooks que quedó en Trabajando sin turno a
   assert.equal(detectSessions(deps(state, root, ps, new Date("2026-12-02T14:20:00Z"))), false);
   assert.equal(state.get(A)!.status, "In progress");
 });
+
+test("transcriptInfo: una sesión programada trae el nombre de su tarea", () => {
+  const info = transcriptInfo([line({ type: "user", cwd: "/x", entrypoint: "claude-desktop", timestamp: "2026-12-01T14:00:00Z",
+    origin: { kind: "task-notification", subkind: "scheduled-trigger" }, message: { content: '<scheduled-task name="radar-ia-telegram" file="/x"> run' } })]);
+  assert.equal(info.scheduled, "radar-ia-telegram");
+  assert.equal(info.engaged, true);
+});

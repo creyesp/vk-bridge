@@ -73,6 +73,7 @@ const passes = (v, x) => { const xs = vals(v); return !xs.length || xs.includes(
 export function matchesFilters(c, f, q) {
   const s = String(q ?? "").trim().toLowerCase();
   return passes(f.status, c.col) && passes(f.project, c.project) && passes(f.machine, c.machine) && passes(f.agent, c.agent)
+    && passes(f.kind, c.scheduled ? "scheduled" : "normal")
     && (!s || `${c.title} ${c.project} ${c.branch ?? ""} ${c.machine}`.toLowerCase().includes(s));
 }
 /** Prende o apaga un valor de un filtro (una copia: no toca el original). */

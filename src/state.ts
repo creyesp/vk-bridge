@@ -37,6 +37,8 @@ export type SessionRecord = {
   tmux?: string;
   /** Encontrada corriendo sin hooks (arrancó antes del plugin): sin mensajes ni permisos hasta que se reinicie. */
   detected?: boolean;
+  /** Lanzada por una tarea programada: su nombre. */
+  scheduled?: string;
 };
 
 const STATUSES: Status[] = ["In progress", "In review", "Done"];

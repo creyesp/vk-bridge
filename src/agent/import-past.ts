@@ -38,7 +38,7 @@ export function importPast(d: { state: State; roots: string[]; resolveProjectNam
           sessionId: sid, agent: "claude", cwd: info.cwd, project: projectOf.get(info.cwd)!,
           title: info.title ?? `[Claude] Sesión ${sid.slice(0, 8)}`, titleGeneric: !info.title, ...(info.title ? { appTitle: info.title } : {}),
           status: "Done", origin: info.origin, ended: true, endedAt: at, updatedAt: at, createdAt: info.firstAt ?? at,
-          archived: false, engaged: true, messages: [], transcriptPath: path,
+          archived: false, engaged: true, messages: [], transcriptPath: path, ...(info.scheduled ? { scheduled: info.scheduled } : {}),
         };
         d.state.set(sid, rec);
         added.push(sid);
@@ -46,4 +46,18 @@ export function importPast(d: { state: State; roots: string[]; resolveProjectNam
     }
   }
   return added;
+}
+
+/** Las sesiones que ya se revisaron para ver si eran programadas (en memoria: se repasa una vez por arranque). */
+const checkedScheduled = new Set<string>();
+/** Completa la marca de «programada» en las sesiones conocidas que todavía no la tienen. Devuelve las que cambió. */
+export function markScheduled(state: State): string[] {
+  const changed: string[] = [];
+  for (const r of state.all()) {
+    if (r.scheduled || !r.transcriptPath || checkedScheduled.has(r.sessionId) || !existsSync(r.transcriptPath)) continue;
+    checkedScheduled.add(r.sessionId);
+    const s = transcriptInfo(headTail(r.transcriptPath)).scheduled;
+    if (s) { r.scheduled = s; changed.push(r.sessionId); }
+  }
+  return changed;
 }

@@ -118,3 +118,12 @@ test("meta: de qué sesión salió (derived-from) y el título que le pone la ap
   assert.deepEqual(r.meta, { parentSessionId: "madre-123", title: "Instalar Vibe Kanban" });
   assert.deepEqual(parseTranscript([JSON.stringify({ type: "derived-from", sessions: [{ id: "../x" }] })]).meta, {});
 });
+
+test("parseTranscript reconoce una sesión lanzada por una tarea programada y su nombre", async () => {
+  const { parseTranscript } = await import("../src/transcript.ts");
+  const line = JSON.stringify({ type: "user", uuid: "u1", timestamp: "2026-12-01T14:00:00Z", origin: { kind: "task-notification", subkind: "scheduled-trigger", fireReason: "scheduled" },
+    message: { content: '<system-reminder>x</system-reminder><scheduled-task name="worklog-daily" file="/x/SKILL.md"> This is an automated run.' } });
+  assert.equal(parseTranscript([line]).meta.scheduled, "worklog-daily");
+  const normal = JSON.stringify({ type: "user", uuid: "u2", timestamp: "t", message: { content: "hola" } });
+  assert.equal(parseTranscript([normal]).meta.scheduled, undefined);
+});

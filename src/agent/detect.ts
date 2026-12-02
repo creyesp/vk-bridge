@@ -1,6 +1,7 @@
 import { openSync, readSync, closeSync, fstatSync, statSync, existsSync } from "node:fs";
 import { findTranscript } from "./transcript-feed.ts";
 import { titleFor } from "../card.ts";
+import { scheduledName } from "../transcript.ts";
 import type { State, SessionRecord } from "../state.ts";
 
 // Sesiones de Claude que corren en la máquina sin avisar por hooks: arrancaron antes de que se instalara el
@@ -27,7 +28,7 @@ export function parseProcs(ps: string): { pid: number; sessionId: string }[] {
   return out;
 }
 
-export type TranscriptInfo = { cwd?: string; title?: string; origin?: "app" | "terminal"; engaged: boolean; firstAt?: string; lastAt?: string };
+export type TranscriptInfo = { cwd?: string; title?: string; origin?: "app" | "terminal"; engaged: boolean; firstAt?: string; lastAt?: string; scheduled?: string };
 
 /** Lo que hace falta para la tarjeta, de las líneas del JSONL (alcanza con el principio y el final del archivo). */
 export function transcriptInfo(lines: string[]): TranscriptInfo {
@@ -41,6 +42,8 @@ export function transcriptInfo(lines: string[]): TranscriptInfo {
     if (o.entrypoint === "claude-desktop") r.origin = "app"; else if (o.entrypoint === "cli" && !r.origin) r.origin = "terminal";
     const t = o.type === "agent-name" ? o.agentName : o.type === "custom-title" ? o.customTitle : undefined;
     if (typeof t === "string" && t.trim()) r.title = t.trim().slice(0, 200);
+    const sched = scheduledName(o);
+    if (sched && !r.scheduled) { r.scheduled = sched; r.engaged = true; }
     if (o.type === "user" && !o.isMeta) {
       const c = o.message?.content;
       if ((typeof c === "string" && c.trim()) || (Array.isArray(c) && c.some((b: any) => b?.type === "text" && String(b.text ?? "").trim()))) r.engaged = true;
@@ -120,7 +123,7 @@ export function detectSessions(d: DetectDeps): string[] {
       sessionId: sid, agent: "claude", cwd, detected: true, transcriptPath: path,
       title: info.title ?? prev?.title ?? titleFor({ agent: "claude", session_id: sid }), titleGeneric: !info.title && (prev?.titleGeneric ?? true),
       ...(info.title ? { appTitle: info.title } : {}), origin: info.origin ?? prev?.origin,
-      engaged: info.engaged || !!prev?.engaged, status, updatedAt, ended: false, endedAt: undefined,
+      engaged: info.engaged || !!prev?.engaged, status, updatedAt, ended: false, endedAt: undefined, ...(info.scheduled ? { scheduled: info.scheduled } : {}),
     } as SessionRecord;
     d.state.set(sid, rec);
     changed.add(sid);

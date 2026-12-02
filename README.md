@@ -109,6 +109,12 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 - **Cada agente carga las conversaciones que ya estaban en la máquina** (las de antes de vk-bridge, o las que se cerraron sin avisar): al arrancar y cada 10 minutos revisa cada `~/.claude*` y suma como terminadas las sesiones interactivas que no conocía (terminal o app, con algún mensaje tuyo), con su título, carpeta y fechas. Después suben su conversación y sus tokens como las demás, así que cuentan en el Historial y en la Actividad.
 - **En el tablero**, la columna Terminadas muestra las de las últimas 24 h; su botón «Últimas 24 h / Todas» muestra todas.
 
+### Sesiones programadas
+
+- **Una sesión lanzada por una tarea programada de la app** (`~/.claude/scheduled-tasks/…`) se marca sola: su primer mensaje viene de un «scheduled-trigger» y trae el nombre de la tarea. La tarjeta lleva la etiqueta con un reloj y ese nombre, la barra lateral un reloj al lado del título, y el panel «programada: <tarea>».
+- **Filtro «Tipo»** (cuando hay alguna): Normales o Programadas.
+- Las sesiones normales que corren un loop o un cron no cuentan como programadas.
+
 ### Sesiones sin hooks
 
 - **Claude Code carga el plugin de hooks solo al arrancar una sesión.** Las que ya corrían cuando se instaló vk-bridge en la máquina no avisan nada.

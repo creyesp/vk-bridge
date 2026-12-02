@@ -119,12 +119,13 @@ export class TranscriptFeed {
     finally { this.busy = false; }
   }
 
-  private applyMeta(sessionId: string, m: { parentSessionId?: string; title?: string }): void {
+  private applyMeta(sessionId: string, m: { parentSessionId?: string; title?: string; scheduled?: string }): void {
     const rec = this.o.state.get(sessionId);
     if (!rec) return;
     let changed = false;
     if (m.parentSessionId && m.parentSessionId !== sessionId && rec.parentSessionId !== m.parentSessionId) { rec.parentSessionId = m.parentSessionId; changed = true; }
     if (m.title && rec.appTitle !== m.title) { rec.appTitle = m.title; changed = true; }
+    if (m.scheduled && rec.scheduled !== m.scheduled) { rec.scheduled = m.scheduled; changed = true; }
     if (changed) { this.o.state.save(); this.o.onMeta?.(sessionId); }
   }
 
