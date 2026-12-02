@@ -74,7 +74,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
 
 ### Filtros
 
-Arriba del tablero, a la vista: Estado, Proyecto, Máquina (y Agente si hay más de uno) como chips, más «Archivadas». Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.
+Arriba del tablero, a la vista: Proyecto y Máquina (y Agente si hay más de uno) como chips, más «Archivadas». El estado no es un filtro: ya lo dicen las columnas. Un click prende o apaga cada chip (con ✓); dentro de un filtro valen varios a la vez («datalake» o «vk-bridge») y entre filtros se cumplen todos. Lista, Coordinadoras, Historial y Actividad respetan la misma selección.
 
 ### Menú «⋯» de cada sesión
 
@@ -96,7 +96,7 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 ### Sesiones previas
 
 - **Cada agente carga las conversaciones que ya estaban en la máquina** (las de antes de vk-bridge, o las que se cerraron sin avisar): al arrancar y cada 10 minutos revisa cada `~/.claude*` y suma como terminadas las sesiones interactivas que no conocía (terminal o app, con algún mensaje tuyo), con su título, carpeta y fechas. Después suben su conversación y sus tokens como las demás, así que cuentan en el Historial y en la Actividad.
-- **En el tablero**, las terminadas se ven 24 h; prendiendo el chip «Terminadas» se ven todas.
+- **En el tablero**, la columna Terminadas muestra las de las últimas 24 h; su botón «Últimas 24 h / Todas» muestra todas.
 
 ### Sesiones sin hooks
 

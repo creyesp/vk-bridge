@@ -136,6 +136,8 @@
   .card.draft .ttl { font-weight: 550; } .card.draft .dprev { color: var(--muted); font-size: 12.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .col .hint { color: var(--faint); font-size: 12.5px; padding: 4px 2px; }
   .col .newdraft { width: 100%; margin-bottom: 10px; }
+  .colhead .donetoggle { margin-left: auto; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+  .colhead .donetoggle:hover { color: var(--ink); border-color: var(--muted); } .colhead .donetoggle.on { color: var(--ink); border-color: var(--ink); }
   .colhead { display: flex; align-items: center; gap: 8px; padding: 4px 4px 12px; font-weight: 600; font-size: 15px; }
   .colhead .n { color: var(--faint); font-weight: 400; }
   .col[data-key=working] .colhead svg { color: var(--working); }
@@ -467,7 +469,7 @@ const ICON = {
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
 
-const state = { full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "board", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -692,7 +694,7 @@ function fgroup(key, label, options) {
     b.setAttribute("aria-pressed", String(on));
     if (on) b.append(el("span", "ck", "✓"));
     b.append(el("span", null, l));
-    b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); if (key === "status" && v === "done") refresh(true); };
+    b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); };
     g.append(b);
   }
   return g;
@@ -714,7 +716,6 @@ function renderFilters() {
   clear.onclick = () => { state.f = { status: [], project: [], machine: [], agent: [] }; state.q = ""; $("#q").value = ""; render(false); };
   const agents = [...new Set(cards.map((c) => c.agent))];
   $("#filters").replaceChildren(
-    fgroup("status", "Estado", Object.entries(LABEL).map(([k, l]) => [k, l, `st-${k}`])),
     fgroup("project", "Proyecto", projects.map((p) => [p, p, `pc-${colorOf(p)}`])),
     fgroup("machine", "Máquina", (data?.machines ?? []).map((m) => [m.name, m.name])),
     ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
@@ -1201,6 +1202,13 @@ function renderBoard(cards) {
     const col = el("section", "col"); col.dataset.key = key;
     const h = el("div", "colhead");
     h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
+    if (key === "done") {
+      // Terminadas: las de las últimas 24 h, o todas (incluidas las previas a vk-bridge).
+      const t = el("button", `donetoggle${state.allDone ? " on" : ""}`, state.allDone ? "Todas" : "Últimas 24 h");
+      t.title = state.allDone ? "Ver solo las de las últimas 24 h" : "Ver todas las terminadas";
+      t.onclick = () => { state.allDone = !state.allDone; localStorage.setItem("vkb:allDone", state.allDone ? "1" : "0"); refresh(true); };
+      h.append(t);
+    }
     col.append(h);
     if (!list.length) col.append(el("div", "empty", "Nada por acá"));
     if (key === "yours" && list.length) {
@@ -1720,7 +1728,7 @@ function render(force) {
 async function refresh(force = false) {
   try {
     // Con el chip «Terminadas» prendido se piden todas las terminadas, no solo las de las últimas 24 h.
-    const r = await fetch(state.archived ? "/api/board?archived=1" : state.f.status.includes("done") ? "/api/board?done=all" : "/api/board");
+    const r = await fetch(state.archived ? "/api/board?archived=1" : state.allDone ? "/api/board?done=all" : "/api/board");
     const text = await r.text();
     if (!r.ok) throw new Error(String(r.status));
     // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»), y nunca mientras escribís.
