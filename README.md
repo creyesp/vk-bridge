@@ -37,6 +37,8 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - Como esa carpeta está fuera del proyecto, leerlos puede pedir permiso, y se aprueba desde el tablero.
 - Codex: el tablero muestra solo su última respuesta.
 
+- **El cuadro de cierre de la app** (lo que quedó hecho, la pregunta y sus botones) aparece debajo de la lista de tareas. Cada botón le manda su respuesta a la sesión; los de la app, como «Hacer commit», le mandan el pedido escrito. Desaparece cuando le escribís a la sesión.
+
 ### Crear sesiones
 
 - **«Nueva sesión»**, arriba a la derecha, crea una sesión de Claude Code en una de las máquinas conectadas. Se elige:
@@ -76,7 +78,7 @@ sesión ─────────▶ agente (127.0.0.1:13302) ═════�
   - horas activas por día y por proyecto: el tiempo del agente trabajando, sin contar las esperas de más de 10 minutos;
   - la duración típica de una sesión (activa y de punta a punta) y cuántos mensajes tuyos lleva;
   - los tokens y el costo estimado por día y por proyecto, y una tabla por modelo con entrada, salida, escritura y lectura de caché.
-- **El costo es a precio de lista de la API de Anthropic** (los precios están en `src/usage.ts`). Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API. Los modelos sin precio conocido cuentan tokens pero no costo.
+- **El costo es a precio de lista de la API de Anthropic** (los precios están en `src/usage.ts`). Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API. Los modelos sin precio conocido cuentan tokens pero no costo. No modela el modo rápido (2×) ni el precio de Haiku 5.5 pasados los 100K tokens de entrada. Una respuesta que una sesión hija heredó de su madre cuenta una sola vez.
 - **De dónde salen los tokens:** cada máquina lee el JSONL de la sesión y el de sus subagentes, cuenta cada respuesta una vez y le manda al centro el total cuando cambia. Al arrancar el agente se relee todo, así que también cuentan las sesiones viejas que la máquina todavía tiene. Las sesiones de Codex no tienen tokens.
 - Sale de lo que guarda el centro, así que incluye las sesiones archivadas y las de máquinas apagadas. Se filtra por proyecto y máquina, y tiene una vista de tabla.
 

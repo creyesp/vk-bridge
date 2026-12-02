@@ -23,6 +23,8 @@ type Track = { tally: UsageTally; offsets: Map<string, number>; dirty: boolean }
 export class UsageFeed {
   private o: UsageFeedOpts;
   private tracks = new Map<string, Track>();
+  /** De qué sesión es cada respuesta: la primera (la más vieja) que la tuvo. */
+  private owner = new Map<string, string>();
   private busy = false;
   constructor(o: UsageFeedOpts) { this.o = o; }
 
@@ -33,11 +35,13 @@ export class UsageFeed {
     if (this.busy) return;
     this.busy = true;
     try {
-      for (const rec of this.o.state.all()) {
+      // De la más vieja a la más nueva: así la madre se queda con lo que la hija heredó.
+      const recs = [...this.o.state.all()].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      for (const rec of recs) {
         if (rec.agent !== "claude" || !rec.transcriptPath || !existsSync(rec.transcriptPath)) continue;
         const t = this.tracks.get(rec.sessionId) ?? { tally: new UsageTally(), offsets: new Map(), dirty: true };
         this.tracks.set(rec.sessionId, t);
-        await this.read(t, rec.transcriptPath);
+        await this.read(t, rec.sessionId, rec.transcriptPath);
         if (!t.dirty) continue;
         const status = await this.o.post({ sessionId: rec.sessionId, rows: t.tally.rows() }).catch(() => 0);
         if (status === 200) t.dirty = false;
@@ -53,16 +57,20 @@ export class UsageFeed {
     return [path, ...extra];
   }
 
-  private async read(t: Track, path: string): Promise<void> {
+  private async read(t: Track, sid: string, path: string): Promise<void> {
     const files = this.files(path);
-    // Un archivo que se achicó (la sesión se reescribió): se cuenta todo de nuevo.
-    if (files.some((f) => statSync(f).size < (t.offsets.get(f) ?? 0))) { t.tally = new UsageTally(); t.offsets.clear(); t.dirty = true; }
+    // Un archivo que se achicó (la sesión se reescribió): se cuenta todo de nuevo y suelta sus respuestas.
+    if (files.some((f) => statSync(f).size < (t.offsets.get(f) ?? 0))) {
+      t.tally = new UsageTally(); t.offsets.clear(); t.dirty = true;
+      for (const [id, o] of this.owner) if (o === sid) this.owner.delete(id);
+    }
+    const claim = (id: string) => { const o = this.owner.get(id); if (o === undefined) { this.owner.set(id, sid); return true; } return o === sid; };
     for (const f of files) {
       let from = t.offsets.get(f) ?? 0;
       for (;;) {
         const { lines, to } = readNew(f, from, BATCH_BYTES);
         if (to === from) break;
-        for (const l of lines) if (t.tally.add(l)) t.dirty = true;
+        for (const l of lines) if (t.tally.add(l, claim)) t.dirty = true;
         from = to;
         t.offsets.set(f, from);
         await new Promise((r) => setImmediate(r)); // no trabar al agente con un archivo grande

@@ -242,6 +242,9 @@
   .md .tw { overflow: auto; margin: 0 0 10px; } .md table { border-collapse: collapse; font-size: 13px; }
   .md th, .md td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; } .md th { background: var(--side); font-weight: 600; color: var(--strong); }
   .answer { white-space: normal; }
+  .wrapbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; background: var(--panel); }
+  .wrapbox .recap { color: var(--body); line-height: 1.5; } .wrapbox .ask { font-weight: 600; color: var(--ink); }
+  .wrapbox .acts { display: flex; gap: 8px; flex-wrap: wrap; }
   .plan { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
   .plan-head { color: var(--muted); font-size: 12.5px; font-weight: 600; margin-bottom: 2px; }
   .plan-it { display: flex; align-items: baseline; gap: 9px; color: var(--ink); }
@@ -358,7 +361,7 @@
 </dialog>
 <script type="module">
 import { parseMarkdown } from "/web/markdown.js";
-import { toolLabel, duration, stepsSummary, splitAttachments, planState } from "/web/conversation.js";
+import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
 import { dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS } from "/web/board.js";
@@ -982,7 +985,7 @@ function touchGroup(g, at) {
 /** La lista de tareas de la sesión, como la app: debajo del último mensaje, con el estado de cada paso. */
 function renderPlan(v) {
   const items = planState(v.planEntries);
-  if (!items?.length) { v.planBox.replaceChildren(); return; }
+  if (!items?.length) { v.planBox.replaceChildren(...wrapEl(v)); return; }
   const done = items.filter((x) => x.status === "completed").length;
   const box = el("div", "plan");
   box.append(el("div", "plan-head", `Tareas · ${done} de ${items.length}`));
@@ -991,12 +994,44 @@ function renderPlan(v) {
     row.append(el("span", "pi"), el("span", null, it.content));
     box.append(row);
   }
-  v.planBox.replaceChildren(box);
+  v.planBox.replaceChildren(box, ...wrapEl(v));
+}
+/** El cuadro de cierre de la app: lo que quedó, la pregunta y botones que le contestan a la sesión. */
+function wrapEl(v) {
+  const w = v.wrap;
+  if (!w) return [];
+  const box = el("div", "wrapbox");
+  box.append(el("div", "recap", w.recap));
+  if (w.ask) box.append(el("div", "ask", w.ask));
+  if (w.buttons.length) {
+    const c = allCards().find((x) => sidOf(x) === v.sid);
+    const acts = el("div", "acts");
+    w.buttons.forEach((b, i) => {
+      const btn = el("button", i === 0 ? "btn primary" : "btn ghost", b.label);
+      btn.title = `Le manda «${b.text}» a la sesión`;
+      btn.disabled = !c?.canMessage || sending.has(v.sid);
+      btn.onclick = async () => {
+        if (sending.has(v.sid)) return;
+        sending.add(v.sid); btn.disabled = true;
+        try { const r = await post(`/api/sessions/${v.sid}/message`, { text: b.text, attachments: [] }); if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status)); }
+        catch (err) { alert(`No se pudo entregar: ${err.message}`); }
+        sending.delete(v.sid); refresh(true);
+      };
+      acts.append(btn);
+    });
+    box.append(acts);
+  }
+  return [box];
 }
 function addEntry(v, e) {
   if (e.side) return;
-  if (e.kind === "tool" && /(^|__)(update_plan|wrap_up)$|^TodoWrite$/.test(e.name)) { v.planEntries.push(e); renderPlan(v); }
+  if (e.kind === "tool" && /(^|__)(update_plan|wrap_up)$|^TodoWrite$/.test(e.name)) {
+    v.planEntries.push(e);
+    if (/(^|__)wrap_up$/.test(e.name)) v.wrap = wrapInfo(e.input);
+    renderPlan(v);
+  }
   if (e.kind === "user") {
+    if (v.wrap) { v.wrap = null; renderPlan(v); } // ya le contestaste
     closeGroup(v); v.turnStart = e.at;
     const b = el("div", "msg");
     const { text, files: att } = splitAttachments(e.text);

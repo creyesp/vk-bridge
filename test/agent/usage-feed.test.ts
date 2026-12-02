@@ -58,3 +58,19 @@ test("UsageFeed vuelve a contar desde cero si el archivo se achicó", async () =
   await feed.sync();
   assert.deepEqual(posts.at(-1)!.rows.map((r) => r.output), [7]);
 });
+
+test("UsageFeed: una respuesta que la hija heredó de la madre cuenta una sola vez, en la sesión más vieja", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "uf2-"));
+  const a = join(dir, "A.jsonl"), b = join(dir, "B.jsonl");
+  writeFileSync(a, U("m1", 10));
+  writeFileSync(b, U("m1", 10) + U("m2", 3)); // B arrancó con el historial de A
+  const state = State.load(join(dir, "state.json"));
+  const rec = (id: string, tp: string, createdAt: string) => ({ sessionId: id, agent: "claude", cwd: "/x", project: "x", title: "t", titleGeneric: false, status: "In review",
+    ended: false, updatedAt: createdAt, createdAt, archived: false, engaged: true, messages: [], transcriptPath: tp } as any);
+  state.set("B", rec("B", b, "2026-12-01T11:00:00Z")); // B primero en el estado, pero es más nueva
+  state.set("A", rec("A", a, "2026-12-01T10:00:00Z"));
+  const posts: Record<string, number[]> = {};
+  const feed = new UsageFeed({ state, post: async (x) => { posts[x.sessionId] = x.rows.map((r) => r.output); return 200; } });
+  await feed.sync();
+  assert.deepEqual(posts, { A: [10], B: [3] });
+});

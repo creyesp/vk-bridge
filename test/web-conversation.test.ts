@@ -51,3 +51,17 @@ test("splitAttachments separa las líneas «Adjunto:» y deja el nombre sin la f
   });
   assert.deepEqual(splitAttachments("sin nada"), { text: "sin nada", files: [] });
 });
+
+test("wrapInfo: el cuadro de cierre de la app con su resumen, su pregunta y botones que mandan una respuesta", async () => {
+  const { wrapInfo } = await import("../src/web/conversation.js");
+  const inp = JSON.stringify({ recap: "Quedó subido a la PR 77.", ask: "¿A qué space querés que llegue?", actions: [
+    { label: "Te paso el space" }, { action: "commit", label: "ignorado" }, { action: "archive" }, { action: "create_pr" }, { label: "" },
+  ] });
+  assert.deepEqual(wrapInfo(inp), {
+    recap: "Quedó subido a la PR 77.", ask: "¿A qué space querés que llegue?",
+    buttons: [{ label: "Te paso el space", text: "Te paso el space" }, { label: "Hacer commit", text: "Hacé el commit." }, { label: "Crear PR", text: "Creá la PR." }],
+  });
+  assert.deepEqual(wrapInfo(JSON.stringify({ recap: "Listo." })), { recap: "Listo.", ask: "", buttons: [] });
+  assert.equal(wrapInfo("{roto"), undefined);
+  assert.equal(wrapInfo(JSON.stringify({})), undefined);
+});

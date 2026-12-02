@@ -50,8 +50,11 @@ const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 
 export class UsageTally {
   private byId = new Map<string, UsageRow>();
 
-  /** true si la línea sumó o cambió algo. */
-  add(line: string): boolean {
+  /**
+   * true si la línea sumó o cambió algo. `claim` decide si esta sesión se queda con la respuesta: una hija que
+   * arranca con el historial de la madre repite sus respuestas, y solo cuentan en la primera sesión que las tuvo.
+   */
+  add(line: string, claim?: (id: string) => boolean): boolean {
     if (!line.includes('"usage"')) return false;
     let o: any;
     try { o = JSON.parse(line); } catch { return false; }
@@ -62,7 +65,7 @@ export class UsageTally {
     const t = Date.parse(String(o.timestamp ?? ""));
     if (Number.isNaN(t)) return false;
     const id = String(m.id ?? o.requestId ?? o.uuid ?? "");
-    if (!id) return false;
+    if (!id || (claim && !claim(id))) return false;
     const cw = n(u.cache_creation_input_tokens), split = u.cache_creation && typeof u.cache_creation === "object";
     const write1h = split ? n(u.cache_creation.ephemeral_1h_input_tokens) : 0;
     const row: UsageRow = {

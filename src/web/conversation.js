@@ -89,3 +89,27 @@ export function splitAttachments(text) {
   });
   return { text: rest.join("\n").trim(), files };
 }
+
+/** Las acciones de la app que tienen sentido como pedido a la sesión; archivar o abrir otra sesión no. */
+const APP_ACTIONS = {
+  commit: ["Hacer commit", "Hacé el commit."],
+  create_pr: ["Crear PR", "Creá la PR."],
+  merge: ["Mergear", "Mergeá la PR."],
+  verify: ["Verificar", "Verificá los cambios."],
+  fix_ci: ["Arreglar CI", "Arreglá el CI."],
+  address_comments: ["Atender comentarios", "Atendé los comentarios de la PR."],
+  resolve_conflicts: ["Resolver conflictos", "Resolvé los conflictos."],
+};
+
+/** El cuadro de cierre de la app (`wrap_up`): resumen, pregunta y botones; cada botón manda su texto a la sesión. */
+export function wrapInfo(input) {
+  let o; try { o = JSON.parse(input); } catch { return undefined; } // recortada o rota
+  if (!o || typeof o !== "object" || typeof o.recap !== "string" || !o.recap.trim()) return undefined;
+  const buttons = [];
+  for (const a of Array.isArray(o.actions) ? o.actions : []) {
+    if (a?.action) { const m = APP_ACTIONS[a.action]; if (m) buttons.push({ label: m[0], text: m[1] }); continue; }
+    const label = String(a?.label ?? "").trim();
+    if (label) buttons.push({ label, text: label });
+  }
+  return { recap: o.recap.trim(), ask: typeof o.ask === "string" ? o.ask.trim() : "", buttons };
+}
