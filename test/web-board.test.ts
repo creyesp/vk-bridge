@@ -18,6 +18,7 @@ test("yoursKind: un pedido pendiente es acción tuya; si no, terminó de respond
   assert.equal(yoursKind({ pending: { actionable: true } }), "action");
   assert.equal(yoursKind({ pending: { actionable: false } }), "action"); // pidió en la terminal: igual espera algo tuyo
   assert.equal(yoursKind({}), "replied");
+  assert.equal(yoursKind({ asks: true }), "action"); // el cierre de la app dejó una pregunta
 });
 
 test("sortCards: por prioridad (alta, media, baja, sin), y dentro de cada una lo más reciente arriba", async () => {
@@ -78,11 +79,12 @@ test("visibleDrafts: los mismos filtros de proyecto, máquina y búsqueda; los d
 test("pendingGroups: lo pendiente en orden de urgencia, cada grupo por prioridad; los vacíos no salen", async () => {
   const { pendingGroups } = await import("../src/web/board.js");
   const c = (id, col, o = {}) => ({ sessionId: id, col, updatedAt: "2026-12-02T10:00:00Z", ...o });
-  const cards = [c("w", "working"), c("r", "yours"), c("act", "yours", { pending: { kind: "permission" } }), c("e", "waiting"), c("hi", "yours", { priority: "high", updatedAt: "2026-12-01T00:00:00Z" }), c("ok", "done")];
+  const cards = [c("w", "working"), c("r", "yours"), c("act", "yours", { pending: { kind: "permission" } }), c("e", "waiting"), c("hi", "yours", { priority: "high", updatedAt: "2026-12-01T00:00:00Z" }), c("ok", "done"), c("q", "yours", { asks: true })];
   const drafts = [{ id: "d", title: "Idea", prompt: "x", updatedAt: "2026-12-02T09:00:00Z" }];
   const g = pendingGroups(cards, drafts);
+  assert.deepEqual(g.map((x) => x.label).slice(0, 2), ["Decidir", "Revisar"]);
   assert.deepEqual(g.map((x) => [x.key, x.items.map((i) => i.sessionId ?? i.id)]), [
-    ["action", ["act"]], ["replied", ["hi", "r"]], ["waiting", ["e"]], ["working", ["w"]], ["drafts", ["d"]],
+    ["action", ["act", "q"]], ["replied", ["hi", "r"]], ["waiting", ["e"]], ["working", ["w"]], ["drafts", ["d"]],
   ]);
   assert.deepEqual(pendingGroups([], []), []);
 });
@@ -213,11 +215,12 @@ test("filterMachines: las máquinas con sesiones en el workspace elegido, más l
 test("homeSections: necesita tu acción, te toca, coordinadoras, ideas y recientes; con tope y sin repetir", async () => {
   const { homeSections } = await import("../src/web/board.js");
   const c = (id, col, o = {}) => ({ sessionId: id, machine: "mac", col, updatedAt: `2026-12-02T1${id.length}:00:00Z`, ...o });
-  const cards = [c("a", "yours", { pending: { kind: "permission" } }), c("bb", "yours"), c("k", "working", { coordinator: true }), c("w", "working"), c("d", "done")];
+  const cards = [c("a", "yours", { pending: { kind: "permission" } }), c("bb", "yours"), c("k", "working", { coordinator: true }), c("w", "working"), c("d", "done"), c("qqq", "yours", { asks: true })];
   const drafts = [{ id: "i1", updatedAt: "2026-12-02T10:00:00Z" }];
   const s = homeSections(cards, drafts, 3);
+  assert.deepEqual(s.map((x) => x.label).slice(0, 2), ["Decidir", "Revisar"]);
   assert.deepEqual(s.map((x) => [x.key, x.items.map((i) => i.sessionId ?? i.id)]), [
-    ["action", ["a"]], ["replied", ["bb"]], ["coord", ["k"]], ["ideas", ["i1"]], ["recent", ["w", "d"]],
+    ["action", ["qqq", "a"]], ["replied", ["bb"]], ["coord", ["k"]], ["ideas", ["i1"]], ["recent", ["w", "d"]],
   ]);
 });
 

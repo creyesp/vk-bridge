@@ -141,7 +141,9 @@ export async function startHubServer(o: HubServerOpts) {
       const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/board") {
-        return send(res, 200, { ...boardView(o.store.sessions(), o.store.machines(), (m) => o.bus.connected(m), now(), {
+        // «Te toca» se parte en «Decidir» y «Revisar»: la pregunta del último cierre sale de la conversación guardada.
+        const withAsks = o.store.sessions().map((r) => (r.status === "In review" && !r.archived && transcripts.summary(r.machine, r.sessionId)?.asks ? { ...r, asks: true } : r));
+        return send(res, 200, { ...boardView(withAsks, o.store.machines(), (m) => o.bus.connected(m), now(), {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1", allDone: url.searchParams.get("done") === "all",
         }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt).map((d) => ({ ...d, workspace: o.store.draftWorkspace(d) })),

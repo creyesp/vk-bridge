@@ -9,9 +9,9 @@ export function dropAction(card, to) {
   return null;
 }
 
-/** En «Te toca»: si espera una acción tuya (un permiso o una pregunta) o si terminó de responder. */
+/** En «Te toca»: «Decidir» si espera algo tuyo (un permiso, una pregunta o la pregunta del cierre); si no, «Revisar». */
 export function yoursKind(card) {
-  return card.pending ? "action" : "replied";
+  return card.pending || card.asks ? "action" : "replied";
 }
 
 /** Prioridades en orden, con su texto. Sin prioridad va al final. */
@@ -102,8 +102,8 @@ export function draftsOf(drafts, coord) {
 export function pendingGroups(cards, drafts) {
   const by = (pred) => sortCards(cards.filter(pred), "priority");
   return [
-    { key: "action", label: "Necesita tu acción", items: by((c) => c.col === "yours" && yoursKind(c) === "action") },
-    { key: "replied", label: "Respondió, te toca", items: by((c) => c.col === "yours" && yoursKind(c) === "replied") },
+    { key: "action", label: "Decidir", items: by((c) => c.col === "yours" && yoursKind(c) === "action") },
+    { key: "replied", label: "Revisar", items: by((c) => c.col === "yours" && yoursKind(c) === "replied") },
     { key: "waiting", label: "Esperando a otros", items: by((c) => c.col === "waiting") },
     { key: "working", label: "Trabajando", items: by((c) => c.col === "working") },
     { key: "drafts", label: "Ideas sin arrancar", items: [...drafts].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) },
@@ -203,8 +203,8 @@ export function homeSections(cards, drafts, limit = 6) {
   const recent = (a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt));
   const yours = cards.filter((c) => c.col === "yours").sort(recent);
   return [
-    { key: "action", label: "Necesita tu acción", items: take(yours.filter((c) => c.pending)) },
-    { key: "replied", label: "Te toca", items: take(yours.filter((c) => !c.pending)) },
+    { key: "action", label: "Decidir", items: take(yours.filter((c) => yoursKind(c) === "action")) },
+    { key: "replied", label: "Revisar", items: take(yours.filter((c) => yoursKind(c) === "replied")) },
     { key: "coord", label: "Coordinadoras", items: take(cards.filter((c) => c.coordinator && c.col !== "done").sort(recent)) },
     { key: "ideas", label: "Ideas sin arrancar", items: [...drafts].sort(recent).slice(0, limit) },
     { key: "recent", label: "Recientes", items: take([...cards].sort(recent)) },

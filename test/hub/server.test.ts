@@ -633,3 +633,18 @@ test("carpetas y sesión hija desde el tablero", async () => {
     a.stop();
   } finally { await h.s.close(); }
 });
+
+test("tablero: una sesión en «Te toca» cuyo cierre dejó una pregunta lleva asks", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1"), SES("S2")] });
+  const wrap = (uuid: string, o: object) => ({ kind: "tool", uuid, at: "2026-12-03T10:05:00Z", side: false, name: "mcp__ccd_turn__wrap_up", input: JSON.stringify(o) });
+  try {
+    await h.agentPost(tok, "/agent/transcript", { sessionId: "S1", fromBytes: 0, toBytes: 9, entries: [wrap("w1", { recap: "Listo.", ask: "¿Le respondo?" })], images: [] });
+    await h.agentPost(tok, "/agent/transcript", { sessionId: "S2", fromBytes: 0, toBytes: 9, entries: [wrap("w2", { recap: "Listo." })], images: [] });
+    const b = await (await h.board("/api/board")).json();
+    const yours = b.columns.find((c: { key: string }) => c.key === "yours").cards;
+    assert.equal(yours.find((c: { sessionId: string }) => c.sessionId === "S1").asks, true);
+    assert.equal(yours.find((c: { sessionId: string }) => c.sessionId === "S2").asks, undefined);
+  } finally { await h.s.close(); }
+});

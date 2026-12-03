@@ -578,7 +578,10 @@ const ICON = {
 };
 // Los íconos son constantes nuestras: nunca llevan texto de una sesión.
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
-const LABEL = { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" };
+const LABEL = { working: "Trabajando", yours: "Te toca", decide: "Decidir", review: "Revisar", waiting: "Esperando a otros", done: "Terminadas" };
+// «Te toca» se dibuja en dos columnas: Decidir (pide algo tuyo) y Revisar (terminó y no pide nada).
+const BOARD_COLS = [["working", "working"], ["decide", "yours", "action"], ["review", "yours", "replied"], ["waiting", "waiting"], ["done", "done"]];
+const inCol = (c, col, kind) => c.col === col && (!kind || yoursKind(c) === kind);
 
 const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
@@ -613,6 +616,7 @@ function statusOf(c) {
   if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", cls: "st-yours" };
   if (c.error) return { text: `Falló: ${c.error}`, cls: "st-error" };
   if (c.col === "working") return { text: "Trabajando…", cls: "st-working" };
+  if (c.col === "yours" && c.asks) return { text: `Te pregunta · ${ago(c.updatedAt)}`, cls: "st-yours" };
   if (c.col === "yours") return { text: `Respondió ${ago(c.updatedAt)}`, cls: "st-replied" };
   return { text: `Terminada ${ago(c.updatedAt)}`, cls: "st-done" };
 }
@@ -1552,9 +1556,10 @@ function renderCoordinators(cards) {
     const nb = el("button", "btn ghost newdraft", "+ Idea"); nb.onclick = () => openNew({ parent: { machine: g.coord.machine, sessionId: g.coord.sessionId }, machine: g.coord.machine, cwd: g.coord.cwd });
     dcol.append(dh, nb, ...kds.map(draftCard));
     kc.append(dcol);
-    for (const key of ["working", "yours", "waiting", "done"]) {
-      const col = el("div", "kcol"); const h = el("h4"); h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(g.byCol[key].length)));
-      col.append(h, ...(g.byCol[key].length ? g.byCol[key].map(cardEl) : [el("div", "none", "—")]));
+    for (const [key, ck, kind] of BOARD_COLS) {
+      const list = g.byCol[ck].filter((c) => inCol(c, ck, kind));
+      const col = el("div", "kcol"); const h = el("h4"); h.append(svg(ck), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
+      col.append(h, ...(list.length ? list.map(cardEl) : [el("div", "none", "—")]));
       kc.append(col);
     }
     row.append(lead, kc); box.append(row);
@@ -1581,7 +1586,7 @@ function cardEl(c) {
     const t = el("div", "coordtag"); t.append(svg("coord"), el("span", null, `Coordina ${kids.length} ${kids.length === 1 ? "sesión" : "sesiones"}`));
     card.append(t);
     var kidLine = el("div", "kidsum");
-    for (const [k, label, cls] of [["working", "trabajando", "st-working"], ["yours", "te tocan", "st-yours"], ["waiting", "esperando", "st-waiting"], ["done", "terminadas", "st-done"]]) if (n[k]) kidLine.append(el("span", cls, `${n[k]} ${label}`));
+    for (const [k, label, cls] of [["working", "trabajando", "st-working"], ["decide", "por decidir", "st-yours"], ["review", "por revisar", "st-yours"], ["waiting", "esperando", "st-waiting"], ["done", "terminadas", "st-done"]]) if (n[k]) kidLine.append(el("span", cls, `${n[k]} ${label}`));
   }
   const mom = parentCard(c);
   if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
@@ -1608,11 +1613,11 @@ function renderBoard(cards) {
     col.append(h, nb, ...(ds.length ? ds.map(draftCard) : [el("div", "hint", "Lo que querés hacer, sin arrancar todavía la sesión.")]));
     board.append(col);
   }
-  for (const key of ["working", "yours", "waiting", "done"]) {
-    const list = sortCards(cards.filter((c) => c.col === key), state.sort);
+  for (const [label, key, kind] of BOARD_COLS) {
+    const list = sortCards(cards.filter((c) => inCol(c, key, kind)), state.sort);
     const col = el("section", "col"); col.dataset.key = key;
     const h = el("div", "colhead");
-    h.append(svg(key), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
+    h.append(svg(key), el("span", null, LABEL[label]), el("span", "n", String(list.length)));
     if (key === "done") {
       // Terminadas: las de las últimas 24 h, o todas (incluidas las previas a vk-bridge).
       const t = el("button", `donetoggle${state.allDone ? " on" : ""}`, state.allDone ? "Todas" : "Últimas 24 h");
@@ -1622,15 +1627,7 @@ function renderBoard(cards) {
     }
     col.append(h);
     if (!list.length) col.append(el("div", "empty", "Nada por acá"));
-    if (key === "yours" && list.length) {
-      // Lo que espera una acción tuya va arriba y aparte de lo que solo terminó de responder.
-      for (const [kind, label] of [["action", "Necesita tu acción"], ["replied", "Respondió"]]) {
-        const part = list.filter((c) => yoursKind(c) === kind);
-        if (!part.length) continue;
-        const sh = el("div", "subhead"); sh.append(el("span", null, label), el("span", "n", String(part.length)));
-        col.append(sh, ...part.map(cardEl));
-      }
-    } else col.append(...list.map(cardEl));
+    col.append(...list.map(cardEl));
     // Soltar una tarjeta acá pone o saca el estado manual.
     col.ondragover = (e) => { if (dragCard && dropAction(dragCard, key)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("drop"); } };
     col.ondragleave = (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); };
@@ -1655,8 +1652,8 @@ function descendants(c) {
   return out;
 }
 function kidCounts(list) {
-  const n = { working: 0, yours: 0, waiting: 0, done: 0 };
-  for (const { card } of list) n[card.col] = (n[card.col] ?? 0) + 1;
+  const n = { working: 0, yours: 0, decide: 0, review: 0, waiting: 0, done: 0 };
+  for (const { card } of list) { n[card.col] = (n[card.col] ?? 0) + 1; if (card.col === "yours") n[yoursKind(card) === "action" ? "decide" : "review"]++; }
   return n;
 }
 function parentCard(c) {
@@ -2109,7 +2106,7 @@ function renderDrawer(keepComposer) {
     const kids = descendants(c), n = kidCounts(kids);
     const main = el("div", "dmain"); main.append(...parts.slice(1));
     const side = el("aside", "kids");
-    side.append(el("h3", null, `Sesiones hijas · ${kids.length}`), el("div", "sub", kids.length ? `${n.working} trabajando · ${n.yours} te tocan · ${n.waiting} esperando · ${n.done} terminadas` : "Todavía no lanzó otras sesiones."));
+    side.append(el("h3", null, `Sesiones hijas · ${kids.length}`), el("div", "sub", kids.length ? `${n.working} trabajando · ${n.decide} por decidir · ${n.review} por revisar · ${n.waiting} esperando · ${n.done} terminadas` : "Todavía no lanzó otras sesiones."));
     for (const { card, lvl } of kids) { const ce = cardEl(card); if (lvl > 1) ce.classList.add("lvl2"); side.append(ce); }
     const kds = draftsOf(wsDrafts(), c);
     if (kds.length) { side.append(el("h3", null, `Borradores · ${kds.length}`)); for (const x of kds) side.append(draftCard(x)); }

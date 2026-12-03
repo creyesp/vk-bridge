@@ -20,7 +20,7 @@ const CENTER_KEYS = ["manual", "finishedAt", "coordinator", "priority", "pinned"
 export type MetaPatch = { pinned?: boolean; unread?: boolean; title?: string; project?: string; parent?: string | null; folder?: string | null };
 /** Una carpeta de la barra lateral: agrupa sesiones a mano, dentro de un workspace. */
 export type Folder = { id: string; name: string; workspace: string };
-export type HubSession = PublicSession & Extra & { machine: string; archived: boolean; workspace: string };
+export type HubSession = PublicSession & Extra & { machine: string; archived: boolean; workspace: string; asks?: boolean };
 /** Un nivel arriba de los proyectos: cada sesión va al workspace de su proyecto, si no al de su cuenta de Claude, si no al principal. */
 export type Workspace = { id: string; name: string };
 export const MAIN_WORKSPACE = "main";

@@ -82,3 +82,13 @@ test("activity: varios proyectos o máquinas a la vez", () => {
   assert.equal(activity(all, { days: 1, tz: "UTC", now, project: ["os", "um"] }).totals.started, 2);
   assert.equal(activity(all, { days: 1, tz: "UTC", now, machine: ["mac"], project: [] }).totals.started, 2);
 });
+
+test("summarize: asks si el último cierre trae pregunta y no le siguió un mensaje tuyo", () => {
+  const w = (at: string, o: object) => ({ kind: "tool", name: "mcp__ccd_turn__wrap_up", at, input: JSON.stringify(o) });
+  const u = (at: string) => ({ kind: "user", at, text: "hola" });
+  assert.equal(summarize([u("2026-12-03T10:00:00Z"), w("2026-12-03T10:05:00Z", { recap: "Hecho.", ask: "¿Le respondo?" })]).asks, true);
+  assert.equal(summarize([u("2026-12-03T10:00:00Z"), w("2026-12-03T10:05:00Z", { recap: "Hecho." })]).asks, false);
+  assert.equal(summarize([w("2026-12-03T10:05:00Z", { recap: "Hecho.", ask: "¿Sigo?" }), u("2026-12-03T10:06:00Z")]).asks, false);
+  assert.equal(summarize([w("2026-12-03T10:05:00Z", { recap: "Uno.", ask: "¿Sigo?" }), w("2026-12-03T10:09:00Z", { recap: "Dos." })]).asks, false);
+  assert.equal(summarize([]).asks, false);
+});

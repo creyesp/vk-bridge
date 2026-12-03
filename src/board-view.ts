@@ -8,7 +8,7 @@ export { canMessage } from "./public-session.ts";
 export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
-  cwd: string; canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; priority?: string; archived?: boolean; detected?: boolean; pinned?: boolean; unread?: boolean; workspace: string; account?: string; folder?: string; scheduled?: string; loop?: boolean;
+  cwd: string; canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; priority?: string; archived?: boolean; detected?: boolean; asks?: boolean; pinned?: boolean; unread?: boolean; workspace: string; account?: string; folder?: string; scheduled?: string; loop?: boolean;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -35,7 +35,7 @@ export function toCard(r: HubSession, connected: boolean): Card {
     sessionId: r.sessionId, machine: r.machine, machineConnected: connected, agent: r.agent, origin: r.origin, cwd: r.cwd,
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
-    manual: r.manual, coordinator: r.coordinator || undefined, priority: r.priority, archived: r.archived || undefined, detected: r.detected || undefined, pinned: r.pinned || undefined, unread: r.unread || undefined, workspace: r.workspace, account: r.account, folder: r.folder, scheduled: r.scheduled, loop: (r.loop && !r.ended) || undefined,
+    manual: r.manual, coordinator: r.coordinator || undefined, priority: r.priority, archived: r.archived || undefined, detected: r.detected || undefined, asks: r.asks || undefined, pinned: r.pinned || undefined, unread: r.unread || undefined, workspace: r.workspace, account: r.account, folder: r.folder, scheduled: r.scheduled, loop: (r.loop && !r.ended) || undefined,
   };
 }
 
