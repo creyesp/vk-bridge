@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UsageTally, priceOf, costOf } from "../src/usage.ts";
+import { UsageTally, priceOf, costOf, uncachedCostOf } from "../src/usage.ts";
 
 const line = (id: string, at: string, model: string, u: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ type: "assistant", timestamp: at, requestId: `req_${id}`, message: { id, model, usage: u, content: [] }, ...extra });
@@ -34,4 +34,13 @@ test("costOf: entrada, salida, escritura de caché a 1,25× (5 min) y 2× (1 h),
   const c = costOf({ model: "claude-fable-5-2", input: 1e6, output: 1e6, write5m: 1e6, write1h: 1e6, read: 1e6 });
   assert.equal(c, 8 + 40 + 10 + 16 + 0.2);
   assert.equal(costOf({ model: "otro", input: 1, output: 1, write5m: 0, write1h: 0, read: 0 }), undefined);
+});
+
+test("uncachedCostOf: lo mismo cobrando la caché como entrada normal, para ver cuánto ahorra", () => {
+  const r = { model: "claude-fable-5-2", input: 1e6, output: 1e6, write5m: 1e6, write1h: 1e6, read: 1e6 };
+  assert.equal(uncachedCostOf(r), 4 * 8 + 40);
+  assert.ok(uncachedCostOf(r)! < costOf(r)!); // escribir la caché cuesta más que la entrada: sin lecturas no ahorra
+  const reads = { ...r, write5m: 0, write1h: 0, read: 100e6 };
+  assert.deepEqual([costOf(reads), uncachedCostOf(reads)], [8 + 40 + 20, 101 * 8 + 40]); // con lecturas, sí
+  assert.equal(uncachedCostOf({ model: "otro", input: 1, output: 1, write5m: 0, write1h: 0, read: 0 }), undefined);
 });

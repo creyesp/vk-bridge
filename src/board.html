@@ -1287,16 +1287,17 @@ function plotEl(days, height, max, segsOf, tipOf, fmtTick) {
 /** Tokens y costo por modelo, con la caché aparte: es donde se ve qué modelo pesa. */
 function modelTable(d) {
   const c = el("div", "chart");
-  c.append(el("h3", null, "Por modelo"), el("div", "sub", "Entrada, salida (incluye el razonamiento), escritura y lectura de caché, en el período."));
+  c.append(el("h3", null, "Por modelo"), el("div", "sub", "Entrada, salida (incluye el razonamiento), escritura y lectura de caché, en el período. El costo ya cobra la caché a su precio: la lectura sale mucho más barata que la entrada y la escritura un poco más cara. «Sin caché costaría» es el mismo uso con todo a precio de entrada."));
   const t = el("table", "act-table"); const hr = el("tr");
-  for (const h of ["Modelo", "Entrada", "Salida", "Escritura de caché", "Lectura de caché", "Costo estimado"]) hr.append(el("th", null, h));
+  for (const h of ["Modelo", "Entrada", "Salida", "Escritura de caché", "Lectura de caché", "Costo estimado", "Sin caché costaría"]) hr.append(el("th", null, h));
   t.append(hr);
   for (const m of d.byModel ?? []) {
     const tr = el("tr");
-    tr.append(el("td", null, m.model), el("td", null, fmtTokens(m.input)), el("td", null, fmtTokens(m.output)), el("td", null, fmtTokens(m.write5m + m.write1h)), el("td", null, fmtTokens(m.read)), el("td", null, m.cost === null ? "sin precio" : fmtUsd(m.cost)));
+    tr.append(el("td", null, m.model), el("td", null, fmtTokens(m.input)), el("td", null, fmtTokens(m.output)), el("td", null, fmtTokens(m.write5m + m.write1h)), el("td", null, fmtTokens(m.read)), el("td", null, m.cost === null ? "sin precio" : fmtUsd(m.cost)),
+      el("td", null, m.uncachedCost == null ? "—" : fmtUsd(m.uncachedCost)));
     t.append(tr);
   }
-  if (!(d.byModel ?? []).length) { const tr = el("tr"); const td = el("td", null, "Sin tokens registrados en el período."); td.colSpan = 6; tr.append(td); t.append(tr); }
+  if (!(d.byModel ?? []).length) { const tr = el("tr"); const td = el("td", null, "Sin tokens registrados en el período."); td.colSpan = 7; tr.append(td); t.append(tr); }
   c.append(t);
   if (d.totals.unpricedTokens) c.append(el("div", "sub", `${fmtTokens(d.totals.unpricedTokens)} tokens de modelos sin precio conocido no suman al costo.`));
   return c;
@@ -1317,7 +1318,8 @@ function renderActivity() {
   tiles.append(tile(String(d.totals.sessions), "sesiones con actividad"), tile(String(d.totals.started), "arrancadas"), tile(String(d.totals.finished), "terminadas por mí"),
     tile(fmtDuration(d.totals.activeMs), "horas activas"), tile(fmtDuration(d.median.activeMs), "activo por sesión (típico)"),
     tile(fmtDuration(d.median.spanMs), "de punta a punta (típico)"), tile(String(Math.round(d.median.userMessages * 10) / 10), "mensajes tuyos por sesión (típico)"),
-    tile(fmtTokens(d.totals.tokens ?? 0), "tokens"), tile(fmtUsd(d.totals.cost ?? 0), "costo estimado"), tile(fmtUsd(d.median.cost ?? 0), "costo por sesión (típico)"));
+    tile(fmtTokens(d.totals.tokens ?? 0), "tokens"), tile(fmtUsd(d.totals.cost ?? 0), "costo estimado, con caché"),
+    ...(d.totals.uncachedCost ? [tile(fmtUsd(d.totals.uncachedCost), `sin caché costaría (la caché ahorra ${Math.round((1 - (d.totals.cost ?? 0) / d.totals.uncachedCost) * 100)} %)`)] : []), tile(fmtUsd(d.median.cost ?? 0), "costo por sesión (típico)"));
   box.append(tiles);
   if (act.table) {
     const t = el("table", "act-table"); const hr = el("tr");
@@ -1342,7 +1344,7 @@ function renderActivity() {
   // Costo estimado por día, por proyecto: precio de lista de la API para los tokens que usó cada sesión.
   const cs = stacks(d.days, "costByProject", "cost"), cmax = niceMax(cs.max);
   const cost = el("div", "chart");
-  cost.append(el("h3", null, "Costo estimado por día"), el("div", "sub", "A precio de lista de la API de Anthropic, por proyecto. Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API."));
+  cost.append(el("h3", null, "Costo estimado por día"), el("div", "sub", "A precio de lista de la API de Anthropic, por proyecto, con la caché a su precio. Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API."));
   cost.append(plotEl(cs.days, 160, cmax,
     (x) => x.segments.map((s) => ({ v: s.ms, color: colorOf(s.project) })),
     (x) => [...x.segments.map((s) => tipRow(s.project, fmtUsd(s.ms), colorOf(s.project))), tipRow("Total", fmtUsd(x.total)), tipRow("Tokens", fmtTokens(d.days.find((y) => y.date === x.date)?.tokens ?? 0))],

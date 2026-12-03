@@ -41,6 +41,13 @@ export function costOf(r: Tokens & { model: string }): number | undefined {
   return (r.input * p.input + r.output * p.output + r.write5m * p.input * 1.25 + r.write1h * p.input * 2 + r.read * p.read) / 1e6;
 }
 
+/** Lo que costaría el mismo uso si la caché se cobrara como entrada normal: la diferencia con costOf es lo que ahorra. */
+export function uncachedCostOf(r: Tokens & { model: string }): number | undefined {
+  const p = priceOf(r.model);
+  if (!p) return undefined;
+  return ((r.input + r.write5m + r.write1h + r.read) * p.input + r.output * p.output) / 1e6;
+}
+
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
 /**

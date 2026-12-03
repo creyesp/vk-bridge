@@ -1,5 +1,5 @@
 // Actividad en el tiempo: qué se trabajó cada día, a partir de las sesiones y de sus conversaciones.
-import { costOf, type UsageRow } from "./usage.ts";
+import { costOf, uncachedCostOf, type UsageRow } from "./usage.ts";
 
 /** Un hueco mayor que esto entre dos pasos del turno es espera (un permiso, una pregunta), no trabajo. */
 const IDLE_MS = 10 * 60e3;
@@ -8,7 +8,7 @@ export type Summary = { first?: string; last?: string; userCount: number; turns:
 const RECAPS_MAX = 200;
 export type ActivitySession = { project: string; machine: string; createdAt: string; finishedAt?: string; summary?: Summary; usage?: UsageRow[] };
 export type Day = { date: string; started: number; worked: number; finished: number; activeMs: number; byProject: Record<string, number>; tokens: number; cost: number; costByProject: Record<string, number> };
-type ModelTotal = { model: string; input: number; output: number; write5m: number; write1h: number; read: number; tokens: number; cost: number | null };
+type ModelTotal = { model: string; input: number; output: number; write5m: number; write1h: number; read: number; tokens: number; cost: number | null; uncachedCost: number | null };
 
 /** Resume una conversación: turnos (desde cada mensaje tuyo) con su tiempo activo, y una marca por hora con actividad. */
 export function summarize(entries: { kind?: string; at?: string; name?: string; input?: string }[]): Summary {
@@ -56,7 +56,7 @@ export function activity(sessions: ActivitySession[], o: { days: number; tz: str
   const byDate = new Map(dates.map((date) => [date, { date, started: 0, worked: 0, finished: 0, activeMs: 0, byProject: {} as Record<string, number>, tokens: 0, cost: 0, costByProject: {} as Record<string, number> }]));
   const active: { activeMs: number; userMessages: number; spanMs: number; cost: number }[] = [];
   const models = new Map<string, ModelTotal>();
-  let unpricedTokens = 0;
+  let unpricedTokens = 0, uncachedCost = 0;
   for (const s of sessions) {
     if (!passes(o.project, s.project) || !passes(o.machine, s.machine)) continue;
     let touched = false;
@@ -71,12 +71,13 @@ export function activity(sessions: ActivitySession[], o: { days: number; tz: str
       touched = true;
       const tokens = u.input + u.output + u.write5m + u.write1h + u.read, c = costOf(u);
       d.tokens += tokens;
-      const mt = models.get(u.model) ?? { model: u.model, input: 0, output: 0, write5m: 0, write1h: 0, read: 0, tokens: 0, cost: c === undefined ? null : 0 };
+      const mt = models.get(u.model) ?? { model: u.model, input: 0, output: 0, write5m: 0, write1h: 0, read: 0, tokens: 0, cost: c === undefined ? null : 0, uncachedCost: c === undefined ? null : 0 };
       mt.input += u.input; mt.output += u.output; mt.write5m += u.write5m; mt.write1h += u.write1h; mt.read += u.read; mt.tokens += tokens;
       models.set(u.model, mt);
       if (c === undefined) { unpricedTokens += tokens; continue; }
       d.cost += c; d.costByProject[s.project] = (d.costByProject[s.project] ?? 0) + c; spent += c;
-      if (mt.cost !== null) mt.cost += c;
+      const uc = uncachedCostOf(u)!; uncachedCost += uc;
+      if (mt.cost !== null) { mt.cost += c; mt.uncachedCost! += uc; }
     }
     const sm = s.summary;
     if (!sm) { if (touched) active.push({ activeMs: 0, userMessages: 0, spanMs: 0, cost: spent }); continue; }
@@ -95,7 +96,7 @@ export function activity(sessions: ActivitySession[], o: { days: number; tz: str
   return {
     days,
     totals: { sessions: active.length, started: days.reduce((n, d) => n + d.started, 0), finished: days.reduce((n, d) => n + d.finished, 0), activeMs: days.reduce((n, d) => n + d.activeMs, 0),
-      tokens: days.reduce((n, d) => n + d.tokens, 0), cost: days.reduce((n, d) => n + d.cost, 0), unpricedTokens },
+      tokens: days.reduce((n, d) => n + d.tokens, 0), cost: days.reduce((n, d) => n + d.cost, 0), uncachedCost, unpricedTokens },
     median: { activeMs: median(active.map((a) => a.activeMs)), userMessages: median(active.map((a) => a.userMessages)), spanMs: median(active.map((a) => a.spanMs)), cost: median(active.map((a) => a.cost)) },
     byModel: [...models.values()].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || b.tokens - a.tokens),
   };
