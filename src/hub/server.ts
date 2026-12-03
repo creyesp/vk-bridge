@@ -145,7 +145,7 @@ export async function startHubServer(o: HubServerOpts) {
           project: url.searchParams.get("project") || undefined, agent: url.searchParams.get("agent") || undefined,
           machine: url.searchParams.get("machine") || undefined, archived: url.searchParams.get("archived") === "1", allDone: url.searchParams.get("done") === "all",
         }, o.store.projectColors()), models: MODEL_OPTIONS, drafts: o.store.drafts().filter((d) => !d.sentAt).map((d) => ({ ...d, workspace: o.store.draftWorkspace(d) })),
-          workspaces: o.store.workspaces(), accounts: o.store.accounts(), folders: o.store.folders() });
+          workspaces: o.store.workspaces(), accounts: o.store.accounts(), folders: o.store.folders(), assignmentVersion: o.store.assignmentVersion() });
       }
       // Las tareas programadas locales de cada máquina, cada una con sus ejecuciones (todas, no solo las de 24 h).
       if (req.method === "GET" && url.pathname === "/api/schedules") {

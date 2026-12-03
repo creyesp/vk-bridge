@@ -242,6 +242,24 @@ test("workspaces: hay uno principal; la sesión va al de su proyecto, si no al d
   assert.equal(again.draftWorkspace(d), pers.id);
 });
 
+test("assignmentVersion: cambia cuando algo pasa de workspace (proyecto, cuenta o proyecto de una sesión), y solo entonces", () => {
+  const { dir, store } = fresh();
+  const pers = store.createWorkspace("Personal");
+  store.upsert("mac", ses("a", T0.toISOString(), { project: "os", account: ".claude" }), T0);
+  const seen = [store.assignmentVersion()];
+  const changed = () => { const v = store.assignmentVersion(); const isNew = !seen.includes(v); seen.push(v); return isNew; };
+  store.setMeta("mac", "a", { pinned: true });
+  assert.equal(changed(), false, "fijar una sesión no la mueve de workspace");
+  store.setProjectWorkspace("os", pers.id);
+  assert.equal(changed(), true);
+  store.setAccountWorkspace("mac", ".claude", pers.id);
+  assert.equal(changed(), true);
+  store.setMeta("mac", "a", { project: "casa" });
+  assert.equal(changed(), true);
+  // Sale del estado, no de un contador: al reiniciar el centro no cambia.
+  assert.equal(HubStore.load(join(dir, "hub-state.json")).assignmentVersion(), store.assignmentVersion());
+});
+
 test("carpetas: se crean por workspace, se renombran, se borran (las sesiones quedan sueltas) y una sesión va a una con setMeta", () => {
   const { dir, store } = fresh();
   store.upsert("mac", ses("a", T0.toISOString()), T0);

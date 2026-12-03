@@ -1038,6 +1038,8 @@ function loadActivity() {
   for (const p of state.f.project) q.append("project", p);
   for (const m of state.f.machine) q.append("machine", m);
   q.set("workspace", state.ws);
+  // Si algo cambió de workspace (acá o desde otra máquina), la versión cambia y los números se vuelven a pedir.
+  q.set("v", data?.assignmentVersion ?? "");
   const key = q.toString();
   if (act.loading || (act.key === key && Date.now() - act.at < 60_000)) return;
   act.loading = true;
@@ -1059,9 +1061,7 @@ function renderHome(cards) {
   const folders = machine ? homeFolders(cards, machine, 8) : [];
   const cwd = hp.machine === machine && hp.cwd ? hp.cwd : folders[0]?.cwd ?? "";
   const head = el("div", "hhead"); head.append(el("div", "hlogo", wsName(state.ws).slice(0, 1).toUpperCase()), el("h2", null, wsName(state.ws)));
-  const seg = el("div", "seg");
-  for (const m of machines) { const b = el("button", m === machine ? "on" : "", m); b.onclick = () => { setHomePrefs({ machine: m, cwd: "" }); render(false); }; seg.append(b); }
-  if (machines.length) head.append(seg); else head.append(el("span", "note", "No hay máquinas conectadas: podés anotarlo como idea."));
+  if (!machines.length) head.append(el("span", "note", "No hay máquinas conectadas: podés anotarlo como idea."));
   box.append(head);
   const comp = el("div", "hcomp");
   const ta = el("textarea"); ta.placeholder = `¿Qué querés hacer en ${wsName(state.ws)}?`; ta.value = homeText; ta.rows = 4;
@@ -1077,7 +1077,26 @@ function renderHome(cards) {
   const mode = el("button", "hpick"); const curMode = MODES.find((x) => x[0] === (hp.mode ?? "default")) ?? MODES[0];
   mode.textContent = curMode[1]; mode.title = "Permisos";
   mode.onclick = (e) => { e.stopPropagation(); closeCtx(); ctxFor = "hp"; const m = el("div", "ctx"); for (const [id, l] of MODES) { const b = mi(l, "", () => { setHomePrefs({ mode: id }); render(false); }); if (id === curMode[0]) b.append(el("span", "meta", "✓")); m.append(b); } ctxEl = m; ctxEl.anchor = mode; placeMenu(m, mode); };
-  left.append(model, mode);
+  // Máquina y carpeta: desplegables como el modelo. La carpeta ofrece las recientes de esa máquina en este workspace.
+  const pick = (label, title, key, items, cur, onPick, extra) => {
+    const b = el("button", "hpick"); b.textContent = label; b.title = title;
+    b.onclick = (e) => { e.stopPropagation(); closeCtx(); ctxFor = key; const m = el("div", "ctx");
+      for (const [id, l, t] of items) { const x = mi(l, "", () => onPick(id)); if (t) x.title = t; if (id === cur) x.append(el("span", "meta", "✓")); m.append(x); }
+      if (extra) { m.append(el("hr")); m.append(mi(extra[0], "", extra[1])); }
+      ctxEl = m; ctxEl.anchor = b; placeMenu(m, b); };
+    return b;
+  };
+  const pickers = [];
+  if (machines.length) pickers.push(pick(machine, "Máquina", "hmach", machines.map((m) => [m, m]), machine, (m) => { setHomePrefs({ machine: m, cwd: "" }); render(false); }));
+  if (machine) {
+    const fitems = folders.map((f) => [f.cwd, f.project, f.cwd]);
+    if (cwd && !folders.some((f) => f.cwd === cwd)) fitems.unshift([cwd, cwd.split("/").pop(), cwd]);
+    const cur = fitems.find((f) => f[0] === cwd);
+    const fp = pick(cur ? cur[1] : "Elegí una carpeta", cwd || "Carpeta", "hfold", fitems, cwd, (c) => { setHomePrefs({ machine, cwd: c }); render(false); }, ["Otra carpeta…", () => openNew({ machine, cwd })]);
+    if (cur) fp.title = cwd;
+    pickers.push(fp);
+  }
+  left.append(...pickers, model, mode);
   const idea = el("button", "btn ghost", "Guardar como idea");
   const go = el("button", "btn primary hgo", "Crear sesión"); go.disabled = !machine;
   const prompt = () => ta.value.trim();
@@ -1102,28 +1121,6 @@ function renderHome(cards) {
   bar.append(left, right);
   comp.append(ta, bar);
   box.append(comp);
-  // La carpeta: las recientes de esa máquina en este workspace, o cualquier otra con el explorador.
-  const fl = el("div", "hfolders"); fl.append(el("span", "flabel", "Carpeta"));
-  for (const f of folders) {
-    const b = el("button", `fchip${f.cwd === cwd ? " on" : ""} pc-${colorOf(f.project)}`); b.title = f.cwd;
-    if (f.cwd === cwd) b.append(el("span", "ck", "✓"));
-    b.append(el("span", null, f.project));
-    b.onclick = () => { setHomePrefs({ machine, cwd: f.cwd }); render(false); };
-    fl.append(b);
-  }
-  if (cwd && !folders.some((f) => f.cwd === cwd)) { const b = el("button", "fchip on"); b.append(el("span", "ck", "✓"), el("span", null, cwd.split("/").pop())); b.title = cwd; fl.append(b); }
-  const other = el("button", "fchip more", "Otra carpeta…");
-  other.onclick = () => openNew({ machine, cwd });
-  fl.append(other);
-  if (machine) box.append(fl);
-  // Debajo, como en la app: lo que pide algo de vos, coordinadoras, ideas y lo reciente.
-  for (const sec of homeSections(cards, wsDrafts(), 6)) {
-    const s = el("section", "hsec"); s.append(el("h3", null, sec.label));
-    const grid = el("div", "hgrid");
-    for (const x of sec.items) grid.append(sec.key === "ideas" ? draftCard(x) : cardEl(x));
-    s.append(grid); box.append(s);
-  }
-  if (!cards.length) box.append(el("div", "empty", "Todavía no hay sesiones en este workspace."));
   setTimeout(() => { if (state.view === "home" && !state.sel && document.activeElement === document.body) ta.focus(); }, 0);
   return box;
 }
@@ -1135,6 +1132,8 @@ function loadHistory() {
   for (const p of state.f.project) q.append("project", p);
   for (const m of state.f.machine) q.append("machine", m);
   q.set("workspace", state.ws);
+  // Si algo cambió de workspace (acá o desde otra máquina), la versión cambia y los números se vuelven a pedir.
+  q.set("v", data?.assignmentVersion ?? "");
   const key = q.toString();
   if (hist.loading || (hist.key === key && Date.now() - hist.at < 30_000)) return;
   hist.loading = true;

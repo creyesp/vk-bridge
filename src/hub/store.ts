@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, renameSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { newToken, hashToken, type Machine } from "./machines.ts";
 import type { PublicSession } from "../public-session.ts";
 import type { MachineMode, Pending } from "../types.ts";
@@ -255,6 +255,15 @@ export class HubStore {
       if (!seen.has(k)) seen.set(k, { machine: s.machine, account: s.account, ...(this.data.accountWorkspace[k] ? { workspace: this.data.accountWorkspace[k] } : {}) });
     }
     return [...seen.values()].sort((a, b) => `${a.machine}/${a.account}`.localeCompare(`${b.machine}/${b.account}`));
+  }
+  /**
+   * Una huella de todo lo que decide el workspace de una sesión (proyecto, cuenta y proyecto puesto a mano).
+   * El tablero la manda y la pantalla la suma a la clave de la actividad y el historial: si cambia, los vuelve a pedir.
+   */
+  assignmentVersion(): string {
+    const overrides = Object.entries(this.data.sessions).filter(([, s]) => s.projectOverride).map(([k, s]) => [k, s.projectOverride]).sort();
+    const sorted = (o: Record<string, string>) => Object.entries(o).sort();
+    return createHash("sha1").update(JSON.stringify([sorted(this.data.projectWorkspace), sorted(this.data.accountWorkspace), overrides])).digest("hex").slice(0, 12);
   }
   private wsFor(project: string, machine?: string, account?: string): string {
     const byProject = this.data.projectWorkspace[project];
