@@ -1841,11 +1841,14 @@ function wrapEl(v) {
   box.append(el("div", "recap", w.recap));
   if (w.ask) box.append(el("div", "ask", w.ask));
   if (w.buttons.length) {
-    const c = allCards().find((x) => sidOf(x) === v.sid);
+    const c = anyCard(v.sid);
     const acts = el("div", "acts");
+    // Por qué no se puede contestar desde acá, en vez de un botón gris sin explicación.
+    const why = !c?.canMessage ? (c?.detected ? "Esta sesión arrancó sin los hooks de vk-bridge: contestá en la app, o cerrala y volvé a abrirla para poder hacerlo desde acá."
+      : !c?.machineConnected ? "La máquina de esta sesión no está conectada." : "Esta sesión no acepta mensajes desde el tablero.") : "";
     w.buttons.forEach((b, i) => {
       const btn = el("button", i === 0 ? "btn primary" : "btn ghost", b.label);
-      btn.title = `Le manda «${b.text}» a la sesión`;
+      btn.title = why || `Le manda «${b.text}» a la sesión`;
       btn.disabled = !c?.canMessage || sending.has(v.sid);
       btn.onclick = async () => {
         if (sending.has(v.sid)) return;
@@ -1857,6 +1860,7 @@ function wrapEl(v) {
       acts.append(btn);
     });
     box.append(acts);
+    if (why) box.append(el("div", "note", why));
   }
   return [box];
 }
