@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>vk-bridge · Roadmap por producto</title>
+<style>
+  :root { --bg:#fbfbfa; --side:#f4f4f2; --rail:#efefec; --panel:#fff; --ink:#1d1d1b; --muted:#75746f; --faint:#a3a29c;
+    --line:#e6e5e1; --hover:#ecebe8; --shadow:0 1px 2px rgba(20,20,15,.06),0 0 0 1px var(--line);
+    --working:#8a6a2f; --yours:#2f6fe4; --done:#2f8a57; --waiting:#7a52c7; --error:#c93a3a; }
+  * { box-sizing:border-box; } html,body { height:100%; }
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:56px 1fr; overflow:hidden; }
+  button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; } svg { width:16px; height:16px; flex:none; }
+  .rail { background:var(--rail); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0; }
+  .rail .ws { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; background:var(--ink); color:var(--bg); font-weight:700; margin-bottom:8px; }
+  .rbtn { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; color:var(--muted); position:relative; }
+  .rbtn.on { background:var(--panel); color:var(--ink); box-shadow:var(--shadow); } .rbtn svg { width:20px; height:20px; }
+  .rbtn .badge { position:absolute; top:8px; right:8px; width:8px; height:8px; border-radius:50%; background:var(--yours); box-shadow:0 0 0 2px var(--rail); }
+  main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 22px 6px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:18px; font-weight:650; } .sub { color:var(--faint); font-size:12.5px; } .grow { flex:1; }
+  .seg { display:inline-flex; background:var(--hover); border-radius:9px; padding:2px; }
+  .seg button { white-space:nowrap; padding:4px 11px; border-radius:7px; color:var(--muted); font-size:13px; }
+  .seg button.on { background:var(--panel); color:var(--ink); box-shadow:var(--shadow); }
+  .btnp { white-space:nowrap; padding:6px 12px; border-radius:9px; background:var(--ink); color:var(--bg); font-weight:550; font-size:13px; }
+  /* Pestañas de producto */
+  .ptabs { display:flex; gap:2px; padding:0 22px; border-bottom:1px solid var(--line); overflow-x:auto; }
+  .ptabs button { display:flex; align-items:center; gap:7px; padding:8px 12px; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; font-size:13.5px; }
+  .ptabs button.on { color:var(--ink); border-color:var(--ink); font-weight:600; }
+  .ptabs .dot { width:9px; height:9px; border-radius:3px; } .ptabs .n { color:var(--faint); font-weight:400; font-size:12px; }
+  .ptabs .yb { width:7px; height:7px; border-radius:50%; background:var(--yours); }
+  /* Barra de filtros */
+  .fbar { display:flex; align-items:center; gap:8px; padding:10px 22px; flex-wrap:wrap; }
+  .fbar .lbl { color:var(--faint); font-size:12.5px; margin-right:2px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; border:1px solid var(--line); background:var(--panel); font-size:12.5px; color:var(--muted); }
+  .chip i { width:8px; height:8px; border-radius:2px; display:block; } .chip .n { color:var(--faint); }
+  .chip.on { color:var(--ink); border-color:color-mix(in srgb,var(--ink) 35%,transparent); background:color-mix(in srgb,var(--ink) 5%,var(--panel)); font-weight:550; }
+  .chip.off { opacity:.45; }
+  .inbox { margin:0 22px 8px; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:12px; border:1px solid color-mix(in srgb,var(--yours) 45%,transparent); background:color-mix(in srgb,var(--yours) 7%,transparent); font-size:13.5px; }
+  .inbox .lnk { margin-left:auto; color:var(--yours); font-weight:550; }
+  .body { position:relative; flex:1; min-height:0; display:grid; grid-template-columns:1fr 0; }
+  .body.open { grid-template-columns:1fr 400px; } .scroll { overflow:auto; min-width:0; }
+  /* Línea de tiempo */
+  .tl { --lw:290px; position:relative; padding-bottom:60px; }
+  .tl .head { position:sticky; top:0; z-index:5; background:var(--bg); display:grid; grid-template-columns:var(--lw) 1fr; border-bottom:1px solid var(--line); }
+  .tl .head .lh { padding:6px 22px; color:var(--faint); font-size:12px; font-weight:600; position:sticky; left:0; background:var(--bg); z-index:2; }
+  .months { display:flex; } .months div { flex:none; font-size:12px; color:var(--muted); font-weight:600; padding:6px 8px; border-left:1px solid var(--line); white-space:nowrap; overflow:hidden; }
+  .weeks { display:flex; border-top:1px solid var(--line); } .weeks div { flex:none; width:var(--cw); font-size:10px; color:var(--faint); text-align:center; padding:2px 0; overflow:hidden; }
+  .weeks div.cur { color:#fff; background:var(--error); border-radius:4px; font-weight:650; }
+  .sect { display:grid; grid-template-columns:var(--lw) 1fr; } .sect .gl { position:sticky; left:0; background:var(--bg); padding:14px 22px 4px; font-weight:650; font-size:12.5px; color:var(--muted); display:flex; gap:6px; align-items:center; z-index:2; }
+  .sect .gl button { color:var(--muted); font-weight:650; }
+  .row { display:grid; grid-template-columns:var(--lw) 1fr; min-height:50px; cursor:pointer; }
+  .row:hover .lab, .row:hover .lane { background:var(--hover); }
+  .row.sel .lab, .row.sel .lane { background:color-mix(in srgb,var(--yours) 8%,transparent); }
+  .lab { position:sticky; left:0; z-index:2; background:var(--bg); padding:6px 12px 6px 22px; display:flex; flex-direction:column; justify-content:center; min-width:0; }
+  .lab .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:550; } .lab .m { display:flex; gap:8px; align-items:center; color:var(--faint); font-size:12px; }
+  .hz { font-size:11px; font-weight:600; padding:0 6px; border-radius:5px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .hz.now { color:var(--done); border-color:color-mix(in srgb,var(--done) 40%,transparent); } .hz.next { color:var(--yours); border-color:color-mix(in srgb,var(--yours) 40%,transparent); } .hz.done { color:var(--faint); }
+  .mix { display:inline-flex; height:6px; width:54px; border-radius:3px; overflow:hidden; gap:1px; } .mix i { display:block; }
+  .lane { position:relative; }
+  .bar { position:absolute; top:8px; height:24px; border-radius:7px; background:color-mix(in srgb,var(--pc) 14%,var(--panel)); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pc) 40%,transparent); display:flex; align-items:center; gap:6px; padding:0 8px; overflow:hidden; font-size:12px; white-space:nowrap; }
+  .bar.open { background:linear-gradient(90deg,color-mix(in srgb,var(--pc) 14%,var(--panel)) 85%,transparent); box-shadow:inset 1px 0 0 color-mix(in srgb,var(--pc) 40%,transparent),inset 0 1px 0 color-mix(in srgb,var(--pc) 40%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--pc) 40%,transparent); border-radius:7px 0 0 7px; }
+  .bar .fill { position:absolute; inset:0 auto 0 0; background:color-mix(in srgb,var(--pc) 30%,var(--panel)); }
+  .bar > span { position:relative; z-index:1; } .bar .pct { font-weight:650; z-index:2; background:var(--panel); padding:0 4px; border-radius:4px; line-height:16px; }
+  .live { position:relative; z-index:1; display:inline-flex; gap:3px; } .live i { width:7px; height:7px; border-radius:50%; display:block; }
+  .heat { position:absolute; top:36px; height:6px; width:calc(var(--cw) / 7); border-radius:1.5px; }
+  .tdot { position:absolute; top:13px; width:6px; height:6px; margin-left:-3px; border-radius:50%; background:var(--done); box-shadow:0 0 0 1.5px var(--panel); z-index:1; }
+  .today { position:absolute; top:0; bottom:0; width:2px; background:var(--error); z-index:3; pointer-events:none; }
+  .gridl { position:absolute; top:0; bottom:0; width:1px; background:var(--line); pointer-events:none; }
+  .zoom { position:absolute; right:20px; bottom:18px; z-index:8; display:flex; gap:2px; align-items:center; background:var(--panel); border-radius:10px; padding:3px; box-shadow:0 6px 20px rgba(0,0,0,.12),0 0 0 1px var(--line); }
+  .zoom button { padding:4px 10px; border-radius:7px; font-size:12.5px; color:var(--muted); } .zoom button.on { background:var(--hover); color:var(--ink); font-weight:600; }
+  .zoom hr { width:1px; height:16px; border:0; background:var(--line); margin:0 2px; } .body.open .zoom { right:420px; }
+  .legend { display:flex; gap:14px; padding:0 22px 8px; color:var(--muted); font-size:12px; align-items:center; flex-wrap:wrap; } .legend span { display:inline-flex; gap:6px; align-items:center; }
+  /* Columnas */
+  .cols { display:grid; grid-template-columns:repeat(3,minmax(260px,1fr)); gap:14px; padding:6px 22px 30px; }
+  .col h3 { margin:0 0 8px; font-size:13px; display:flex; gap:8px; align-items:center; } .col h3 .n { color:var(--faint); font-weight:400; } .col .sub2 { color:var(--faint); font-size:12px; margin:-6px 0 10px; }
+  .ic { background:var(--panel); border-radius:12px; box-shadow:var(--shadow); padding:12px 14px; margin-bottom:10px; cursor:pointer; border-left:3px solid var(--pc); }
+  .ic .t { font-weight:600; } .ic .o { color:var(--muted); font-size:12.5px; margin:3px 0 8px; }
+  .meter { height:5px; border-radius:3px; background:var(--hover); overflow:hidden; } .meter i { display:block; height:100%; background:var(--pc); }
+  .ic .f { display:flex; gap:10px; color:var(--faint); font-size:12px; margin-top:8px; align-items:center; }
+  /* Panel */
+  .drawer { background:var(--panel); border-left:1px solid var(--line); overflow:auto; min-width:0; } .drawer .in { padding:18px 20px; }
+  .x { float:right; color:var(--muted); font-size:18px; } .drawer h2 { margin:4px 0 2px; font-size:17px; } .obj { color:var(--muted); font-size:13px; margin-bottom:12px; }
+  .kv { display:grid; grid-template-columns:100px 1fr; gap:5px 10px; font-size:13px; margin-bottom:10px; } .kv .k { color:var(--faint); }
+  .sec { font-size:12px; font-weight:650; color:var(--muted); margin:14px 0 6px; display:flex; justify-content:space-between; }
+  .segbar { display:flex; height:7px; border-radius:4px; overflow:hidden; gap:2px; } .segbar i { display:block; }
+  .segleg { display:flex; gap:10px; color:var(--faint); font-size:11.5px; margin-top:5px; flex-wrap:wrap; } .segleg span { display:inline-flex; gap:4px; align-items:center; } .segleg i { width:7px; height:7px; border-radius:2px; display:block; }
+  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin:14px 0 6px; } .tabs button { padding:6px 10px; font-size:13px; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .tabs button.on { color:var(--ink); border-color:var(--ink); font-weight:600; } .tabs .n { color:var(--faint); font-weight:400; margin-left:3px; }
+  .it { display:flex; align-items:center; gap:8px; padding:5px 6px; border-radius:8px; font-size:13px; } .it:hover { background:var(--hover); }
+  .it .st { width:8px; height:8px; border-radius:50%; flex:none; } .it .t { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .it .r { color:var(--faint); font-size:11.5px; white-space:nowrap; }
+  .tt { font-size:10.5px; font-weight:650; padding:0 5px; border-radius:4px; color:#fff; flex:none; }
+  .note { font-size:12.5px; color:var(--muted); background:var(--side); border-radius:10px; padding:10px 12px; margin-top:12px; }
+  .ts { display:flex; gap:9px; align-items:flex-start; padding:8px 10px; border-radius:10px; border:1px solid var(--line); margin-bottom:6px; cursor:grab; background:var(--panel); }
+  .ts .t { font-size:13px; font-weight:500; } .ts .m { font-size:11.5px; color:var(--faint); }
+  .empty { padding:40px 22px; color:var(--faint); }
+</style>
+</head>
+<body>
+<nav class="rail">
+  <div class="ws">W</div>
+  <button class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
+  <button class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg></button>
+  <button class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
+  <button class="rbtn on" title="Roadmap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h9M7 12h11M5 18h7"/><circle cx="15" cy="6" r="1.6"/><circle cx="21" cy="12" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg><span class="badge"></span></button>
+  <button class="rbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+</nav>
+<main>
+  <header>
+    <h1>Roadmap</h1><span class="sub" id="sub"></span><span class="grow"></span>
+    <span class="seg" id="viewSeg"><button class="on" data-v="tl">Línea de tiempo</button><button data-v="hz">Ahora · Próximo · Después</button></span>
+    <button class="btnp">+ Iniciativa</button>
+  </header>
+  <nav class="ptabs" id="ptabs"></nav>
+  <div class="fbar" id="fbar"></div>
+  <div class="inbox" id="inbox"></div>
+  <div class="legend">
+    <span><i style="width:22px;height:10px;border-radius:3px;background:#cfe0fb;display:inline-block"></i> De la primera tarea a la última cerrada</span>
+    <span><i style="width:22px;height:10px;border-radius:3px;background:#93b5f2;display:inline-block"></i> Avance</span>
+    <span><i style="width:6px;height:6px;border-radius:50%;background:var(--done);display:inline-block"></i> Tarea cerrada</span>
+    <span><i style="width:16px;height:6px;border-radius:2px;background:#8fb3f0;display:inline-block"></i> Días con sesiones de Claude</span>
+    <span>Barra abierta a la derecha = sigue en curso</span>
+  </div>
+  <div class="body" id="body">
+    <div class="scroll" id="scroll"></div>
+    <aside class="drawer" id="drawer"></aside>
+    <div class="zoom" id="zoom"><button data-z="today">Hoy</button><hr><button data-z="w">Semanas</button><button data-z="m" class="on">Meses</button><button data-z="q">Trimestres</button></div>
+  </div>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const D = v => { const [y, m, d] = v.split('-'); return new Date(+y, m - 1, +d); };
+const TODAY = D(DATA.today);
+const TIPOS = [['Feature', '#3b82f6'], ['Mejora', '#14b8a6'], ['Fix', '#ef4444'], ['Refactor', '#8b5cf6'], ['Chore', '#94a3b8'], ['Docs', '#f59e0b'], ['Sin tipo', '#cbd5e1']];
+const TC = Object.fromEntries(TIPOS);
+const S = { working:'var(--working)', yours:'var(--yours)', done:'var(--done)', waiting:'var(--waiting)' };
+const ST = { 'Done':'done', 'Done-AI':'done', 'In progress':'working', 'Validation':'waiting', 'On hold':'hold', 'Not started':'todo' };
+const hzTxt = { now:'Ahora', next:'Próximo', later:'Después', done:'Cerrada' };
+let prod = DATA.products[0].key, tipos = new Set(TIPOS.map(t => t[0])), view = 'tl', zoom = DATA.zoom || 'm', showClosed = false, sel = null;
+const CW = { w:44, m:22, q:9 };
+const tipoOf = t => t.t || 'Sin tipo';
+const isDone = t => ST[t.s] === 'done';
+
+function product() { return DATA.products.find(p => p.key === prod); }
+function view_(i) { // la iniciativa filtrada por tipo
+  const tasks = i.tasks.filter(t => tipos.has(tipoOf(t)));
+  const done = tasks.filter(isDone), open = tasks.filter(t => !isDone(t));
+  const start = tasks.length ? tasks.map(t => t.c).sort()[0] : null;
+  const lastDone = done.length ? done.map(t => t.e).sort().at(-1) : null;
+  const recent = open.some(t => ST[t.s] === 'working' || ST[t.s] === 'waiting');
+  const idle = !recent && (!lastDone || (TODAY - D(lastDone)) / 864e5 > 30);
+  const byIdle = product().closeByIdle; // con PRs, todo mergeado no es terminado: cierra solo lo quieto
+  const hz = byIdle ? i.hz : tasks.length && !open.length ? 'done' : i.hz === 'done' && open.length ? 'now' : i.hz;
+  return { ...i, tasks, done, open, start, end: open.length && recent ? DATA.today : (lastDone || start), openEnd: open.length > 0 && recent, pct: tasks.length ? Math.round(100 * done.length / tasks.length) : 0, hz, closed: byIdle ? idle && !open.length : hz === 'done' || (hz !== 'next' && hz !== 'later' && idle && !open.length) };
+}
+function range(items) {
+  const ds = items.flatMap(i => [i.start, i.end]).filter(Boolean).concat(items.flatMap(i => i.sessDays || []));
+  let a = D(ds.sort()[0] || DATA.today); a.setDate(a.getDate() - ((a.getDay() + 6) % 7) - 7);
+  const b = new Date(TODAY); b.setDate(b.getDate() + 70);
+  return [a, Math.ceil((b - a) / 864e5 / 7)];
+}
+let START, WEEKS;
+const day = d => ((typeof d === 'string' ? D(d) : d) - START) / 864e5;
+const x = d => `calc(var(--cw) * ${day(d) / 7})`;
+const w = (a, b) => `calc(var(--cw) * ${Math.max(day(b) - day(a), 3) / 7})`;
+function months() {
+  const out = []; let d = new Date(START.getFullYear(), START.getMonth(), 1); const end = new Date(START); end.setDate(end.getDate() + WEEKS * 7);
+  while (d < end) { const n = new Date(d.getFullYear(), d.getMonth() + 1, 1); const a = d < START ? START : d, e = n < end ? n : end;
+    out.push(`<div style="width:${w(a, e)}">${d.toLocaleDateString('es', { month: zoom === 'q' ? 'short' : 'long' })}${d.getMonth() === 0 ? ' ' + d.getFullYear() : ''}</div>`); d = n; }
+  return out.join('');
+}
+function weeks() { let h = ''; for (let i = 0; i < WEEKS; i++) { const d = new Date(START); d.setDate(d.getDate() + i * 7); const cur = TODAY >= d && (TODAY - d) / 864e5 < 7; h += `<div class="${cur ? 'cur' : ''}">${zoom === 'q' ? '' : d.getDate()}</div>`; } return h; }
+function mix(tasks) { const c = {}; for (const t of tasks) c[tipoOf(t)] = (c[tipoOf(t)] || 0) + 1; return `<span class="mix" title="${Object.entries(c).map(([k, v]) => k + ' ' + v).join(' · ')}">${TIPOS.filter(([k]) => c[k]).map(([k, col]) => `<i style="flex:${c[k]};background:${col}"></i>`).join('')}</span>`; }
+function row(i, pc) {
+  let h = `<div class="row${sel === i.id ? ' sel' : ''}" data-id="${i.id}" style="--pc:${pc}"><div class="lab"><span class="t">${i.name}</span><span class="m"><span class="hz ${i.hz}">${hzTxt[i.hz]}</span>${i.done.length}/${i.tasks.length} ${mix(i.tasks)}${i.sessions.length ? `<span>· ${i.sessions.length} ses.</span>` : ''}</span></div><div class="lane">`;
+  if (i.start) h += `<div class="bar${i.openEnd ? ' open' : ''}" style="left:${x(i.start)};width:${w(i.start, i.end)}"><i class="fill" style="width:${i.pct}%"></i><span class="pct">${i.pct}%</span>${i.live.length ? `<span class="live">${i.live.map(s => `<i style="background:${S[s]}"></i>`).join('')}</span>` : ''}</div>`;
+  if (zoom !== 'q') for (const t of i.done) h += `<i class="tdot" style="left:${x(t.e)}"></i>`;
+  const heat = {}; for (const s of i.sessions) for (const d of s.days) heat[d] = (heat[d] || 0) + 1;
+  for (const [d, n] of Object.entries(heat)) h += `<i class="heat" style="left:${x(d)};background:color-mix(in srgb,${pc} ${Math.min(30 + n * 20, 100)}%,transparent)"></i>`;
+  return h + `</div></div>`;
+}
+function items() {
+  return product().initiatives.map(view_).filter(i => i.tasks.length || i.sessions.length);
+}
+function timeline() {
+  const p = product(), all = items(); [START, WEEKS] = range(all);
+  const order = { now:0, next:1, later:2, done:3 };
+  const act = all.filter(i => !i.closed).sort((a, b) => order[a.hz] - order[b.hz] || (b.end || '').localeCompare(a.end || ''));
+  const cl = all.filter(i => i.closed);
+  let h = `<div class="tl" style="--cw:${CW[zoom]}px;min-width:calc(var(--lw) + ${CW[zoom]}px * ${WEEKS})"><div class="head"><div class="lh">Iniciativa · ${act.length} activas</div><div><div class="months">${months()}</div><div class="weeks">${weeks()}</div></div></div>`;
+  for (const i of act) h += row(i, p.color);
+  if (!act.length) h += `<div class="empty">Ninguna iniciativa activa con este filtro.</div>`;
+  if (cl.length) {
+    h += `<div class="sect"><div class="gl"><button onclick="showClosed=!showClosed;render()">${showClosed ? '▾' : '▸'} Cerradas o quietas hace más de 30 días · ${cl.length}</button></div><div></div></div>`;
+    if (showClosed) for (const i of cl) h += row(i, p.color);
+  }
+  for (let k = 0; k <= WEEKS; k++) { const d = new Date(START); d.setDate(d.getDate() + k * 7); if (d.getDate() <= 7) h += `<i class="gridl" style="left:calc(var(--lw) + var(--cw) * ${k} + var(--cw) * ${(d.getDate() - 1) / 7} - var(--cw) * ${(d.getDate() - 1) / 7})"></i>`; }
+  return h + `<div class="today" style="left:calc(var(--lw) + ${x(TODAY)})"></div></div>`;
+}
+function horizons() {
+  const p = product(), all = items();
+  const sub = { now:'En curso', next:'Lo que sigue', later:'Dirección, sin fecha firme' };
+  return `<div class="cols">${['now', 'next', 'later'].map(z => { const its = all.filter(i => i.hz === z && !i.closed);
+    return `<div class="col"><h3><span class="hz ${z}">${hzTxt[z]}</span><span class="n">${its.length}</span></h3><div class="sub2">${sub[z]}</div>${its.map(i =>
+      `<div class="ic" data-id="${i.id}" style="--pc:${p.color}"><div class="t">${i.name}</div><div class="o">${i.desc}</div><div class="meter"><i style="width:${i.pct}%"></i></div><div class="f"><span>${i.done.length}/${i.tasks.length} tareas</span>${mix(i.tasks)}${i.sessions.length ? `<span>${i.sessions.length} ses.</span>` : ''}${i.live.length ? `<span class="live">${i.live.map(s => `<i style="background:${S[s]}"></i>`).join('')}</span>` : ''}</div></div>`).join('') || '<div class="sub2">—</div>'}</div>`; }).join('')}</div>`;
+}
+function tabs() {
+  document.getElementById('ptabs').innerHTML = DATA.products.map(p => { const live = p.initiatives.some(i => i.live.length);
+    return `<button class="${p.key === prod ? 'on' : ''}" data-p="${p.key}"><span class="dot" style="background:${p.color}"></span>${p.name}<span class="n">${p.initiatives.reduce((n, i) => n + i.tasks.length, 0)}</span>${live ? '<span class="yb" title="Hay sesiones activas"></span>' : ''}</button>`; }).join('');
+  document.querySelectorAll('#ptabs button').forEach(b => b.onclick = () => { prod = b.dataset.p; sel = null; closeD(); render(); });
+  const cnt = {}; for (const i of product().initiatives) for (const t of i.tasks) cnt[tipoOf(t)] = (cnt[tipoOf(t)] || 0) + 1;
+  document.getElementById('fbar').innerHTML = `<span class="lbl">Tipo</span><button class="chip ${tipos.size === TIPOS.length ? 'on' : ''}" data-t="*">Todos</button>` + TIPOS.filter(([k]) => cnt[k]).map(([k, c]) =>
+    `<button class="chip ${tipos.has(k) ? (tipos.size === TIPOS.length ? '' : 'on') : 'off'}" data-t="${k}"><i style="background:${c}"></i>${k === 'Mejora' ? 'Mejora' : k === 'Fix' ? 'Corrección' : k}<span class="n">${cnt[k]}</span></button>`).join('');
+  document.querySelectorAll('#fbar .chip').forEach(b => b.onclick = () => { const k = b.dataset.t;
+    if (k === '*') tipos = new Set(TIPOS.map(t => t[0])); else if (tipos.size === TIPOS.length) tipos = new Set([k]); else { tipos.has(k) ? tipos.delete(k) : tipos.add(k); if (!tipos.size) tipos = new Set(TIPOS.map(t => t[0])); }
+    render(); });
+  const un = product().unassigned || [];
+  document.getElementById('inbox').style.display = un.length ? '' : 'none';
+  document.getElementById('inbox').innerHTML = `● <span><b>${un.length} sesiones de ${product().name}</b> de las últimas 4 semanas no quedaron en ninguna iniciativa.</span><button class="lnk" onclick="tray()">Ordenarlas →</button>`;
+  document.getElementById('sub').textContent = `${product().name} · ${DATA.stats}`;
+}
+function render() {
+  tabs(); document.getElementById('scroll').innerHTML = view === 'tl' ? timeline() : horizons();
+  document.querySelectorAll('[data-id]').forEach(r => r.onclick = () => drawer(r.dataset.id));
+  if (view === 'tl') requestAnimationFrame(() => { const sc = document.getElementById('scroll'), t = document.querySelector('.today'); if (t) sc.scrollLeft = Math.max(0, t.offsetLeft - sc.clientWidth + 160); });
+}
+function drawer(id) {
+  sel = id; const i = items().find(i => i.id === id), p = product();
+  const f = d => d ? D(d).toLocaleDateString('es', { day:'numeric', month:'short' }) : '—';
+  const n = k => i.tasks.filter(t => ST[t.s] === k).length;
+  const tasks = [...i.tasks].sort((a, b) => (isDone(a) - isDone(b)) || b.e.localeCompare(a.e));
+  const tcol = { done:'var(--done)', working:'var(--working)', waiting:'var(--waiting)', hold:'#d9a23a', todo:'var(--line)' };
+  document.getElementById('drawer').innerHTML = `<div class="in"><button class="x" onclick="closeD()">×</button>
+    <span class="hz ${i.hz}">${hzTxt[i.hz]}</span> <span style="color:var(--faint);font-size:12px">${p.name}</span>
+    <h2>${i.name}</h2><div class="obj">${i.desc}</div>
+    <div class="kv"><span class="k">Arrancó</span><span>${f(i.start)}</span><span class="k">${i.openEnd ? 'Sigue' : 'Última cerrada'}</span><span>${i.openEnd ? 'en curso' : f(i.end)}</span><span class="k">Sesiones</span><span>${i.sessions.length} en las últimas 4 semanas</span></div>
+    <div class="sec"><span>Avance · ${i.pct}%</span><span>${i.done.length} de ${i.tasks.length}</span></div>
+    <div class="segbar"><i style="flex:${n('done')};background:var(--done)"></i><i style="flex:${n('working')};background:var(--working)"></i><i style="flex:${n('waiting')};background:var(--waiting)"></i><i style="flex:${n('hold')};background:#d9a23a"></i><i style="flex:${n('todo')};background:var(--line)"></i></div>
+    <div class="segleg"><span><i style="background:var(--done)"></i>Hechas ${n('done')}</span><span><i style="background:var(--working)"></i>En curso ${n('working')}</span><span><i style="background:var(--waiting)"></i>Validando ${n('waiting')}</span><span><i style="background:#d9a23a"></i>En pausa ${n('hold')}</span><span><i style="background:var(--line)"></i>Sin empezar ${n('todo')}</span></div>
+    <div class="tabs"><button class="on" data-t="t">Tareas<span class="n">${i.tasks.length}</span></button><button data-t="s">Sesiones<span class="n">${i.sessions.length}</span></button></div>
+    <div data-p="t">${tasks.map(t => `<div class="it"><i class="st" style="background:${tcol[ST[t.s]]}"></i><span class="tt" style="background:${TC[tipoOf(t)]}">${tipoOf(t)}</span><span class="t" title="${t.n.replace(/"/g, '&quot;')}">${t.n}</span><span class="r">${isDone(t) ? f(t.e) : t.s}</span></div>`).join('')}</div>
+    <div data-p="s" hidden>${i.sessions.map(s => `<div class="it"><i class="st" style="background:${S[s.state] || 'var(--done)'}"></i><span class="t">${s.title}</span><span class="r">${f(s.last)}</span></div>`).join('') || '<div class="note">Ninguna sesión de vk quedó en esta iniciativa.</div>'}</div></div>`;
+  document.querySelectorAll('.drawer .tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.drawer .tabs button').forEach(o => o.classList.toggle('on', o === b)); document.querySelectorAll('.drawer [data-p]').forEach(q => q.hidden = q.dataset.p !== b.dataset.t); });
+  document.getElementById('body').classList.add('open');
+  document.querySelectorAll('.row,.ic').forEach(r => r.classList.toggle('sel', r.dataset.id === id));
+}
+function tray() {
+  const un = product().unassigned || [];
+  document.getElementById('drawer').innerHTML = `<div class="in"><button class="x" onclick="closeD()">×</button><h2>Sin iniciativa · ${product().name}</h2>
+    <div class="obj">Sesiones de ${product().name} de las últimas 4 semanas que no cuentan para ninguna iniciativa. Arrastrá cada una a su fila.</div>
+    ${un.map(s => `<div class="ts" draggable="true"><span style="color:var(--faint)">⋮⋮</span><i style="width:8px;height:8px;border-radius:50%;margin-top:5px;flex:none;background:${S[s.state] || 'var(--done)'}"></i><div style="min-width:0"><div class="t">${s.title}</div><div class="m">${s.last.slice(8, 10)}/${s.last.slice(5, 7)}</div></div></div>`).join('')}</div>`;
+  document.getElementById('body').classList.add('open'); sel = null; document.querySelectorAll('.sel').forEach(r => r.classList.remove('sel'));
+}
+function closeD() { sel = null; document.getElementById('body').classList.remove('open'); document.querySelectorAll('.sel').forEach(r => r.classList.remove('sel')); }
+document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => { view = b.dataset.v; document.querySelectorAll('#viewSeg button').forEach(o => o.classList.toggle('on', o === b)); render(); });
+document.querySelectorAll('#zoom button[data-z]').forEach(o => o.classList.toggle('on', o.dataset.z === zoom));
+document.querySelectorAll('#zoom button').forEach(b => b.onclick = () => { if (b.dataset.z !== 'today') { zoom = b.dataset.z; document.querySelectorAll('#zoom button').forEach(o => o.classList.toggle('on', o === b)); } render(); });
+render();
+</script>
+</body>
+</html>
