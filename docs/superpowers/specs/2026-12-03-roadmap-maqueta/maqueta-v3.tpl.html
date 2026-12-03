@@ -227,7 +227,7 @@ function drawer(id) {
   sel = id; const i = items().find(i => i.id === id), p = product();
   const f = d => d ? D(d).toLocaleDateString('es', { day:'numeric', month:'short' }) : '—';
   const n = k => i.tasks.filter(t => ST[t.s] === k).length;
-  const tasks = [...i.tasks].sort((a, b) => (isDone(a) - isDone(b)) || b.e.localeCompare(a.e));
+  const tasks = [...i.tasks].sort((a, b) => (isDone(a) - isDone(b)) || (b.e || '').localeCompare(a.e || ''));
   const tcol = { done:'var(--done)', working:'var(--working)', waiting:'var(--waiting)', hold:'#d9a23a', todo:'var(--line)' };
   document.getElementById('drawer').innerHTML = `<div class="in"><button class="x" onclick="closeD()">×</button>
     <span class="hz ${i.hz}">${hzTxt[i.hz]}</span> <span style="color:var(--faint);font-size:12px">${p.name}</span>
