@@ -501,7 +501,7 @@
 </nav>
 <div class="mpop" id="mPop" hidden><h3 id="mPopHead">Máquinas</h3><div id="machines"></div></div>
 <aside>
-  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span><button class="fadd" id="folderBtn" type="button" title="Nueva carpeta"></button><button class="fadd" id="compactBtn" type="button"></button></div>
+  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span><button class="fadd" id="folderBtn" type="button" title="Nueva carpeta"></button><button class="fadd" id="compactBtn" type="button"></button><button class="fadd" id="hideSideBtn" type="button" title="Ocultar el panel de sesiones (más ancho para el resto)"></button></div>
   <button class="newsess" id="newBtn" type="button"></button>
   <nav class="side-scroll" id="side"></nav>
 </aside>
@@ -537,7 +537,7 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -2318,12 +2318,12 @@ applyCompact();
 $("#sideBtn").append(svg("panel"));
 $("#railNew").append(svg("plus"));
 $("#railNew").onclick = () => openNew();
-$("#sideBtn").onclick = () => {
-  const prefs = JSON.parse(localStorage.getItem("vkb:side") || "{}");
-  prefs[state.view] = !sideVisible(state.view, prefs);
-  localStorage.setItem("vkb:side", JSON.stringify(prefs));
+const flipSide = () => {
+  localStorage.setItem("vkb:side", JSON.stringify(toggleSide(state.view, JSON.parse(localStorage.getItem("vkb:side") || "{}"))));
   render(false);
 };
+$("#sideBtn").onclick = flipSide;
+$("#hideSideBtn").append(svg("panel")); $("#hideSideBtn").onclick = flipSide;
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
 const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */

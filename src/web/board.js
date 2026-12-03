@@ -155,7 +155,16 @@ export function sideGroups(cards, folders, ws, compare) {
 const SIDE_BY_VIEW = { home: true, board: true, list: true, coord: true, history: false, activity: false, sched: false };
 /** Si se ve el panel de sesiones en una vista: lo que eligió la persona para esa vista, si no el de la vista. */
 export function sideVisible(view, prefs) {
+  if (prefs?.hidden) return false;
   return typeof prefs?.[view] === "boolean" ? prefs[view] : SIDE_BY_VIEW[view] ?? true;
+}
+
+/**
+ * El botón del panel: si se ve, lo oculta en todas las vistas (es para ganar ancho); si no, lo muestra en esta
+ * y vuelve a lo de cada vista en las demás.
+ */
+export function toggleSide(view, prefs) {
+  return sideVisible(view, prefs) ? { ...prefs, hidden: true } : { [view]: true };
 }
 
 /** Los chips de Proyecto: solo los que tienen algo abierto (trabajando, te toca o esperando), más los que ya están elegidos. */

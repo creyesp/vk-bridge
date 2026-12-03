@@ -141,6 +141,17 @@ test("sideGroups: las carpetas del workspace primero, con sus sesiones y las hij
   assert.deepEqual(g.projects.map((p) => [p.project, p.items.map((i) => i.card.sessionId)]), [["dl", ["d"]], ["os", ["b", "x"]]]); // la carpeta de otro workspace no cuenta
 });
 
+test("toggleSide: ocultar el panel vale para todas las vistas; mostrarlo lo vuelve a la vista actual", async () => {
+  const { sideVisible, toggleSide } = await import("../src/web/board.js");
+  const hidden = toggleSide("board", {});
+  assert.deepEqual(["home", "board", "list", "coord"].map((v) => sideVisible(v, hidden)), [false, false, false, false]);
+  const shown = toggleSide("list", hidden);
+  assert.equal(sideVisible("list", shown), true);
+  assert.equal(sideVisible("board", shown), true, "al mostrarlo vuelve donde se ve por defecto");
+  assert.equal(sideVisible("history", shown), false);
+  assert.equal(sideVisible("history", toggleSide("history", {})), true, "en una vista donde no se ve, el botón lo muestra");
+});
+
 test("sideVisible: el panel de sesiones se ve donde ayuda a moverse; lo elegido por vista le gana", async () => {
   const { sideVisible } = await import("../src/web/board.js");
   assert.deepEqual(["board", "list", "coord", "history", "activity"].map((v) => sideVisible(v, {})), [true, true, true, false, false]);
