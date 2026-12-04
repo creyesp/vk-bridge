@@ -1,1 +1,1 @@
-{ "name": "vk-bridge-hooks", "version": "0.1.0", "description": "Manda los eventos de cada sesión interactiva a vk-bridge, que las muestra como tarjetas en su tablero (127.0.0.1:13302)." }
+{ "name": "vk-bridge-hooks", "version": "0.2.0", "description": "Manda los eventos de cada sesión interactiva a vk-bridge, que las muestra como tarjetas en su tablero (127.0.0.1:13302)." }

@@ -7,6 +7,7 @@ import type { DeliverFn } from "../deliver.ts";
 import { publicOf, type PublicSession } from "../public-session.ts";
 import { pendingFromHook, hookOutput, type PendingRegistry } from "./pending.ts";
 import type { HookEvent, MachineMode } from "../types.ts";
+import { verdictContext, type VerifiedMessages } from "./verified.ts";
 
 const MAX_TEXT = 20_000;
 
@@ -15,6 +16,8 @@ export type AgentServerOpts = {
   getMode: () => MachineMode; waitAwayMs: number; onChange: (s: PublicSession) => void;
   /** Hay conexión viva con el centro: sin ella nadie puede contestar desde el tablero. */
   hubConnected?: () => boolean;
+  /** Registro de lo entregado desde el tablero: con él, /verify contesta si un prompt lo escribió César. */
+  verified?: VerifiedMessages;
   now?: () => Date; log?: (m: string) => void;
 };
 
@@ -29,16 +32,19 @@ export function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<
   });
 }
 
-/** Entrega un mensaje por el socket de la sesión; misma regla que antes tenía la API del tablero. */
+/**
+ * Entrega un mensaje por el socket de la sesión; misma regla que antes tenía la API del tablero.
+ * Con registro, va con la marca [vk n=…] para que el hook de la sesión lo verifique; el tablero guarda el texto sin ella.
+ */
 export async function deliverToSession(
-  state: State, sessionId: string, text: string, deliver: DeliverFn, now: () => Date,
+  state: State, sessionId: string, text: string, deliver: DeliverFn, now: () => Date, verified?: VerifiedMessages,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const rec = state.get(sessionId);
   if (!rec) return { ok: false, reason: "sesión inexistente" };
   const t = text.trim();
   if (!t || t.length > MAX_TEXT) return { ok: false, reason: "mensaje vacío o demasiado largo" };
   if (!canMessage(rec)) return { ok: false, reason: "la sesión no acepta mensajes" };
-  const r = await deliver(rec.socket!, rec.token ?? "", t);
+  const r = await deliver(rec.socket!, rec.token ?? "", verified ? verified.issue(sessionId, t, now()) : t);
   if (!r.ok && r.reason === "sesión cerrada") { rec.ended = true; rec.endedAt = now().toISOString(); }
   rec.messages = [...rec.messages, { at: now().toISOString(), text: t, ok: r.ok, reason: r.ok ? undefined : r.reason }].slice(-5);
   state.save();
@@ -79,10 +85,19 @@ export async function startAgentServer(o: AgentServerOpts) {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(String(req.headers.host))) return send(res, 403, { error: "host" });
     if (req.method === "GET" && url.pathname === "/health") return send(res, 200, { ok: true, hub: o.hubConnected ? o.hubConnected() : false });
-    if (req.method !== "POST" || !["/events", "/decision"].includes(url.pathname)) return send(res, 404);
+    if (req.method !== "POST" || !["/events", "/decision", "/verify"].includes(url.pathname)) return send(res, 404);
     if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return send(res, 415);
     // Solo los hooks locales: un navegador siempre manda Origin.
     if (req.headers.origin) return send(res, 403);
+    if (url.pathname === "/verify") {
+      let b: { session_id?: unknown; prompt?: unknown };
+      try { b = JSON.parse((await readBody(req)) ?? ""); } catch { return send(res, 400); }
+      if (!b || typeof b.session_id !== "string" || typeof b.prompt !== "string") return send(res, 400);
+      const c = o.verified?.inspect(b.session_id, b.prompt, now()) ?? null;
+      if (!c) return send(res, 204);
+      log(`verificación ${c.verdict} en ${b.session_id.slice(0, 8)}`);
+      return send(res, 200, { verdict: c.verdict, context: verdictContext(c.verdict, c) });
+    }
     const ev = await parseHook(req);
     if (!ev) return send(res, 400);
 

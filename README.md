@@ -189,6 +189,19 @@ Dos hooks síncronos le pasan al agente cada pedido de permiso (`PermissionReque
 
 Detalle de lo que se probó en vivo: [docs/notes/hooks-probe.md](docs/notes/hooks-probe.md).
 
+### Mensajes verificados
+
+Lo que escribís en el tablero llega a la sesión por el canal entre sesiones de Claude Code, que lo muestra como «de otra sesión» y le dice al modelo que no lo tome como aprobación. Para que tus decisiones desde vk valgan:
+
+- **Al entregar,** el agente le pone al mensaje una primera línea `[vk n=<número>]` y anota el número, la sesión y una huella del texto en `verified-messages.json`, en su carpeta.
+- **Al llegar,** un hook síncrono del plugin (`UserPromptSubmit`) le pregunta al agente si entregó ese texto exacto a esa sesión. Le pasa a la sesión uno de cuatro veredictos: **VÁLIDA** (vale una sola vez), **REUSADA**, **NO CORRESPONDE** o **VENCIDA**.
+- **Al arrancar,** el plugin le explica a la sesión qué significa cada veredicto (`plugin/vk-bridge-hooks/hooks/rule.md`). Sin esa regla, el modelo no toma como aprobación ni un mensaje verificado.
+- La ventana es de 24 h desde la entrega (`VK_BRIDGE_VERIFY_TTL_HOURS`). El hook corre cuando la sesión toma el mensaje, no cuando llega: un mensaje que espera en la cola de una sesión ocupada sigue valiendo.
+
+No hay ningún secreto: el agente es el único que entrega y el único que verifica, y guarda los números hasheados. Otro mensaje entre sesiones no puede hacerse pasar por vos ni copiando la marca, ni diciendo ser tuyo, ni escribiendo el veredicto dentro del texto (eso da NO CORRESPONDE). El veredicto válido dice hace cuánto mandaste el mensaje, para que una aprobación vieja no se aplique a otra cosa. Lo que no frena: un proceso de la máquina del centro que le hable directo al centro (ver Seguridad). Lo que tipeás en la sesión no pasa por el agente. Si el agente está caído, el mensaje llega como antes, como de otra sesión.
+
+Las sesiones que arrancaron antes de actualizar el plugin no tienen el hook nuevo: ven la marca sin veredicto y tratan el mensaje como antes. Se arreglan al reiniciarlas.
+
 ## Requisitos
 
 - macOS o Linux, con `bash`, `curl` y `jq`.
@@ -323,7 +336,7 @@ En el centro, además `uninstall-service hub` y `tailscale serve --https=443 off
 
 ## Dónde quedan las cosas
 
-- Agente: `state.json` (sesiones, con socket y token de mensajería), `agent.json` (máquina, URL del centro, modo) y `agent-token`, todos con permisos 600. Logs en `logs/agent.log`, sin tokens.
+- Agente: `state.json` (sesiones, con socket y token de mensajería), `agent.json` (máquina, URL del centro, modo), `agent-token` y `verified-messages.json` (los mensajes del tablero entregados hasta dos ventanas atrás, con su huella y no su texto), todos con permisos 600. Logs en `logs/agent.log`, sin tokens.
 - Agente: los adjuntos que llegan del tablero, en `~/.vk-bridge/inbox/<sesión>/` (o `VK_BRIDGE_INBOX`), con permisos 600.
 - Centro:
   - `hub-machines.json`, con el nombre y el hash de cada token;
@@ -348,7 +361,8 @@ En el centro, además `uninstall-service hub` y `tailscale serve --https=443 off
   - «Saltar permisos» no se ofrece.
   - El agente vuelve a validar todo y lanza tmux sin shell, así que el mensaje nunca se interpreta como comando.
 - Un adjunto solo lo baja la máquina de su sesión, por 2 minutos.
-- Riesgo aceptado: un proceso de la propia máquina del centro podría hablarle directo a `127.0.0.1:13303` inventando el header de Tailscale.
+- Riesgo aceptado: un proceso de la propia máquina del centro podría hablarle directo a `127.0.0.1:13303` inventando el header de Tailscale. Con los mensajes verificados, lo que mande así llega a la sesión como VÁLIDA, como si lo hubieras escrito vos.
+- Un evento de hook solo puede cambiar el socket de mensajería de una sesión por uno que sea un socket del mismo usuario del agente: otro usuario de la máquina no puede desviar los mensajes del tablero.
 
 ## Límites
 

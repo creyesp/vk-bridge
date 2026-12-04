@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { shouldTrack } from "./filter.ts";
 import { statusFor } from "./mapping.ts";
 import { titleFor, meaningfulText } from "./card.ts";
@@ -9,7 +10,14 @@ export type HandlerDeps = {
   branchOf: (cwd: string) => string | undefined;
   resolveProjectName: (cwd: string) => string;
   now?: () => Date;
+  /** Si se puede usar este socket de mensajería; sin esto se acepta cualquiera (tests). */
+  socketOk?: (path: string) => boolean;
 };
+
+/** Un socket de mensajería que creó este mismo usuario: otro usuario de la máquina no puede desviar los mensajes a uno suyo. */
+export function socketOwnedByMe(path: string): boolean {
+  try { const s = lstatSync(path); return s.isSocket() && s.uid === process.getuid?.(); } catch { return false; }
+}
 
 const originOf = (e: HookEvent): "terminal" | "app" | undefined =>
   e.agent === "codex" ? "terminal" : e.env.entrypoint === "claude-desktop" ? "app" : e.env.entrypoint === "cli" ? "terminal" : undefined;
@@ -32,8 +40,11 @@ export function handleEvent(e: HookEvent, d: HandlerDeps): void {
   }
   delete rec.detected; // ya avisa por hooks
   if (["UserPromptSubmit", "Stop", "StopFailure", "Notification"].includes(e.hook_event_name)) rec.engaged = true;
-  if (e.env.messagingSocket) rec.socket = e.env.messagingSocket;
-  if (e.env.messagingToken) rec.token = e.env.messagingToken;
+  // Socket y token cambian juntos, y solo hacia un socket aceptable: así nadie desvía los mensajes del tablero.
+  if (e.env.messagingSocket && (d.socketOk ?? (() => true))(e.env.messagingSocket)) {
+    rec.socket = e.env.messagingSocket;
+    if (e.env.messagingToken) rec.token = e.env.messagingToken;
+  } else if (!e.env.messagingSocket && e.env.messagingToken && !rec.socket) rec.token = e.env.messagingToken;
   if (e.transcript_path && !e.agent_id) rec.transcriptPath = e.transcript_path;
   if (e.hook_event_name === "SessionStart") {
     // Una terminada que se vuelve a abrir queda esperándote; las demás conservan su columna.
