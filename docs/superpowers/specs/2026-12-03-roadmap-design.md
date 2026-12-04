@@ -126,7 +126,7 @@ Lo que se ve, de arriba abajo:
 - **Panel de atención**, uno solo, con pestañas y contador: «Espera a César» (`waitingOn = person:cesar`), «Listo para prender» (tareas `dark`) y «Espera a terceros» (`external:`). Muestra 3 filas de una línea, lo más viejo primero; «Ver todas» abre el resto en el panel lateral, agrupado por iniciativa; se pliega a una línea con los contadores. Ocupa lo mismo con 3 o con 30.
 - **Vista Objetivos**: cada objetivo con su fecha o «siempre activo», su avance, sus iniciativas y sus ideas, con «Pasar a iniciativa».
 - Filtro por frente (si el producto tiene) y, plegado, por tipo.
-- **Línea de tiempo** con zoom (Semanas · Meses · Trimestres) que llega hacia adelante hasta el hito o la fecha objetivo más lejanos. Hitos como líneas verticales con nombre; fechas objetivo como marca al final de la barra. Las sesiones van en el panel, no bajo cada barra.
+- **Línea de tiempo** con escala (Semanas · Meses · Trimestres, y «Hoy») y zoom continuo con ⌘/Ctrl + rueda o pellizco, anclado a la fecha bajo el cursor, que llega hacia adelante hasta el hito o la fecha objetivo más lejanos. Hitos como líneas verticales con nombre; fechas objetivo como marca al final de la barra. Las sesiones van en el panel, no bajo cada barra.
 - **Vista Ahora · Próximo · Después**: cada tarjeta muestra las próximas 1 a 3 tareas abiertas (con «espera a» si tienen), la métrica con su último valor y el % solo en iniciativas `project`. Una `continuous` muestra lo último hecho en lugar del %.
 - Sección plegada de cerradas y panel lateral de la iniciativa (tareas, sesiones, hitos, historial de la métrica).
 
