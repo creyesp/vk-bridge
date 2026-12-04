@@ -11,6 +11,9 @@ import { history } from "../history.ts";
 import { writeSse } from "../sse.ts";
 import { machineForToken } from "./machines.ts";
 import { MANUAL_STATES, PRIORITIES, type HubStore } from "./store.ts";
+import { RoadmapStore } from "./roadmap-store.ts";
+import { applyOp, NotFound } from "./roadmap-ops.ts";
+import { roadmapFor } from "./roadmap-view.ts";
 import { TranscriptStore, MACHINE } from "./transcripts.ts";
 import { PERMISSION_MODES, MODELS, MODEL_OPTIONS, PROMPT_MAX } from "../agent/launch.ts";
 import { randomUUID } from "node:crypto";
@@ -31,6 +34,8 @@ export type HubServerOpts = {
   transcripts?: TranscriptStore;
   /** Nombres con los que se llega al tablero detrás de «tailscale serve» (p. ej. maquina.tailnet.ts.net). */
   allowedHosts?: string[];
+  /** Roadmap (hub-roadmap.json). Sin él, uno en un directorio temporal (tests). */
+  roadmap?: RoadmapStore;
   now?: () => Date; log?: (m: string) => void;
 };
 
@@ -47,6 +52,14 @@ export async function startHubServer(o: HubServerOpts) {
     res.end(body === undefined ? undefined : type === "application/json" ? JSON.stringify(body) : (body as string));
   };
   const transcripts = o.transcripts ?? new TranscriptStore(mkdtempSync(join(tmpdir(), "vkb-hub-")));
+  const roadmap = o.roadmap ?? RoadmapStore.load(join(mkdtempSync(join(tmpdir(), "vkb-rm-")), "hub-roadmap.json"));
+  const ctx = { hasWorkspace: (id: string) => o.store.hasWorkspace(id) };
+  const roadmapGet = (res: http.ServerResponse, url: URL) =>
+    send(res, 200, { ok: true, ...roadmapFor(roadmap, o.store.sessions(), url.searchParams.get("workspace") || "main", now(), url.searchParams.get("archived") === "1") });
+  const roadmapPost = (res: http.ServerResponse, body: any, actor: string) => {
+    try { return send(res, 200, applyOp(roadmap, body, actor, now(), ctx)); }
+    catch (e) { return send(res, e instanceof NotFound ? 404 : 400, { ok: false, reason: (e as Error).message }); }
+  };
   const uploads = new Map<string, Upload>();
   const sweep = () => { const t = Date.now(); for (const [k, u] of uploads) if (u.expires < t) uploads.delete(k); };
   const json = async (req: http.IncomingMessage, limit = 2_000_000): Promise<any> => {
@@ -83,10 +96,12 @@ export async function startHubServer(o: HubServerOpts) {
       res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" });
       return res.end(u.data);
     }
+    if (req.method === "GET" && url.pathname === "/agent/roadmap") return roadmapGet(res, url);
     if (req.method !== "POST") return send(res, 404);
     // La foto puede traer más de mil sesiones (las previas a vk-bridge): tope propio.
     const body = await json(req, url.pathname === "/agent/transcript" ? 60_000_000 : url.pathname === "/agent/snapshot" ? 30_000_000 : 2_000_000);
     if (body === undefined) return url.pathname === "/agent/transcript" ? send(res, 413) : send(res, 400);
+    if (url.pathname === "/agent/roadmap") return roadmapPost(res, body, `machine:${m.name}`);
     if (url.pathname === "/agent/transcript") {
       const ok = typeof body.sessionId === "string" && SID.test(body.sessionId) && Number.isInteger(body.fromBytes) && Number.isInteger(body.toBytes)
         && Array.isArray(body.entries) && Array.isArray(body.images ?? []);
@@ -140,6 +155,7 @@ export async function startHubServer(o: HubServerOpts) {
       }
       const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
+      if (req.method === "GET" && url.pathname === "/api/roadmap") return roadmapGet(res, url);
       if (req.method === "GET" && url.pathname === "/api/board") {
         // «Te toca» se parte en «Decidir» y «Revisar»: la pregunta del último cierre sale de la conversación guardada.
         const withAsks = o.store.sessions().map((r) => (r.status === "In review" && !r.archived && transcripts.summary(r.machine, r.sessionId)?.asks ? { ...r, asks: true } : r));
@@ -205,6 +221,7 @@ export async function startHubServer(o: HubServerOpts) {
       const body = await json(req, isFile ? Math.ceil(FILE_MAX * 4 / 3) + 10_000 : 100_000);
       if (body === undefined) return isFile ? send(res, 413, { ok: false, reason: "el archivo pasa de 10 MB" }) : send(res, 400);
 
+      if (url.pathname === "/api/roadmap") return roadmapPost(res, body, `board:${user}`);
       const pc = url.pathname.match(/^\/api\/projects\/([^/]+)\/color$/);
       if (pc) {
         const name = decodeURIComponent(pc[1]);

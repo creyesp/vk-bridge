@@ -235,3 +235,30 @@ test("archivar una tarea", () => {
   const t = task(s, product(s).id);
   assert.equal((op(s, { op: "task.archive", id: t.id }).task as any).archived, true);
 });
+
+// ── Task 7: hitos e initiative.upsert
+test("hitos: fecha obligatoria y válida", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  const m = op(s, { op: "milestone.create", productId: pr.id, name: "Fin de la prueba: cobro listo", date: "2027-02-23" }).milestone as any;
+  assert.equal(m.status, "planned");
+  assert.throws(() => op(s, { op: "milestone.create", productId: pr.id, name: "x", date: "mañana" }), /fecha/);
+  assert.equal((op(s, { op: "milestone.update", id: m.id, status: "done" }).milestone as any).status, "done");
+  assert.throws(() => op(s, { op: "milestone.update", id: m.id, status: "hecho" }), /estado/);
+  assert.equal((op(s, { op: "milestone.archive", id: m.id }).milestone as any).archived, true);
+});
+
+test("initiative.upsert por ref no duplica y no pisa lo editado a mano", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  const one = { ref: "manual:desarrollo/cli-mcp", name: "CLI y MCP", horizon: "next", front: "desarrollo" };
+  assert.equal(op(s, { op: "initiative.upsert", productId: pr.id, initiatives: [one] }).created, 1);
+  const id = s.data.initiatives[0].id;
+  op(s, { op: "initiative.move", id, horizon: "now" });
+  const r = op(s, { op: "initiative.upsert", productId: pr.id, initiatives: [{ ...one, horizon: "later", desc: "nueva" }] });
+  assert.equal(r.created, 0);
+  assert.equal(s.data.initiatives.length, 1);
+  assert.equal(s.initiative(id)?.horizon, "now");
+  assert.equal(s.initiative(id)?.desc, "nueva");
+  assert.throws(() => op(s, { op: "initiative.upsert", productId: pr.id, initiatives: [{ name: "sin ref" }] }), /referencia/);
+});

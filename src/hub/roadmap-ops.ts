@@ -1,7 +1,7 @@
 // Única puerta de escritura del roadmap: el tablero (/api/roadmap) y las
 // máquinas (/agent/roadmap) llaman a applyOp con { op, ...args }.
 import type { RoadmapStore } from "./roadmap-store.ts";
-import { cleanName, cleanText, isDay, newId, oneOf, parseWho, HORIZONS, KINDS, INITIATIVE_LOCKABLE, LOCKABLE, TASK_STATUSES, TASK_TYPES, type Initiative, type Task, type TaskSource, type Objective, type Product, type SessionRef, type WaitingOn } from "./roadmap-model.ts";
+import { cleanName, cleanText, isDay, newId, oneOf, parseWho, HORIZONS, KINDS, INITIATIVE_LOCKABLE, LOCKABLE, TASK_STATUSES, TASK_TYPES, MILESTONE_STATUSES, type Initiative, type Milestone, type Task, type TaskSource, type Objective, type Product, type SessionRef, type WaitingOn } from "./roadmap-model.ts";
 
 export type OpRequest = { op: string; [k: string]: unknown };
 export type OpResult = { ok: true; [k: string]: unknown };
@@ -325,7 +325,57 @@ const taskOps: Record<string, Handler> = {
   },
 };
 
-const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps, ...initiativeOps, ...taskOps };
+// ── Hitos
+function patchMilestone(m: Milestone, a: OpRequest, e: Env) {
+  const p = liveProduct(e, m.productId);
+  if (has(a, "name")) m.name = cleanName(a.name);
+  if (has(a, "date")) { const d = day(a.date); if (!d) throw new Error("fecha inválida (YYYY-MM-DD)"); m.date = d; }
+  if (has(a, "initiativeId")) m.initiativeId = initiativeOf(e, p, a.initiativeId);
+  if (has(a, "status")) m.status = oneOf(MILESTONE_STATUSES, a.status, "estado del hito");
+  if (has(a, "waitingOn")) m.waitingOn = waiting(m.waitingOn, a.waitingOn, e);
+  if (has(a, "note")) m.note = cleanText(a.note, 200);
+}
+const milestoneOps: Record<string, Handler> = {
+  "milestone.create": (a, e) => {
+    const p = liveProduct(e, a.productId);
+    const m: Milestone = { id: newId(), productId: p.id, initiativeId: null, name: "", date: "", status: "planned", waitingOn: null, note: null, archived: false, ...stamp(e) };
+    patchMilestone(m, { status: "planned", ...a, name: a.name, date: a.date }, e);
+    if (!m.date) throw new Error("fecha inválida (YYYY-MM-DD)");
+    e.s.data.milestones.push(m);
+    return { milestone: m };
+  },
+  "milestone.update": (a, e) => {
+    const m = need(e.s.milestone(String(a.id)), "ese hito");
+    patchMilestone(m, a, e);
+    touch(m, e);
+    return { milestone: m };
+  },
+  "milestone.archive": (a, e) => {
+    const m = need(e.s.milestone(String(a.id)), "ese hito");
+    m.archived = a.archived !== false;
+    touch(m, e);
+    return { milestone: m };
+  },
+};
+// Lote de iniciativas por ref (importación): no pisa lo editado a mano.
+initiativeOps["initiative.upsert"] = (a, e) => {
+  const p = liveProduct(e, a.productId);
+  if (!Array.isArray(a.initiatives)) throw new Error("faltan las iniciativas");
+  if (a.initiatives.length > 200) throw new Error("hasta 200 iniciativas por llamada");
+  let created = 0, updated = 0;
+  const out: Initiative[] = [];
+  for (const raw of a.initiatives as OpRequest[]) {
+    const ref = cleanText(raw?.ref, 200);
+    if (!ref) throw new Error("cada iniciativa necesita su referencia (ref)");
+    const i = e.s.data.initiatives.find((x) => x.productId === p.id && x.ref === ref);
+    if (!i) { out.push(createInitiative({ ...raw, productId: p.id, ref }, e)); created++; continue; }
+    if (patchInitiative(i, raw, e, i.locked).length) { touch(i, e); updated++; }
+    out.push(i);
+  }
+  return { created, updated, initiatives: out };
+};
+
+const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps, ...initiativeOps, ...taskOps, ...milestoneOps };
 
 export function applyOp(store: RoadmapStore, req: OpRequest, actor: string, now: Date, ctx: OpContext = { hasWorkspace: () => true }): OpResult {
   const h = HANDLERS[String(req?.op)];
