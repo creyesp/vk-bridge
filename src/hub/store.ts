@@ -43,11 +43,11 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max
 
 const key = (machine: string, sessionId: string) => `${machine}/${sessionId}`;
 
-function readJson<T>(path: string, def: T): T {
+export function readJson<T>(path: string, def: T): T {
   if (!existsSync(path)) return def;
   try { return { ...def, ...JSON.parse(readFileSync(path, "utf8")) }; } catch { return def; }
 }
-function writeJson(path: string, data: unknown): void {
+export function writeJson(path: string, data: unknown): void {
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
   chmodSync(tmp, 0o600);
