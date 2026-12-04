@@ -61,18 +61,21 @@ Todo con ids estables generados por el centro (`[A-Za-z0-9]{1,40}`, como carpeta
   - Una sesión va en **una sola** iniciativa: linkearla a otra la saca de la anterior.
   - `continuous`: contenido, vigilancia, informe semanal. No muestra %; muestra lo último hecho y lo próximo.
   - `metric`: `{ name, value, at, note? }` (ej. «salas con 3+ participantes por semana: 14, 2026-12-03»). Se guarda el historial de valores (`metricHistory`, los últimos 50) para ver la tendencia.
+  - `ref|null`: clave externa para reimportar sin duplicar (`manual:<frente>/<slug>`), única por producto, como el `source.ref` de las tareas. *(Decisión del implementador, por la revisión.)*
+  - La barra de la línea de tiempo va de la tarea más vieja (`createdAt`) a la última cerrada, o a hoy si sigue abierta; si hay `targetDate`, se extiende punteada hasta ahí.
   - Una iniciativa sin tareas abiertas no puede quedar en `now`/`next`/`later` sin aviso: el tablero sugiere pasarla a `done` y mover lo suelto a otra.
 - **Tarea** `{ id, productId, initiativeId|null, front|null, title, status, type|null, note|null, waitingOn|null, blockedBy: string[], targetDate|null, createdAt, closedAt|null, source: {kind: "manual"|"github"|"notion", ref?, url?}, locked: string[], archived, updatedAt }`.
   - `status`: `todo` · `doing` · `review` · `hold` · `dark` · `done` · `cancelled`. `dark` = «En main, apagado»: el trabajo está hecho y mergeado pero ningún usuario lo ve (bandera apagada, falta publicar). No cuenta como hecha en el %; aparece en «Listo para prender».
   - `type`: `feature` · `improvement` · `fix` · `refactor` · `chore` · `docs`.
   - `note`: una línea de contexto (≤ 200 caracteres), ej. «En revisión de OpenAI desde el 3-dic».
   - `source.ref` es la clave de la sincronización y del upsert: `github:owner/repo#123`, `notion:<page-id>`, o `manual:<id-propio>` para lo que carga una sesión con sus propios ids (`manual:p-guia-conectores`). Única por producto.
-  - `locked`: los campos que una persona editó a mano (`title`, `type`, `initiativeId`, `front`, `waitingOn`, `targetDate`, `note`…); una sincronización no los toca.
+  - `locked`: los campos que una persona editó a mano (`title`, `status`, `type`, `initiativeId`, `front`, `waitingOn`, `targetDate`, `note`…); una sincronización no los toca. El estado también: un `dark` o un `hold` puesto a mano no lo pisa el PR. Se desbloquea cuando la fuente llega a un estado final distinto (`cancelled`), o a mano. *(Decisión del implementador.)*
+  - `createdAt` y `closedAt` los puede mandar la fuente o el upsert (fecha de origen); si faltan, los pone el centro.
 - **«Espera a»** `waitingOn = { who, since }`, con `who` uno de `person:<nombre>` (ej. `person:cesar`), `external:<quién>` (OpenAI, Microsoft Partner Center…) o `front:<frente>`. Lo que espera a otra tarea va en `blockedBy` (ids de tarea o de iniciativa), no en `waitingOn`.
 - **Hito** `{ id, productId, initiativeId|null, name, date, status: "planned"|"done"|"missed", waitingOn|null, note|null }`. Se dibuja como línea vertical en la línea de tiempo. Un hito `planned` con fecha pasada se ve como vencido.
 - **Fuente** `{ kind: "github", repo, machine, frontRules? }` o `{ kind: "notion", product: "<nombre en Notion>" }`, configurada por producto. `frontRules`: lista ordenada de `{ match: "branch"|"title"|"label", pattern, front }` para decidir el frente de un PR que no sale de una sesión enlazada.
 
-Sin iniciativa = bandeja «sin asignar» del producto. Una sesión sin iniciativa se ve en la bandeja del producto cuyo `projects` incluye su proyecto; si ninguno la incluye, en la bandeja del primer producto de su workspace.
+Sin iniciativa = bandeja «sin asignar» del producto. Entran las tareas sin iniciativa y las sesiones sin iniciativa, no archivadas y con actividad en las últimas 4 semanas. *(Decisión del implementador.)* Una sesión sin iniciativa se ve en la bandeja del producto cuyo `projects` incluye su proyecto; si ninguno la incluye, en la bandeja del primer producto de su workspace.
 
 **Una fuente automática por producto.** Un producto se alimenta de GitHub **o** de Notion, no de las dos, para que el mismo trabajo no entre dos veces (un PR y su card tienen refs distintos). Wild Fi va con Notion; Plauz con GitHub. Unir un PR con su card queda para después.
 
@@ -84,6 +87,7 @@ Las sesiones de la app de escritorio tienen un id `local_…`, y el índice que 
 - El centro resuelve los `local_…` en toda operación que reciba una sesión, venga de donde venga. Un comando en el Linux puede decir `link-session <iniciativa> local_7048e582…` y funciona.
 - También acepta el id de Claude Code directo, y `--session actual` (ver Comando).
 - Un `local_…` que el centro no conoce devuelve error con el id, nunca se guarda a ciegas.
+- La máquina de vk no sale del índice de la Mac (que solo dice el host SSH): el centro busca el `cliSessionId` entre las sesiones que cada agente ya le reporta y toma esa máquina. Si ninguna la tiene todavía, el `local_…` queda resuelto a medias y se completa cuando aparece. *(Decisión del implementador.)*
 
 ## API
 
@@ -92,7 +96,7 @@ Una sola capa de operaciones (`roadmapOps`) con validación, usada por las dos p
 - **Tablero** (usuario de Tailscale de la lista, como el resto de `/api`): `GET /api/roadmap?workspace=` devuelve productos, iniciativas, tareas, hitos y la bandeja; `POST /api/roadmap` con `{ op, ...args }`.
 - **Máquinas** (token de máquina, como `/agent/*`): `GET /agent/roadmap`, `POST /agent/roadmap` con la misma forma, y `POST /agent/session-index` para el mapa de ids de la Mac.
 
-Operaciones: `product.create|update|archive`, `initiative.create|update|move|archive|setMetric`, `task.create|update|archive`, `task.upsert` (lote, por `source.ref`; respeta `locked`), `milestone.create|update|archive`, `session.link|unlink`. Cada escritura deja `updatedBy` (`board:<usuario>` o `machine:<nombre>`).
+Operaciones: `product.create|update|archive`, `initiative.create|update|move|archive|setMetric`, `task.create|update|archive`, `task.upsert` (lote, por `source.ref`; respeta `locked`), `initiative.upsert` (lote, por `ref`; respeta lo editado a mano), `milestone.create|update|archive`, `session.link|unlink`. Cada escritura deja `updatedBy` (`board:<usuario>` o `machine:<nombre>`).
 
 ## Comando y skill
 
@@ -103,7 +107,7 @@ Operaciones: `product.create|update|archive`, `initiative.create|update|move|arc
   - Tareas: `add-task`, `set-task <tarea> [--status] [--type] [--note] [--waiting-on <who>|none] [--blocked-by <id…>] [--target-date YYYY-MM-DD|none] [--front]`, `assign <tarea…> <iniciativa>`.
   - Hitos: `add-milestone <producto> <nombre> <fecha> [--initiative] [--waiting-on]`, `set-milestone`.
   - Sesiones: `link-session <iniciativa> <local_…|id|--session actual>…` (varias a la vez).
-  - Lote: `upsert --json` (stdin), idempotente por `source.ref`, incluidos los `manual:<id>`.
+  - Lote: `upsert --json` (stdin), idempotente: iniciativas por `ref` y tareas por `source.ref`, incluidos los `manual:<id>`. Acepta fechas de origen. `upsert --from notion` recibe las filas de Notion tal como las da el MCP y hace el mapeo de estado, tipo y producto en código con tests.
 - Habla con el agente local (`POST /roadmap` en 127.0.0.1, sin Origin, como los hooks), que reenvía al centro con el token de la máquina. Salida legible por defecto, `--json` para agentes.
 - **Falla a la vista:** si el agente local o el centro no responden, o la operación es rechazada, sale con código distinto de 0 y un mensaje en stderr. Nunca da por escrita una operación que no llegó.
 - Skill `roadmap` en el plugin `vk-bridge-hooks`: qué es el roadmap, consultarlo antes de arrancar un frente, anotar la sesión en su iniciativa, cargar lo planeado, marcar «espera a» cuando algo queda trabado y actualizar la métrica en cada ronda.
@@ -136,17 +140,19 @@ Lo que decide qué mostrar (agrupar, filtrar, «esperando a», «listo para pren
   - Estado: borrador → `doing`; abierto y listo para revisión → `review`; mergeado → `done` (`closedAt` = merge); cerrado sin merge → `cancelled`. Pasar de `done` a `dark` es manual.
   - Tipo inferido del título (prefijo convencional si existe).
   - **Iniciativa:** si la rama del PR (`headRefName`) es la rama de la carpeta de una sesión de esa máquina que está enlazada a una iniciativa, el PR entra en esa iniciativa y su frente. Si no, el frente sale de `frontRules` y el PR queda en la bandeja.
-- **Notion (Wild Fi):** una tarea programada de la app en la Mac lee la base «Tarea» con el MCP de Notion y escribe con `vk-bridge roadmap upsert`. Mapea Status (`Done`, `Done-AI` → `done`; `In progress` → `doing`; `Validation` → `review`; `On hold` → `hold`; `Not started` → `todo`) y Tipo. Producto por la propiedad Producto de Notion.
+- **Notion (Wild Fi):** una tarea programada de la app en la Mac lee la base «Tarea» con el MCP de Notion y se las pasa a `vk-bridge roadmap upsert --from notion`, que mapea Status (`Done`, `Done-AI` → `done`; `In progress` → `doing`; `Validation` → `review`; `On hold` → `hold`; `Not started` → `todo`) y Tipo. Producto por la propiedad Producto de Notion. Una card nueva va a la bandeja de su producto. El entregable incluye el prompt de la tarea programada (en `docs/`), que solo lee y pasa las filas; la lógica está en el comando. *(Decisión del implementador.)*
 
 ## Importación inicial
 
 El repo es público: los datos de la importación (nombres de tareas y de clientes) **no se commitean**. El importador es un comando (`vk-bridge roadmap upsert --json`) y los JSON se arman fuera del repo.
 
 - **Plauz:** un producto «Plauz» del workspace Plauz, con frentes `desarrollo` y `lanzamiento`, armado con los dos `roadmap.json` de los coordinadores, en el Linux del usuario de Plauz: `~/repos/creyesp/pulso-wt/coordinacion/docs/coordinacion/roadmap.json` (desarrollo) y `~/repos/creyesp/pulso-wt/crecimiento/docs/crecimiento/roadmap.json` (lanzamiento). Forma: `{product, owner, updated, initiatives:[{name, desc, hz, tasks:[{id, n, s, t, c, e}], sessions:["local_…"]}]}`, con los valores de estado y tipo de Notion (`Done`, `In progress`, `Validation`, `On hold`, `Not started`; `Feature`, `Mejora`, `Fix`…).
+  - Se puede importar varias veces mientras dura la transición: cada iniciativa lleva `ref` `manual:<frente>/<slug del nombre>` y cada tarea su `source.ref`, así reimportar actualiza en lugar de duplicar.
+  - De cada tarea del `roadmap.json`: `n` es el título, `s` el estado, `t` el tipo, `c` la fecha de creación y `e` la de cierre (vacía si sigue abierta); van como fechas de origen.
   - Las tareas que tienen PR entran con `github:creyesp/pulso#N`, así la fuente GitHub las encuentra; las demás con `manual:<id del coordinador>`.
   - Si las dos iniciativas cubren lo mismo (ej. los conectores de desarrollo y la distribución de lanzamiento), se importan separadas y se proponen para unir en el tablero; no se unen solas.
 - **Transición:** los coordinadores siguen escribiendo su `roadmap.json` hasta que la importación se verifica en el tablero (mismas cantidades de tareas por frente e iniciativa, y las sesiones de cada una). Recién ahí se les pide pasar al comando y se borran los archivos.
-- **Wild Fi:** las iniciativas de la maqueta v3 (12 de WF OS, más GEO, Data Lake, ONE, Optimizer, WFO) con sus tareas de Notion como `source.ref` `notion:<id>`, para que la fuente Notion las encuentre y no las duplique. Sin frentes.
+- **Wild Fi:** las iniciativas de la maqueta v3 (12 de WF OS, más GEO, Data Lake, ONE, Optimizer, WFO) con sus tareas de Notion como `source.ref` `notion:<id>`, para que la fuente Notion las encuentre y no las duplique. Sin frentes. Los datos se rearman desde Notion y las sesiones de vk con los scripts de la maqueta, fuera del repo; no hay un archivo listo.
 
 ## Restricciones
 
