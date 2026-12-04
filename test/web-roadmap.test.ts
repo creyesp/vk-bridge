@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose } from "../src/web/roadmap.js";
+
+const T = (id: string, status: string, extra: object = {}): any => ({ id, initiativeId: "i1", status, archived: false, createdAt: "2026-11-01T10:00:00Z", closedAt: null, targetDate: null, waitingOn: null, ...extra });
+const I = (extra: object = {}): any => ({ id: "i1", kind: "project", horizon: "now", archived: false, objectiveId: null, front: null, order: 0, waitingOn: null, ...extra });
+
+test("pct: continuas sin %, dark no suma y cancelled no cuenta", () => {
+  assert.equal(pct(I({ kind: "continuous" }), []), null);
+  assert.equal(pct(I(), []), 0);
+  assert.equal(pct(I(), [T("a", "done"), T("b", "done"), T("c", "dark"), T("d", "cancelled")]), 67);
+  assert.equal(pct(I(), [T("a", "done"), T("b", "done", { archived: true }), T("c", "todo")]), 50);
+});
+
+test("attention: espera a César, listo para prender y terceros, lo más viejo primero", () => {
+  const tasks = [
+    T("a", "doing", { waitingOn: { who: "person:cesar", since: "2026-12-02T00:00:00Z" } }),
+    T("b", "hold", { waitingOn: { who: "person:cesar", since: "2026-11-28T00:00:00Z" } }),
+    T("c", "done", { waitingOn: { who: "person:cesar", since: "2026-11-01T00:00:00Z" } }),
+    T("d", "dark", { closedAt: null, updatedAt: "2026-12-01T00:00:00Z" }),
+    T("e", "review", { waitingOn: { who: "external:OpenAI", since: "2026-12-01T00:00:00Z" } }),
+  ];
+  const inis = [I({ id: "i2", waitingOn: { who: "person:cesar", since: "2026-11-20T00:00:00Z" } })];
+  const a = attention(tasks, inis);
+  assert.deepEqual(a.waiting.map((r: any) => r.id), ["i2", "b", "a"]);
+  assert.equal(a.waiting[0].kind, "initiative");
+  assert.deepEqual(a.ready.map((r: any) => r.id), ["d"]);
+  assert.deepEqual(a.external.map((r: any) => r.id), ["e"]);
+});
+
+test("nextTasks: abiertas, primero lo que espera, después por fecha", () => {
+  const ts = [T("a", "todo", { targetDate: "2026-12-20" }), T("b", "todo"), T("c", "doing", { waitingOn: { who: "person:cesar", since: "x" } }), T("d", "done"), T("e", "todo", { targetDate: "2026-12-10" })];
+  assert.deepEqual(nextTasks(I(), ts).map((t: any) => t.id), ["c", "e", "a"]);
+});
+
+test("barRange: de la tarea más vieja a hoy, con objetivo; sin arrancar es fantasma", () => {
+  const ts = [T("a", "done", { createdAt: "2026-11-01T10:00:00Z", closedAt: "2026-11-10T10:00:00Z" }), T("b", "doing", { createdAt: "2026-11-05T10:00:00Z", targetDate: "2026-12-28" })];
+  assert.deepEqual(barRange(I(), ts, "2026-12-03"), { start: "2026-11-01", end: "2026-12-03", target: "2026-12-28", ghost: false });
+  assert.deepEqual(barRange(I(), [T("a", "done", { closedAt: "2026-11-10T10:00:00Z" })], "2026-12-03"), { start: "2026-11-01", end: "2026-11-10", target: null, ghost: false });
+  assert.deepEqual(barRange(I(), [], "2026-12-03"), { start: "2026-12-03", end: "2026-12-31", target: null, ghost: true });
+  assert.deepEqual(barRange(I(), [T("a", "todo", { targetDate: "2027-01-15" })], "2026-12-03"), { start: "2026-12-03", end: "2027-01-15", target: null, ghost: true });
+  assert.equal(notStarted(I(), [T("a", "todo"), T("b", "cancelled")]), true);
+  assert.equal(notStarted(I(), [T("a", "doing")]), false);
+});
+
+test("plannedMarks: todo con fecha y cuántas sin fecha", () => {
+  assert.deepEqual(plannedMarks(I(), [T("a", "todo", { targetDate: "2026-12-20" }), T("b", "todo"), T("c", "todo"), T("d", "doing")]), { dated: [{ taskId: "a", date: "2026-12-20" }], undated: 2 });
+});
+
+test("timelineGroups: por objetivo, archivado va a «Sin objetivo», ideas solo sin filtro", () => {
+  const objs = [{ id: "o1", archived: false, ideas: [{ id: "x", text: "idea" }] }, { id: "o2", archived: true, ideas: [] }, { id: "o3", archived: false, ideas: [] }];
+  const inis = [I({ id: "a", objectiveId: "o1", front: "desarrollo" }), I({ id: "b", objectiveId: "o2" }), I({ id: "c" }), I({ id: "d", objectiveId: "o1", horizon: "done" })];
+  const g = timelineGroups(objs, inis, null);
+  assert.deepEqual(g.map((x: any) => [x.objective?.id ?? null, x.initiatives.map((i: any) => i.id), x.ideas.length]), [["o1", ["a"], 1], [null, ["b", "c"], 0]]);
+  const f = timelineGroups(objs, inis, "desarrollo");
+  assert.deepEqual(f.map((x: any) => [x.objective?.id ?? null, x.initiatives.map((i: any) => i.id), x.ideas.length]), [["o1", ["a"], 0]]);
+});
+
+test("horizonColumns ordena por order y deja afuera done y archivadas", () => {
+  const c = horizonColumns([I({ id: "a", order: 2 }), I({ id: "b", order: 1 }), I({ id: "c", horizon: "later" }), I({ id: "d", horizon: "done" }), I({ id: "e", archived: true })]);
+  assert.deepEqual([c.now.map((i: any) => i.id), c.next, c.later.map((i: any) => i.id)], [["b", "a"], [], ["c"]]);
+});
+
+test("trayFor, frontLabel, daysLeft, milestoneState y suggestClose", () => {
+  const p = { id: "p1", fronts: ["desarrollo"] };
+  const tasks = [T("a", "todo", { productId: "p1", initiativeId: null }), T("b", "todo", { productId: "p1" }), T("c", "todo", { productId: "p2", initiativeId: null })];
+  const tray = [{ sessionId: "s1", productId: "p1" }, { sessionId: "s2", productId: "p2" }];
+  const t = trayFor(p, tasks, tray);
+  assert.deepEqual([t.tasks.map((x: any) => x.id), t.sessions.map((x: any) => x.sessionId)], [["a"], ["s1"]]);
+  assert.deepEqual(frontLabel(p, "desarrollo"), { name: "desarrollo", known: true });
+  assert.deepEqual(frontLabel(p, "ventas"), { name: "ventas", known: false });
+  assert.equal(daysLeft("2026-12-11", "2026-12-03"), 8);
+  assert.equal(milestoneState({ status: "planned", date: "2026-12-02" }, "2026-12-03"), "overdue");
+  assert.equal(milestoneState({ status: "planned", date: "2026-12-03" }, "2026-12-03"), "planned");
+  assert.equal(milestoneState({ status: "done", date: "2026-12-01" }, "2026-12-03"), "done");
+  assert.equal(suggestClose(I({ horizon: "later" }), [T("a", "done")]), true);
+  assert.equal(suggestClose(I({ horizon: "now" }), [T("a", "done"), T("b", "todo")]), false);
+  assert.equal(suggestClose(I({ horizon: "next" }), [...Array.from({ length: 9 }, (_, k) => T("d" + k, "done")), T("x", "todo")]), true);
+  assert.equal(suggestClose(I({ kind: "continuous", horizon: "later" }), []), false);
+});

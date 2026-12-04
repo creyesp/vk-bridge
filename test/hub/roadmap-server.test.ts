@@ -79,3 +79,12 @@ test("la bandeja trae sesiones recientes sin iniciativa del producto de su proye
     assert.deepEqual(got.tray.map((t: any) => t.sessionId), ["s3"]);
   } finally { await h.s.close(); }
 });
+
+test("el centro sirve /web/roadmap.js", async () => {
+  const h = await boot();
+  try {
+    const r = await h.board("/web/roadmap.js");
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), /export function pct/);
+  } finally { await h.s.close(); }
+});
