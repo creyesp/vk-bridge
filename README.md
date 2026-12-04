@@ -159,6 +159,26 @@ En las tarjetas y en la barra lateral, como en la app (con los mismos atajos mie
 - **De dónde salen los tokens:** cada máquina lee el JSONL de la sesión y el de sus subagentes, cuenta cada respuesta una vez y le manda al centro el total cuando cambia. Al arrancar el agente se relee todo, así que también cuentan las sesiones viejas que la máquina todavía tiene. Las sesiones de Codex no tienen tokens.
 - Sale de lo que guarda el centro, así que incluye las sesiones archivadas y las de máquinas apagadas. Se filtra por proyecto y máquina, y tiene una vista de tabla.
 
+### Roadmap
+
+- **«Roadmap»**, en el riel, es el roadmap de cada producto del workspace: un solo lugar para lo que se quiere lograr y cómo va, editable desde el tablero.
+- **Qué guarda:**
+  - **productos**, con sus frentes (Tablero, Centro…) y los proyectos de vk que le pertenecen;
+  - **objetivos**, con fecha o siempre activos, y sus **ideas**, que todavía no son trabajo;
+  - **iniciativas**, en Ahora, Próximo, Después o Hecha; son proyectos (con %) o continuas (con una métrica);
+  - **tareas**, con estado (incluido «En main, apagado»), «espera a» y «bloqueada por»;
+  - **hitos**, y qué sesiones trabajaron en cada iniciativa.
+- **El % de un proyecto** es hechas sobre todas menos las canceladas.
+- **Arriba, el panel de atención:** lo que espera a César, lo que está listo para prender (en main, apagado) y lo que espera a terceros.
+- **Tres vistas:**
+  - **Objetivos:** cada objetivo con sus iniciativas y sus ideas, y una tarjeta para lo que no cuelga de ninguno.
+  - **Línea de tiempo:** agrupada por objetivo y plegable, en semanas, meses o trimestres (⌘ + rueda hace zoom donde está el cursor). Lo planeado sin arrancar se ve como círculo vacío o barra punteada.
+  - **Ahora · Próximo · Después:** tarjetas que se arrastran de una columna a otra.
+- **Bandeja «sin asignar»:** las sesiones de las últimas cuatro semanas y las tareas que todavía no tienen iniciativa. Se asignan de a varias desde «Ordenarlas →», o una sesión desde su panel con el selector «Iniciativa».
+- **Lo editado a mano queda con candado** (🔒) para que una sincronización no lo pise; «Desbloquear» lo libera.
+- **Para las sesiones:** el comando y la skill que lo usan desde una sesión llegan en la parte 2. Hoy las máquinas ya pueden leerlo y escribirlo por `GET` y `POST /agent/roadmap`, con su token.
+- **Rutas:** `GET /api/roadmap?workspace=<id>` trae el roadmap del workspace y su bandeja, y `POST /api/roadmap` aplica una operación (`{"op": "task.update", …}`). Con `/agent/roadmap` el autor queda como `machine:<nombre>`, y desde el tablero como `board:<usuario>`. Una operación inválida no guarda nada y responde `{ok: false, reason}`.
+
 ### Permisos y preguntas
 
 Dos hooks síncronos le pasan al agente cada pedido de permiso (`PermissionRequest`) y cada pregunta (`AskUserQuestion`), y esperan la respuesta del tablero:
@@ -309,7 +329,8 @@ En el centro, además `uninstall-service hub` y `tailscale serve --https=443 off
   - `hub-machines.json`, con el nombre y el hash de cada token;
   - `hub-state.json`, con la foto de las sesiones y los modos, sin secretos;
   - `hub-transcripts/<máquina>/<sesión>.jsonl`, con la conversación, y `<sesión>.usage.json`, con los tokens por hora y modelo;
-  - `hub-media/<máquina>/<sesión>/`, con sus imágenes.
+  - `hub-media/<máquina>/<sesión>/`, con sus imágenes;
+  - `hub-roadmap.json`, con el roadmap: productos, objetivos, iniciativas, tareas e hitos.
 
   Todo con permisos 600. Archivar una sesión no borra su conversación. Logs en `logs/hub.log`.
 
