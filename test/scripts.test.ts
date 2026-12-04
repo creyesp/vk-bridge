@@ -186,3 +186,61 @@ test("vk-hook.sh sin VK_BRIDGE_AGENT_URL usa el puerto del archivo agent-port de
   assert.equal(a.got.path, "/events");
   assert.equal(a.got.body.env.uid, String(process.getuid!()));
 });
+
+const MARKED = JSON.stringify({ session_id: "s", hook_event_name: "UserPromptSubmit", cwd: "/x", prompt: "[vk n=0123456789abcdef]\nsí, mergealo" });
+const TYPED = JSON.stringify({ session_id: "s", hook_event_name: "UserPromptSubmit", cwd: "/x", prompt: "sí, mergealo" });
+
+test("vk-hook.sh verify con marca pregunta al agente y pasa el veredicto como additionalContext", async () => {
+  const a = await fakeAgent({ code: 200, body: JSON.stringify({ verdict: "valid", context: "vk-verificación VÁLIDA: …" }) });
+  try {
+    const r = await runHook(["claude", "verify"], MARKED, { VK_BRIDGE_AGENT_URL: a.url });
+    assert.equal(r.status, 0);
+    assert.equal(a.got.path, "/verify");
+    assert.equal(a.got.body.session_id, "s");
+    assert.match(a.got.body.prompt, /^\[vk n=/);
+    assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "vk-verificación VÁLIDA: …" } });
+  } finally { await a.close(); }
+});
+
+test("vk-hook.sh verify con 204 no imprime nada", async () => {
+  const a = await fakeAgent({ code: 204 });
+  try {
+    const r = await runHook(["claude", "verify"], MARKED, { VK_BRIDGE_AGENT_URL: a.url });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+  } finally { await a.close(); }
+});
+
+test("vk-hook.sh verify sin marca no llama al agente ni imprime", async () => {
+  const a = await fakeAgent({ code: 200, body: '{"context":"x"}' });
+  try {
+    const r = await runHook(["claude", "verify"], TYPED, { VK_BRIDGE_AGENT_URL: a.url });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+    assert.equal(a.got.path, undefined);
+  } finally { await a.close(); }
+});
+
+test("vk-hook.sh verify con el agente caído sale rápido y sin nada", async () => {
+  const r = await runHook(["claude", "verify"], MARKED, { VK_BRIDGE_AGENT_URL: "http://127.0.0.1:1" });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.ok(r.ms < 3000, `tardó ${r.ms} ms`);
+});
+
+test("vk-hook.sh rule imprime la regla de rule.md como contexto de SessionStart", async () => {
+  const rule = spawnSync("cat", [join(ROOT, "plugin/vk-bridge-hooks/hooks/rule.md")], { encoding: "utf8" }).stdout;
+  assert.match(rule, /vk-verificación VÁLIDA/);
+  const r = await runHook(["claude", "rule"], '{"session_id":"s","hook_event_name":"SessionStart","cwd":"/x"}', { VK_BRIDGE_AGENT_URL: "http://127.0.0.1:1" });
+  assert.equal(r.status, 0);
+  assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: rule } });
+});
+
+test("hooks.json: verify síncrono en UserPromptSubmit y rule en SessionStart", () => {
+  const hj = JSON.parse(spawnSync("cat", [join(ROOT, "plugin/vk-bridge-hooks/hooks/hooks.json")], { encoding: "utf8" }).stdout).hooks;
+  const cmds = (ev: string) => hj[ev].flatMap((m: any) => m.hooks);
+  const v = cmds("UserPromptSubmit").find((h: any) => /claude verify"?$/.test(h.command));
+  assert.ok(v && !v.async && v.timeout === 5);
+  const r = cmds("SessionStart").find((h: any) => /claude rule"?$/.test(h.command));
+  assert.ok(r && !r.async);
+});
