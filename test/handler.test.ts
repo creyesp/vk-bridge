@@ -159,3 +159,26 @@ test("SessionStart de una sesión que la app reabre no la pasa a Trabajando ni l
   assert.equal(d.state.get("S1")!.status, "In review");
   assert.equal(d.state.get("S1")!.updatedAt, before);
 });
+
+test("I2: un evento no cambia el socket ni el token si el socket no es del usuario del agente", () => {
+  const d = { ...deps(), socketOk: (p: string) => p === "/tmp/cc-socks/1.sock" };
+  handleEvent(ev("SessionStart"), d);
+  handleEvent(ev("UserPromptSubmit", { env: { entrypoint: "cli", messagingSocket: "/tmp/ajeno.sock", messagingToken: "otro" } }), d);
+  const r = d.state.get("S1")!;
+  assert.equal(r.socket, "/tmp/cc-socks/1.sock");
+  assert.equal(r.token, "tok");
+});
+
+test("I2: socketOwnedByMe acepta un socket propio y rechaza uno que no existe", async () => {
+  const { socketOwnedByMe } = await import("../src/handler.ts");
+  const net = await import("node:net");
+  const p = join(tmp(), "s.sock");
+  const srv = net.createServer().listen(p);
+  await new Promise((ok) => srv.on("listening", ok));
+  try {
+    assert.equal(socketOwnedByMe(p), true);
+    assert.equal(socketOwnedByMe(join(tmp(), "no.sock")), false);
+    const f = join(tmp(), "archivo"); writeFileSync(f, "x");
+    assert.equal(socketOwnedByMe(f), false);
+  } finally { srv.close(); }
+});

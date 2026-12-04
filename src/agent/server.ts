@@ -93,10 +93,10 @@ export async function startAgentServer(o: AgentServerOpts) {
       let b: { session_id?: unknown; prompt?: unknown };
       try { b = JSON.parse((await readBody(req)) ?? ""); } catch { return send(res, 400); }
       if (!b || typeof b.session_id !== "string" || typeof b.prompt !== "string") return send(res, 400);
-      const v = o.verified?.check(b.session_id, b.prompt, now()) ?? null;
-      if (!v) return send(res, 204);
-      log(`verificación ${v} en ${b.session_id.slice(0, 8)}`);
-      return send(res, 200, { verdict: v, context: verdictContext(v) });
+      const c = o.verified?.inspect(b.session_id, b.prompt, now()) ?? null;
+      if (!c) return send(res, 204);
+      log(`verificación ${c.verdict} en ${b.session_id.slice(0, 8)}`);
+      return send(res, 200, { verdict: c.verdict, context: verdictContext(c.verdict, c) });
     }
     const ev = await parseHook(req);
     if (!ev) return send(res, 400);

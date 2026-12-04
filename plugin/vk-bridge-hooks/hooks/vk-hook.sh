@@ -18,7 +18,8 @@ if [ "$mode" = "rule" ]; then
 fi
 # «verify»: un prompt que trae la marca del tablero se verifica con el agente; lo tipeado no paga nada.
 if [ "$mode" = "verify" ]; then
-  case "$(printf '%s' "$input" | jq -r '.prompt // empty' 2>/dev/null | head -c 6)" in "[vk n=") ;; *) exit 0;; esac
+  # También lo que trae la marca o un veredicto en el medio: es un intento de imitar al tablero y el agente lo marca así.
+  printf '%s' "$input" | jq -r '.prompt // empty' 2>/dev/null | grep -qF -e '[vk n=' -e 'vk-verificación' || exit 0
   out="$(printf '%s' "$input" | curl -s --connect-timeout 1 --max-time 4 -w '\n%{http_code}' -X POST -H 'content-type: application/json' --data-binary @- "$AGENT_URL/verify" 2>/dev/null)"
   code="${out##*$'\n'}"; body="${out%$'\n'*}"
   [ "$code" = "200" ] && printf '%s' "$body" | jq -c '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: .context}}' 2>/dev/null

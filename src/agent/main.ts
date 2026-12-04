@@ -22,7 +22,7 @@ import { importPast, markScheduled, fixProjects } from "./import-past.ts";
 import { LoopTracker } from "./loops.ts";
 const loops = new LoopTracker();
 import { execFile } from "node:child_process";
-import { handleEvent } from "../handler.ts";
+import { handleEvent, socketOwnedByMe } from "../handler.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken, agentPort } from "./config.ts";
 
 /** Arranque del agente de esta máquina: node src/agent/main.ts */
@@ -34,6 +34,7 @@ const state = State.load(join(dir, "state.json"), { resolveProjectName: (cwd) =>
 const deps: HandlerDeps = {
   state, resolveProjectName: (cwd) => resolveProjectName(cwd),
   branchOf: (cwd) => realGit(["rev-parse", "--abbrev-ref", "HEAD"], cwd) ?? undefined,
+  socketOk: socketOwnedByMe,
 };
 const pending = new PendingRegistry();
 const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));

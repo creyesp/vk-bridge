@@ -198,7 +198,7 @@ Lo que escribís en el tablero llega a la sesión por el canal entre sesiones de
 - **Al arrancar,** el plugin le explica a la sesión qué significa cada veredicto (`plugin/vk-bridge-hooks/hooks/rule.md`). Sin esa regla, el modelo no toma como aprobación ni un mensaje verificado.
 - La ventana es de 24 h desde la entrega (`VK_BRIDGE_VERIFY_TTL_HOURS`). El hook corre cuando la sesión toma el mensaje, no cuando llega: un mensaje que espera en la cola de una sesión ocupada sigue valiendo.
 
-No hay ningún secreto: el agente es el único que entrega y el único que verifica. Otra sesión no puede hacerse pasar por vos ni copiando la marca, ni con un mensaje que diga ser tuyo, ni escribiendo el veredicto dentro del texto. Lo que tipeás en la sesión no pasa por el agente. Si el agente está caído, el mensaje llega como antes, como de otra sesión.
+No hay ningún secreto: el agente es el único que entrega y el único que verifica, y guarda los números hasheados. Otro mensaje entre sesiones no puede hacerse pasar por vos ni copiando la marca, ni diciendo ser tuyo, ni escribiendo el veredicto dentro del texto (eso da NO CORRESPONDE). El veredicto válido dice hace cuánto mandaste el mensaje, para que una aprobación vieja no se aplique a otra cosa. Lo que no frena: un proceso de la máquina del centro que le hable directo al centro (ver Seguridad). Lo que tipeás en la sesión no pasa por el agente. Si el agente está caído, el mensaje llega como antes, como de otra sesión.
 
 Las sesiones que arrancaron antes de actualizar el plugin no tienen el hook nuevo: ven la marca sin veredicto y tratan el mensaje como antes. Se arreglan al reiniciarlas.
 
@@ -361,7 +361,8 @@ En el centro, además `uninstall-service hub` y `tailscale serve --https=443 off
   - «Saltar permisos» no se ofrece.
   - El agente vuelve a validar todo y lanza tmux sin shell, así que el mensaje nunca se interpreta como comando.
 - Un adjunto solo lo baja la máquina de su sesión, por 2 minutos.
-- Riesgo aceptado: un proceso de la propia máquina del centro podría hablarle directo a `127.0.0.1:13303` inventando el header de Tailscale.
+- Riesgo aceptado: un proceso de la propia máquina del centro podría hablarle directo a `127.0.0.1:13303` inventando el header de Tailscale. Con los mensajes verificados, lo que mande así llega a la sesión como VÁLIDA, como si lo hubieras escrito vos.
+- Un evento de hook solo puede cambiar el socket de mensajería de una sesión por uno que sea un socket del mismo usuario del agente: otro usuario de la máquina no puede desviar los mensajes del tablero.
 
 ## Límites
 
