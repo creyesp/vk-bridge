@@ -1,7 +1,7 @@
 // Única puerta de escritura del roadmap: el tablero (/api/roadmap) y las
 // máquinas (/agent/roadmap) llaman a applyOp con { op, ...args }.
 import type { RoadmapStore } from "./roadmap-store.ts";
-import { cleanName, cleanText, newId, type Product } from "./roadmap-model.ts";
+import { cleanName, cleanText, isDay, newId, type Objective, type Product } from "./roadmap-model.ts";
 
 export type OpRequest = { op: string; [k: string]: unknown };
 export type OpResult = { ok: true; [k: string]: unknown };
@@ -53,7 +53,45 @@ const productOps: Record<string, Handler> = {
   },
 };
 
-const HANDLERS: Record<string, Handler> = { ...productOps };
+const day = (v: unknown): string | null => {
+  if (v == null || v === "") return null;
+  if (!isDay(v)) throw new Error("fecha inválida (YYYY-MM-DD)");
+  return v;
+};
+const liveProduct = (e: Env, id: unknown) => need(e.s.product(String(id)), "ese producto");
+
+// ── Objetivos e ideas
+const objectiveOps: Record<string, Handler> = {
+  "objective.create": (a, e) => {
+    const p = liveProduct(e, a.productId);
+    const o: Objective = { id: newId(), productId: p.id, name: cleanName(a.name), desc: cleanText(a.desc, 2000) ?? "", targetDate: day(a.targetDate), archived: false, ideas: [], ...stamp(e) };
+    e.s.data.objectives.push(o);
+    return { objective: o };
+  },
+  "objective.update": (a, e) => {
+    const o = need(e.s.objective(String(a.id)), "ese objetivo");
+    if (has(a, "name")) o.name = cleanName(a.name);
+    if (has(a, "desc")) o.desc = cleanText(a.desc, 2000) ?? "";
+    if (has(a, "targetDate")) o.targetDate = day(a.targetDate);
+    touch(o, e);
+    return { objective: o };
+  },
+  "objective.archive": (a, e) => {
+    const o = need(e.s.objective(String(a.id)), "ese objetivo");
+    o.archived = a.archived !== false;
+    touch(o, e);
+    return { objective: o };
+  },
+  "objective.addIdea": (a, e) => {
+    const o = need(e.s.objective(String(a.id)), "ese objetivo");
+    const idea = { id: newId(), text: cleanName(a.text, 200), createdAt: e.now };
+    o.ideas.push(idea);
+    touch(o, e);
+    return { idea };
+  },
+};
+
+const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps };
 
 export function applyOp(store: RoadmapStore, req: OpRequest, actor: string, now: Date, ctx: OpContext = { hasWorkspace: () => true }): OpResult {
   const h = HANDLERS[String(req?.op)];

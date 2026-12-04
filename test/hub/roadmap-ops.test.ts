@@ -46,3 +46,26 @@ test("archivar y restaurar un producto; id inexistente es NotFound", () => {
   assert.equal((op(s, { op: "product.archive", id: pr.id, archived: false }).product as any).archived, false);
   assert.throws(() => op(s, { op: "product.update", id: "zz", name: "x" }), NotFound);
 });
+
+// ── Task 4: objetivos e ideas
+test("objetivo con fecha o siempre activo; una fecha inválida tira", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  const o1 = op(s, { op: "objective.create", productId: pr.id, name: "Cobrar antes del fin de la prueba", targetDate: "2027-02-23" }).objective as any;
+  const o2 = op(s, { op: "objective.create", productId: pr.id, name: "Demanda orgánica" }).objective as any;
+  assert.equal(o1.targetDate, "2027-02-23");
+  assert.equal(o2.targetDate, null);
+  assert.throws(() => op(s, { op: "objective.create", productId: pr.id, name: "x", targetDate: "23/02" }), /fecha/);
+  assert.throws(() => op(s, { op: "objective.create", productId: "zz", name: "x" }), NotFound);
+  assert.equal((op(s, { op: "objective.update", id: o1.id, targetDate: null }).objective as any).targetDate, null);
+  assert.equal((op(s, { op: "objective.archive", id: o2.id }).objective as any).archived, true);
+});
+
+test("sumar ideas: texto obligatorio y cortado a 200", () => {
+  const { s } = fresh();
+  const o = op(s, { op: "objective.create", productId: product(s).id, name: "O" }).objective as any;
+  assert.throws(() => op(s, { op: "objective.addIdea", id: o.id, text: " " }), /falta/);
+  const idea = op(s, { op: "objective.addIdea", id: o.id, text: "x".repeat(300) }).idea as any;
+  assert.equal(idea.text.length, 200);
+  assert.equal(s.objective(o.id)?.ideas.length, 1);
+});
