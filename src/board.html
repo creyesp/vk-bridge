@@ -479,6 +479,7 @@
   .browse .brow .use { visibility: hidden; padding: 2px 8px; font-size: 12px; } .browse .brow:hover .use { visibility: visible; }
   .browse .bmsg { padding: 10px; color: var(--muted); }
   #newBtn { margin-left: 8px; }
+  .rmpick{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);margin-top:6px}.rmpick select{font:inherit;font-size:12.5px;padding:3px 6px;border:1px solid var(--line);border-radius:7px;background:var(--chip);color:var(--ink);max-width:260px}
 </style>
 </head>
 <body>
@@ -538,6 +539,8 @@ import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { mountRoadmap } from "/web/roadmap-ui.js";
+import { makeEditor } from "/web/roadmap-edit.js";
+import { initiativesForSession } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
 import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
@@ -609,8 +612,31 @@ async function post(path, body) {
 }
 
 // Pestaña Roadmap: el módulo dibuja; acá solo le pasamos lo del tablero.
-const roadmap = mountRoadmap({ el, post, ago, ws: () => state.ws, active: () => state.view === "roadmap", render: () => render(false),
-  sessionTitle: (machine, sessionId) => { const c = everyCard().find((x) => x.machine === machine && x.sessionId === sessionId); return c ? cleanTitle(c.title) : null; } });
+const rmCtx = { el, post, ago, ws: () => state.ws, active: () => state.view === "roadmap", render: (force) => render(!!force),
+  loaded: () => { if (state.sel) renderDrawer(true); },
+  sessionTitle: (machine, sessionId) => { const c = everyCard().find((x) => x.machine === machine && x.sessionId === sessionId); return c ? cleanTitle(c.title) : null; } };
+const roadmap = mountRoadmap(rmCtx);
+rmCtx.editor = makeEditor(roadmap, rmCtx);
+/** «Iniciativa» en el panel de la sesión: las iniciativas del producto de su proyecto. */
+function roadmapPick(c) {
+  roadmap.load();
+  const D = roadmap.ui.data;
+  if (!D) return "";
+  const inis = initiativesForSession(D.products, D.initiatives, c.project, state.ws);
+  if (!inis.length) return "";
+  const same = (s) => s.machine === c.machine && s.sessionId === c.sessionId;
+  const cur = D.initiatives.find((i) => i.sessions.some(same));
+  const sel = el("select");
+  for (const [v, l] of [["", "Sin iniciativa"], ...inis.map((i) => [i.id, i.name])]) { const o = el("option", null, l); o.value = v; sel.append(o); }
+  sel.value = cur?.id ?? "";
+  sel.onchange = async () => {
+    const sessions = [{ machine: c.machine, sessionId: c.sessionId }];
+    const r = sel.value ? await roadmap.op({ op: "session.link", initiativeId: sel.value, sessions }) : cur ? await roadmap.op({ op: "session.unlink", initiativeId: cur.id, sessions }) : {};
+    if (!r) alert(roadmap.ui.err);
+  };
+  const lab = el("label", "rmpick"); lab.append(el("span", null, "Iniciativa"), sel);
+  return lab;
+}
 
 /** Lo que dice el pie de la tarjeta: qué pasa ahora con la sesión. */
 function statusOf(c) {
@@ -2009,6 +2035,7 @@ function renderDrawer(keepComposer) {
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
   pj.append(...meta.childNodes);
+  hwrap.append(roadmapPick(c));
   // Las acciones (marcar, coordinadora, prioridad) en una sola fila.
   const acts = el("div", "dacts"); acts.append(manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
   hwrap.append(acts);
@@ -2159,6 +2186,7 @@ function render(force) {
   $("#filters").style.display = state.view === "home" || state.view === "sched" || state.view === "roadmap" ? "none" : "";
   // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
+  if (!force && state.view === "roadmap" && (document.activeElement?.closest?.(".rm-form") || document.body.classList.contains("rm-dragging"))) { renderDrawer(true); return; }
   const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);

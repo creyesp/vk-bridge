@@ -108,3 +108,24 @@ export function suggestClose(initiative, tasks) {
   if (!open.length) return true;
   return initiative.horizon !== "now" && pct(initiative, tasks) >= 90;
 }
+
+/** «Espera a» partido para el formulario: a quién (nadie, César, persona, tercero, frente) y su nombre. */
+export function whoParts(who) {
+  if (!who) return { kind: "none", name: "" };
+  if (who === "person:cesar") return { kind: "cesar", name: "" };
+  const k = who.indexOf(":");
+  return { kind: who.slice(0, k), name: who.slice(k + 1) };
+}
+/** Lo inverso: arma el `who` desde el formulario; sin nombre (salvo César) no espera a nadie. */
+export function whoFrom(kind, name) {
+  if (kind === "cesar") return "person:cesar";
+  const n = String(name ?? "").trim();
+  return kind === "none" || !n ? null : `${kind}:${n}`;
+}
+
+/** Iniciativas que ofrece el panel de una sesión: las del producto de su proyecto, o las del primero del workspace. */
+export function initiativesForSession(products, initiatives, project, workspace) {
+  const live = products.filter((p) => !p.archived && p.workspace === workspace);
+  const p = live.find((x) => x.projects.includes(project)) ?? live[0];
+  return p ? initiatives.filter((i) => i.productId === p.id && !i.archived) : [];
+}

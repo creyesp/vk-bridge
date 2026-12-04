@@ -97,3 +97,12 @@ test("el centro sirve /web/roadmap-ui.js, la vista de la pestaña", async () => 
     assert.match(await r.text(), /export function mountRoadmap/);
   } finally { await h.s.close(); }
 });
+
+test("el centro sirve /web/roadmap-edit.js, la edición de la pestaña", async () => {
+  const h = await boot();
+  try {
+    const r = await h.board("/web/roadmap-edit.js");
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), /export function makeEditor/);
+  } finally { await h.s.close(); }
+});

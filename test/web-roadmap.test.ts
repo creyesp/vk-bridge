@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose } from "../src/web/roadmap.js";
+import { pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose, whoParts, whoFrom, initiativesForSession } from "../src/web/roadmap.js";
 
 const T = (id: string, status: string, extra: object = {}): any => ({ id, initiativeId: "i1", status, archived: false, createdAt: "2026-11-01T10:00:00Z", closedAt: null, targetDate: null, waitingOn: null, ...extra });
 const I = (extra: object = {}): any => ({ id: "i1", kind: "project", horizon: "now", archived: false, objectiveId: null, front: null, order: 0, waitingOn: null, ...extra });
@@ -77,4 +77,33 @@ test("trayFor, frontLabel, daysLeft, milestoneState y suggestClose", () => {
   assert.equal(suggestClose(I({ horizon: "now" }), [T("a", "done"), T("b", "todo")]), false);
   assert.equal(suggestClose(I({ horizon: "next" }), [...Array.from({ length: 9 }, (_, k) => T("d" + k, "done")), T("x", "todo")]), true);
   assert.equal(suggestClose(I({ kind: "continuous", horizon: "later" }), []), false);
+});
+
+test("whoParts y whoFrom: «espera a» ida y vuelta desde el formulario", () => {
+  assert.deepEqual(whoParts(null), { kind: "none", name: "" });
+  assert.deepEqual(whoParts("person:cesar"), { kind: "cesar", name: "" });
+  assert.deepEqual(whoParts("person:Ana"), { kind: "person", name: "Ana" });
+  assert.deepEqual(whoParts("external:Tailscale"), { kind: "external", name: "Tailscale" });
+  assert.deepEqual(whoParts("front:Centro"), { kind: "front", name: "Centro" });
+  assert.equal(whoFrom("none", "x"), null);
+  assert.equal(whoFrom("cesar", ""), "person:cesar");
+  assert.equal(whoFrom("external", "  Meta  "), "external:Meta");
+  assert.equal(whoFrom("person", "   "), null); // sin nombre no hay a quién esperar
+});
+
+test("initiativesForSession: las del producto del proyecto de la sesión, o del primero del workspace", () => {
+  const products = [
+    { id: "p1", workspace: "main", projects: ["vk-bridge"], archived: false },
+    { id: "p2", workspace: "main", projects: ["wildfi-os"], archived: false },
+    { id: "p3", workspace: "otro", projects: ["x"], archived: false },
+  ];
+  const inis = [
+    { id: "a", productId: "p1", archived: false, horizon: "now" },
+    { id: "b", productId: "p2", archived: false, horizon: "next" },
+    { id: "c", productId: "p2", archived: true, horizon: "now" },
+    { id: "d", productId: "p2", archived: false, horizon: "done" },
+  ];
+  assert.deepEqual(initiativesForSession(products, inis, "wildfi-os", "main").map((i) => i.id), ["b", "d"]);
+  assert.deepEqual(initiativesForSession(products, inis, "sin-producto", "main").map((i) => i.id), ["a"]);
+  assert.deepEqual(initiativesForSession(products, inis, "vk-bridge", "vacío"), []);
 });

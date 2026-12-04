@@ -78,6 +78,11 @@ const CSS = `
 .rm-btn{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:7px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer}
 .rm-btn.pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .rm-err{color:var(--error);font-size:12.5px}
+.rm-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.rm-inline{display:inline-flex;gap:6px;align-items:flex-start;flex-wrap:wrap}
+.rm-inline .rm-form{flex-basis:100%;min-width:280px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.rm-form select{font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:7px;background:var(--chip);color:var(--ink)}
+.rm-checks{display:grid;gap:3px;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:7px;padding:6px}.rm-check{display:flex!important;gap:6px;align-items:center;color:var(--ink)!important;font-size:12.5px!important}
+.rm-who{display:flex;gap:6px}.rm-who input{flex:1}.rm-edit{padding:4px 0 10px 16px;border-bottom:1px solid var(--line)}.rm-new{display:flex;flex-direction:column;justify-content:center;border-style:dashed}
 .rm-tray{border:1px dashed var(--line);border-radius:10px;padding:8px 12px;font-size:13px;display:flex;gap:10px;align-items:center}
 `;
 const FRONT_COLORS = ["#7a52c7", "#2f8a6a", "#c27a1a", "#2f6fe4", "#b2457a", "#5a7a2f"];
@@ -100,20 +105,21 @@ export function mountRoadmap(ctx) {
   const ls = (k, d) => localStorage.getItem(`vkb:rm-${k}`) ?? d;
   const set = (k, v) => localStorage.setItem(`vkb:rm-${k}`, v);
   const ui = { data: null, key: "", at: 0, loading: false, err: "", PX: +ls("px", "6.4"), fold: new Set(JSON.parse(ls("fold", "[]"))), att: ls("att", "waiting"), attFold: ls("attFold", "0") === "1",
-    panel: null, front: "", showAll: false, scrollTo: null };
-  const rerender = () => { if (ctx.active()) ctx.render(); };
+    panel: null, edit: null, front: "", showAll: false, scrollTo: null };
+  const rerender = (force = false) => { if (ctx.active()) ctx.render(force); };
 
   function load(force = false) {
     const key = ctx.ws();
     if (ui.loading || (!force && ui.key === key && Date.now() - ui.at < 30_000)) return;
     ui.loading = true;
     fetch(`/api/roadmap?workspace=${encodeURIComponent(key)}`).then((r) => r.json()).then((d) => { ui.data = d; ui.key = key; ui.at = Date.now(); })
-      .catch(() => { ui.data = null; }).finally(() => { ui.loading = false; rerender(); });
+      .catch(() => { ui.data = null; ui.key = key; ui.at = Date.now(); }) // un fallo también espera: el panel de la sesión no reintenta sin fin
+      .finally(() => { ui.loading = false; rerender(force); ctx.loaded?.(); });
   }
   /** Toda escritura pasa por acá: manda la operación y recarga. Devuelve el resultado o null si falló. */
   async function op(body) {
     const r = await post("/api/roadmap", body);
-    if (r.status !== 200) { ui.err = r.data?.reason || `No se pudo guardar (${r.status})`; rerender(); return null; }
+    if (r.status !== 200) { ui.err = r.data?.reason || `No se pudo guardar (${r.status})`; rerender(true); return null; }
     ui.err = ""; ui.at = 0; load(true);
     return r.data;
   }
@@ -130,9 +136,9 @@ export function mountRoadmap(ctx) {
     let pid = ls(`product:${ctx.ws()}`, "");
     if (!products.some((p) => p.id === pid)) pid = products[0]?.id ?? "";
     const tabs = h("div", "rm-tabs", ...products.map((p) => btn(p.name, p.id === pid ? "on" : "", () => { set(`product:${ctx.ws()}`, p.id); ui.front = ""; rerender(); })));
-    tabs.append(ctx.editor?.productButton?.() ?? "");
-    box.append(tabs);
     const p = products.find((x) => x.id === pid);
+    tabs.append(ctx.editor?.productButton?.(p) ?? "");
+    box.append(tabs);
     if (!p) { box.append(el("div", "rm-empty", "Este workspace no tiene productos en el roadmap. Creá uno con «+ Producto».")); return box; }
     const pick = (list) => list.filter((x) => x.productId === p.id && !x.archived);
     const view = { p, objectives: pick(D.objectives), initiatives: pick(D.initiatives), tasks: pick(D.tasks), milestones: pick(D.milestones), tray: D.tray, today: todayDay() };
@@ -218,7 +224,7 @@ export function mountRoadmap(ctx) {
       const ideas = el("div", "rm-ideas"); ideas.append(el("b", null, "Ideas · todavía no son iniciativas"));
       for (const x of o.ideas) { const d = el("div"); d.append(el("span", null, x.text), btn("Pasar a iniciativa", "rm-lnk", () => op({ op: "objective.promoteIdea", id: o.id, ideaId: x.id }))); ideas.append(d); }
       if (!o.ideas.length) ideas.append(el("div", "rm-sub", "Sin ideas cargadas"));
-      ob.append(ideas, ctx.editor?.objectiveActions?.(o) ?? "");
+      ob.append(ideas, ctx.editor?.objectiveActions?.(view, o) ?? "");
       box.append(ob);
     }
     const loose = timelineGroups(view.objectives, view.initiatives, ui.front).find((g) => !g.objective)?.initiatives ?? [];
@@ -248,7 +254,7 @@ export function mountRoadmap(ctx) {
     const zm = el("div", "rm-zm");
     for (const [l, v] of ZOOM) zm.append(btn(l, Math.abs(PX - v) < 0.01 ? "on" : "", () => zoom(v, null)));
     zm.append(btn("Hoy", "", () => { const gw = document.querySelector(".rm-gw"); gw?.scrollTo({ left: X(view.today) - gw.clientWidth / 2, behavior: "smooth" }); }));
-    head.append(zm, el("span", null, `Por objetivo · zoom con ⌘ + rueda`));
+    head.append(zm, h("span", null, "Por objetivo · zoom con ⌘ + rueda ", ctx.editor?.milestoneCreate?.(view, null) ?? ""));
     labs.append(head);
     // Meses, semanas, hitos y hoy.
     for (let d = START; d < END; d = addDays(d.slice(0, 7) + "-28", 7).slice(0, 7) + "-01") {
@@ -346,18 +352,22 @@ export function mountRoadmap(ctx) {
       const col = el("div", "rm-col");
       col.append(h("h3", null, el("span", "rm-hz", HZ[hz]), el("span", null, String(cols[hz].length))));
       for (const i of cols[hz]) col.append(card(view, i));
+      col.append(ctx.editor?.initiativeCreate?.(view, hz) ?? "");
       if (hz === "later") { const ic = ideasCard(view); if (ic) col.append(ic); }
       // Arrastrar una tarjeta a otra columna la mueve de horizonte.
       col.ondragover = (e) => { e.preventDefault(); col.classList.add("drop"); };
       col.ondragleave = () => col.classList.remove("drop");
-      col.ondrop = (e) => { e.preventDefault(); col.classList.remove("drop"); const id = e.dataTransfer.getData("text/rm-ini"); if (id) op({ op: "initiative.move", id, horizon: hz }); };
+      col.ondrop = (e) => { e.preventDefault(); col.classList.remove("drop"); document.body.classList.remove("rm-dragging"); const id = e.dataTransfer.getData("text/rm-ini"); if (id) op({ op: "initiative.move", id, horizon: hz }); };
       box.append(col);
     }
     return box;
   }
   function card(view, i) {
     const c = el("div", `rm-card ${notStarted(i, view.tasks) ? "ghost" : ""}`); c.style.setProperty("--pc", view.color(i.front));
-    c.draggable = true; c.ondragstart = (e) => e.dataTransfer.setData("text/rm-ini", i.id);
+    c.draggable = true;
+    // Mientras se arrastra, el tablero no redibuja (reemplazaría la tarjeta y cortaría el arrastre).
+    c.ondragstart = (e) => { e.dataTransfer.setData("text/rm-ini", i.id); document.body.classList.add("rm-dragging"); };
+    c.ondragend = () => document.body.classList.remove("rm-dragging");
     c.onclick = () => { ui.panel = { kind: "initiative", id: i.id }; rerender(); };
     c.append(h("h4", null, el("span", null, i.name), frontTag(view, i.front)));
     const ts = view.tasks.filter((t) => t.initiativeId === i.id), open = ts.filter((t) => !["done", "cancelled"].includes(t.status)), planned = open.filter((t) => t.status === "todo").length;
@@ -400,7 +410,7 @@ export function mountRoadmap(ctx) {
   /* ---------- Panel lateral ---------- */
   function panel(view) {
     const pnl = el("div", "rm-panel");
-    pnl.append(btn("×", "x", () => { ui.panel = null; rerender(); }));
+    pnl.append(btn("×", "x", () => { ui.panel = null; ui.edit = null; rerender(true); }));
     const P = ui.panel;
     if (P.kind === "attention") {
       const A = attention(view.tasks, view.initiatives)[P.tab];
@@ -414,6 +424,8 @@ export function mountRoadmap(ctx) {
       return pnl;
     }
     if (P.kind === "tray") return ctx.editor?.trayPanel?.(view, pnl) ?? pnl;
+    if (P.kind === "product") return ctx.editor?.productPanel?.(view, pnl) ?? pnl;
+    if (P.kind === "milestone") return ctx.editor?.milestonePanel?.(view, pnl) ?? pnl;
     const i = view.initiatives.find((x) => x.id === P.id);
     if (!i) { ui.panel = null; return pnl; }
     pnl.append(el("h2", null, i.name));
@@ -432,18 +444,21 @@ export function mountRoadmap(ctx) {
     for (const t of ts) {
       const row = el("div", "rm-tk");
       row.append(el("i", `rm-st ${t.status}`), h("span", "t", t.title, t.note ? el("div", "note", t.note) : "", el("div", "note", [STATUS_LABELS[t.status], t.targetDate ? `para el ${fmt(t.targetDate)}` : "", t.source.kind !== "manual" ? t.source.kind : "", t.locked.length ? `🔒 ${t.locked.length}` : ""].filter(Boolean).join(" · "))), waitChip(t.waitingOn));
-      if (ctx.editor?.taskEdit) { row.style.cursor = "pointer"; row.onclick = () => ctx.editor.taskEdit(view, t, row); }
+      if (ctx.editor) { row.style.cursor = "pointer"; row.onclick = () => ctx.editor.toggle(`task:${t.id}`); }
       if (P.task === t.id) row.style.background = "var(--hover)";
-      pnl.append(row);
+      pnl.append(row, ctx.editor?.taskForm?.(view, t) ?? "");
     }
     pnl.append(ctx.editor?.taskCreate?.(view, i) ?? "");
     const ms = view.milestones.filter((m) => m.initiativeId === i.id);
-    if (ms.length) { pnl.append(el("h3", null, "Hitos")); for (const m of ms) pnl.append(el("div", "rm-tk", `◆ ${fmt(m.date)} · ${m.name} · ${MS[milestoneState(m, view.today)]}`)); }
+    pnl.append(el("h3", null, `Hitos · ${ms.length}`));
+    for (const m of ms) { const r = el("div", "rm-tk", `◆ ${fmt(m.date)} · ${m.name} · ${MS[milestoneState(m, view.today)]}`); if (ctx.editor) { r.style.cursor = "pointer"; r.onclick = () => ctx.editor.milestoneEdit(view, m); } pnl.append(r); }
+    pnl.append(ctx.editor?.milestoneCreate?.(view, i.id) ?? "");
     pnl.append(el("h3", null, `Sesiones · ${i.sessions.length}`));
     for (const s of i.sessions) {
       const row = el("div", "rm-tk"); row.append(el("span", "t", ctx.sessionTitle(s.machine, s.sessionId) ?? `${s.machine} · ${s.sessionId.slice(0, 8)}`));
       row.append(ctx.editor?.unlinkButton?.(i, s) ?? ""); pnl.append(row);
     }
+    pnl.append(ctx.editor?.linkSessions?.(view, i) ?? "");
     return pnl;
   }
 
