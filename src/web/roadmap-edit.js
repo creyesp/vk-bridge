@@ -1,6 +1,6 @@
 // Edición del roadmap desde el tablero: formularios y acciones. Cada acción es una operación de /api/roadmap.
 // Lo que decide algo (cómo se arma «espera a», qué iniciativas ofrece una sesión) está en roadmap.js, con tests.
-import { whoParts, whoFrom, trayFor } from "/web/roadmap.js";
+import { whoParts, whoFrom, trayFor, changedOnly } from "/web/roadmap.js";
 
 const TASK_TYPES = { feature: "Funcionalidad", improvement: "Mejora", fix: "Arreglo", refactor: "Refactor", chore: "Mantenimiento", docs: "Documentación" };
 const KINDS = { project: "Proyecto", continuous: "Continua" };
@@ -13,7 +13,7 @@ export function makeEditor(rm, ctx) {
   const { el } = ctx;
   const { op, ui, h, btn, HZ, STATUS_LABELS, rerender } = rm;
   const isOpen = (key) => ui.edit === key;
-  const toggle = (key) => { ui.edit = ui.edit === key ? null : key; rerender(true); };
+  const toggle = (key) => { ui.edit = ui.edit === key ? null : key; ui.focusNext = !!ui.edit; rerender(true); };
   const close = () => { ui.edit = null; };
 
   /* ---------- Formulario genérico ---------- */
@@ -32,7 +32,9 @@ export function makeEditor(rm, ctx) {
         const lab = el("label", "rm-check"); lab.append(c, el("span", null, l)); box.append(lab);
       }
       if (!f.options.length) box.append(el("span", "rm-sub", "No hay nada para elegir."));
-      return [box, () => boxes.filter((c) => c.checked).map((c) => c.value)];
+      // Lo que ya estaba y la lista no ofrece (una tarea cerrada, una iniciativa) se conserva.
+      const hidden = (f.value ?? []).filter((v) => !f.options.some(([o]) => o === v));
+      return [box, () => [...hidden, ...boxes.filter((c) => c.checked).map((c) => c.value)]];
     }
     if (f.type === "who") {
       const cur = whoParts(f.value);
@@ -46,24 +48,30 @@ export function makeEditor(rm, ctx) {
     const i = el("input"); i.type = f.type ?? "text"; i.value = f.value ?? ""; if (f.placeholder) i.placeholder = f.placeholder;
     return [i, () => i.value];
   }
-  /** Un formulario: `submit(valores)` devuelve el resultado de la operación (null si falló, y el formulario queda abierto). */
+  /**
+   * Un formulario: `submit(valores, cambiados)` devuelve el resultado de la operación (null si falló, y el formulario queda abierto).
+   * `cambiados` trae solo lo que la persona tocó: una edición manda eso y nada más, así no revierte ni bloquea lo que cambió otro.
+   */
   function form(fields, label, submit, extra) {
     const f = el("form", "rm-form"), getters = {};
     for (const x of fields) {
       const [c, get] = control(x); getters[x.k] = get;
       const lab = el("label"); lab.append(el("span", null, x.label), c); f.append(lab);
     }
+    const read = () => Object.fromEntries(Object.entries(getters).map(([k, g]) => [k, g()]));
+    const initial = read();
     const ok = el("button", "rm-btn pri", label); ok.type = "submit";
     const row = h("div", "rm-row", ok, btn("Cancelar", "rm-btn", () => { close(); rerender(true); }), extra ?? "");
     f.append(row);
     f.onsubmit = async (e) => {
       e.preventDefault(); ok.disabled = true;
-      const v = Object.fromEntries(Object.entries(getters).map(([k, g]) => [k, g()]));
-      const r = await submit(v);
+      const v = read();
+      const r = await submit(v, changedOnly(initial, v));
       ok.disabled = false;
       if (r) { close(); document.activeElement?.blur?.(); }
     };
-    setTimeout(() => f.querySelector("input,textarea,select")?.focus(), 0);
+    // Foco solo al abrirlo, no en cada redibujo.
+    if (ui.focusNext) { ui.focusNext = false; setTimeout(() => f.querySelector("input,textarea,select")?.focus(), 0); }
     return f;
   }
   const opts = (pairs, none) => [...(none ? [["", none]] : []), ...pairs];
@@ -108,7 +116,7 @@ export function makeEditor(rm, ctx) {
     pnl.append(form([
       { k: "name", label: "Nombre", value: p.name },
       { k: "projects", label: "Proyectos de vk (separados por coma) · deciden a qué bandeja va cada sesión", value: p.projects.join(", ") },
-    ], "Guardar", (v) => op({ op: "product.update", id: p.id, name: v.name, projects: list(v.projects) })));
+    ], "Guardar", (_, c) => op({ op: "product.update", id: p.id, ...("name" in c ? { name: c.name } : {}), ...("projects" in c ? { projects: list(c.projects) } : {}) })));
     pnl.append(el("h3", null, "Frentes"));
     for (const f of p.fronts) {
       const n = view.initiatives.filter((i) => i.front === f).length + view.tasks.filter((t) => t.front === f).length;
@@ -138,7 +146,7 @@ export function makeEditor(rm, ctx) {
     const box = el("div");
     box.append(h("div", "rm-row", btn("Editar", "rm-btn", () => toggle(`objective:${o.id}`)), btn("+ Idea", "rm-btn", () => toggle(`idea:${o.id}`)),
       btn("+ Iniciativa", "rm-btn", () => toggle(`ini-ob:${o.id}`)), btn("Archivar", "rm-btn", confirmDo(`¿Archivar el objetivo «${o.name}»?`, { op: "objective.archive", id: o.id }))));
-    if (isOpen(`objective:${o.id}`)) box.append(form(objectiveFields(o), "Guardar", (v) => op({ op: "objective.update", id: o.id, name: v.name, desc: v.desc, targetDate: day(v.targetDate) })));
+    if (isOpen(`objective:${o.id}`)) box.append(form(objectiveFields(o), "Guardar", (_, c) => op({ op: "objective.update", id: o.id, ...c, ...("targetDate" in c ? { targetDate: day(c.targetDate) } : {}) })));
     if (isOpen(`idea:${o.id}`)) box.append(form([{ k: "text", label: "Idea" }], "Sumar idea", (v) => op({ op: "objective.addIdea", id: o.id, text: v.text })));
     if (isOpen(`ini-ob:${o.id}`)) box.append(initiativeNewForm(view, { objectiveId: o.id }));
     return box;
@@ -177,8 +185,7 @@ export function makeEditor(rm, ctx) {
       { k: "targetDate", label: "Fecha objetivo", type: "date", value: i.targetDate ?? "" },
       { k: "waitingOn", label: "Espera a", type: "who", value: i.waitingOn?.who },
       { k: "blockedBy", label: "Bloqueada por", type: "checks", value: i.blockedBy, options: view.initiatives.filter((x) => x.id !== i.id && x.horizon !== "done").map((x) => [x.id, x.name]) },
-    ], "Guardar", (v) => op({ op: "initiative.update", id: i.id, name: v.name, desc: v.desc, front: v.front || null, objectiveId: v.objectiveId || null, kind: v.kind,
-      targetDate: day(v.targetDate), waitingOn: v.waitingOn ? { who: v.waitingOn } : null, blockedBy: v.blockedBy })));
+    ], "Guardar", (_, c) => op({ op: "initiative.update", id: i.id, ...iniBody(c) })));
     return box;
   }
   function metricForm(i) {
@@ -205,8 +212,11 @@ export function makeEditor(rm, ctx) {
     { k: "blockedBy", label: "Bloqueada por", type: "checks", value: t?.blockedBy ?? [],
       options: view.tasks.filter((x) => x.id !== t?.id && !["done", "cancelled"].includes(x.status)).map((x) => [x.id, x.title]) },
   ];
-  const taskBody = (v) => ({ title: v.title, status: v.status, type: v.type || null, initiativeId: v.initiativeId || null, front: v.front || null,
-    targetDate: day(v.targetDate), note: v.note, waitingOn: v.waitingOn ? { who: v.waitingOn } : null, blockedBy: v.blockedBy });
+  // Traduce los valores del formulario a la operación; con un objeto parcial (solo lo cambiado) traduce solo eso.
+  const pick = (v, map) => Object.fromEntries(Object.entries(map).filter(([k]) => k in v).map(([k, f]) => [k, f(v[k])]));
+  const same = (x) => x, orNull = (x) => x || null, who = (x) => (x ? { who: x } : null);
+  const taskBody = (v) => pick(v, { title: same, status: same, type: orNull, initiativeId: orNull, front: orNull, targetDate: day, note: same, waitingOn: who, blockedBy: same });
+  const iniBody = (v) => pick(v, { name: same, desc: same, front: orNull, objectiveId: orNull, kind: same, targetDate: day, waitingOn: who, blockedBy: same });
   function taskForm(view, t) {
     if (!isOpen(`task:${t.id}`)) return "";
     const box = el("div", "rm-edit");
@@ -215,7 +225,7 @@ export function makeEditor(rm, ctx) {
       for (const k of t.locked) lk.append(btn(`${LOCK_LABELS[k] ?? k} · Desbloquear`, "rm-lnk", () => op({ op: "task.update", id: t.id, unlock: [k] })));
       box.append(lk);
     }
-    box.append(form(taskFields(view, t), "Guardar", (v) => op({ op: "task.update", id: t.id, ...taskBody(v) }),
+    box.append(form(taskFields(view, t), "Guardar", (_, c) => op({ op: "task.update", id: t.id, ...taskBody(c) }),
       btn("Archivar", "rm-btn", confirmDo(`¿Archivar «${t.title}»?`, { op: "task.archive", id: t.id }))));
     return box;
   }
@@ -235,7 +245,7 @@ export function makeEditor(rm, ctx) {
     { k: "initiativeId", label: "Iniciativa", type: "select", value: m?.initiativeId ?? "", options: opts(view.initiatives.map((i) => [i.id, i.name]), "De todo el producto") },
     { k: "note", label: "Nota", value: m?.note ?? "" },
   ];
-  const msBody = (v) => ({ name: v.name, date: v.date, status: v.status, initiativeId: v.initiativeId || null, note: v.note });
+  const msBody = (v) => pick(v, { name: same, date: same, status: same, initiativeId: orNull, note: same });
   function milestoneCreate(view, initiativeId) {
     const key = `ms-new:${initiativeId ?? ""}`;
     const box = el("span", "rm-inline");
@@ -248,7 +258,7 @@ export function makeEditor(rm, ctx) {
     const m = view.milestones.find((x) => x.id === ui.panel.id);
     if (!m) { ui.panel = null; return pnl; }
     pnl.append(el("h2", null, `◆ ${m.name}`));
-    pnl.append(form(milestoneFields(view, m), "Guardar", (v) => op({ op: "milestone.update", id: m.id, ...msBody(v) }),
+    pnl.append(form(milestoneFields(view, m), "Guardar", (_, c) => op({ op: "milestone.update", id: m.id, ...msBody(c) }),
       btn("Archivar", "rm-btn", confirmDo(`¿Archivar el hito «${m.name}»?`, { op: "milestone.archive", id: m.id }))));
     return pnl;
   }

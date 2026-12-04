@@ -1,6 +1,6 @@
 // Pestaña «Roadmap» del tablero: solo dibuja. Lo que decide qué mostrar está en roadmap.js (con tests).
 // Todo texto que viene del roadmap se escribe con textContent, nunca como HTML.
-import { pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose } from "/web/roadmap.js";
+import { createLoader, pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose } from "/web/roadmap.js";
 
 const CSS = `
 .rm{display:flex;flex-direction:column;gap:14px;padding:4px 2px 40px}
@@ -104,23 +104,21 @@ export function mountRoadmap(ctx) {
   if (!document.getElementById("rm-css")) { const s = document.createElement("style"); s.id = "rm-css"; s.textContent = CSS; document.head.append(s); }
   const ls = (k, d) => localStorage.getItem(`vkb:rm-${k}`) ?? d;
   const set = (k, v) => localStorage.setItem(`vkb:rm-${k}`, v);
-  const ui = { data: null, key: "", at: 0, loading: false, err: "", PX: +ls("px", "6.4"), fold: new Set(JSON.parse(ls("fold", "[]"))), att: ls("att", "waiting"), attFold: ls("attFold", "0") === "1",
+  const ui = { data: null, err: "", scrollLeft: null, panelTop: 0, closedOpen: false, focusNext: false, PX: +ls("px", "6.4"), fold: new Set(JSON.parse(ls("fold", "[]"))), att: ls("att", "waiting"), attFold: ls("attFold", "0") === "1",
     panel: null, edit: null, front: "", showAll: false, scrollTo: null };
   const rerender = (force = false) => { if (ctx.active()) ctx.render(force); };
 
-  function load(force = false) {
-    const key = ctx.ws();
-    if (ui.loading || (!force && ui.key === key && Date.now() - ui.at < 30_000)) return;
-    ui.loading = true;
-    fetch(`/api/roadmap?workspace=${encodeURIComponent(key)}`).then((r) => r.json()).then((d) => { ui.data = d; ui.key = key; ui.at = Date.now(); })
-      .catch(() => { ui.data = null; ui.key = key; ui.at = Date.now(); }) // un fallo también espera: el panel de la sesión no reintenta sin fin
-      .finally(() => { ui.loading = false; rerender(force); ctx.loaded?.(); });
-  }
+  // La carga (caché, pedidos en fila, workspace) la decide createLoader, en roadmap.js con tests.
+  const loader = createLoader({
+    fetchJson: (key) => fetch(`/api/roadmap?workspace=${encodeURIComponent(key)}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }),
+    onDone: (force) => { ui.data = loader.current(ctx.ws()); rerender(force); ctx.loaded?.(); },
+  });
+  function load(force = false) { ui.data = loader.current(ctx.ws()); loader.load(ctx.ws(), force); }
   /** Toda escritura pasa por acá: manda la operación y recarga. Devuelve el resultado o null si falló. */
   async function op(body) {
     const r = await post("/api/roadmap", body);
     if (r.status !== 200) { ui.err = r.data?.reason || `No se pudo guardar (${r.status})`; rerender(true); return null; }
-    ui.err = ""; ui.at = 0; load(true);
+    ui.err = ""; load(true);
     return r.data;
   }
 
@@ -131,7 +129,7 @@ export function mountRoadmap(ctx) {
     load();
     const box = el("div", "rm");
     if (ui.err) box.append(el("div", "rm-err", ui.err));
-    if (!ui.data) { box.append(el("div", "rm-empty", ui.loading ? "Buscando el roadmap…" : "No se pudo traer el roadmap.")); return box; }
+    if (!ui.data) { box.append(el("div", "rm-empty", loader.state.failed && !loader.state.loading ? "No se pudo traer el roadmap." : "Buscando el roadmap…")); return box; }
     const D = ui.data, products = D.products.filter((p) => !p.archived);
     let pid = ls(`product:${ctx.ws()}`, "");
     if (!products.some((p) => p.id === pid)) pid = products[0]?.id ?? "";
@@ -306,10 +304,13 @@ export function mountRoadmap(ctx) {
       const r = gw.getBoundingClientRect(), x = e.clientX - r.left;
       zoom(Math.min(30, Math.max(1.2, ui.PX * Math.exp(-e.deltaY * 0.01))), { atDay: (gw.scrollLeft + x) / ui.PX, x });
     }, { passive: false });
+    // El refresco del tablero redibuja seguido: el scroll se guarda y se repone, y solo la primera vez arranca en «hoy».
+    gw.addEventListener("scroll", () => { ui.scrollLeft = gw.scrollLeft; }, { passive: true });
     requestAnimationFrame(() => {
       if (ui.scrollTo) { gw.scrollLeft = ui.scrollTo.atDay * ui.PX - ui.scrollTo.x; ui.scrollTo = null; }
-      else if (!gw.dataset.done) gw.scrollLeft = Math.max(0, X(view.today) - gw.clientWidth * 0.3);
-      gw.dataset.done = "1";
+      else if (ui.scrollLeft != null) gw.scrollLeft = ui.scrollLeft;
+      else gw.scrollLeft = Math.max(0, X(view.today) - gw.clientWidth * 0.3);
+      ui.scrollLeft = gw.scrollLeft;
     });
     return h("div", "rm-tl", labs, gw);
   }
@@ -402,6 +403,7 @@ export function mountRoadmap(ctx) {
   function closedSection(view) {
     const done = view.initiatives.filter((i) => i.horizon === "done");
     const d = el("details", "rm-closed");
+    d.open = ui.closedOpen; d.ontoggle = () => { ui.closedOpen = d.open; };
     d.append(el("summary", null, `Cerradas · ${done.length}`));
     for (const i of done) { const r = el("div", "rm-tk"); r.append(el("span", "t", i.name), frontTag(view, i.front)); r.style.cursor = "pointer"; r.onclick = () => { ui.panel = { kind: "initiative", id: i.id }; rerender(); }; d.append(r); }
     return d;
@@ -410,7 +412,10 @@ export function mountRoadmap(ctx) {
   /* ---------- Panel lateral ---------- */
   function panel(view) {
     const pnl = el("div", "rm-panel");
-    pnl.append(btn("×", "x", () => { ui.panel = null; ui.edit = null; rerender(true); }));
+    pnl.addEventListener("scroll", () => { ui.panelTop = pnl.scrollTop; }, { passive: true });
+    const pk = JSON.stringify(ui.panel); if (pk !== ui.panelKey) { ui.panelKey = pk; ui.panelTop = 0; } // otro panel arranca arriba
+    requestAnimationFrame(() => { pnl.scrollTop = ui.panelTop; });
+    pnl.append(btn("×", "x", () => { ui.panel = null; ui.edit = null; ui.panelTop = 0; rerender(true); }));
     const P = ui.panel;
     if (P.kind === "attention") {
       const A = attention(view.tasks, view.initiatives)[P.tab];

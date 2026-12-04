@@ -262,3 +262,30 @@ test("initiative.upsert por ref no duplica y no pisa lo editado a mano", () => {
   assert.equal(s.initiative(id)?.desc, "nueva");
   assert.throws(() => op(s, { op: "initiative.upsert", productId: pr.id, initiatives: [{ name: "sin ref" }] }), /referencia/);
 });
+
+// ── Revisión final
+test("foco 5: lo que conserva un frente quitado se sigue guardando, y un upsert con ese frente no rompe el lote", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  const t = op(s, { op: "task.create", productId: pr.id, title: "x", front: "lanzamiento", source: { kind: "github", ref: "PR#1" } }).task as any;
+  const i = op(s, { op: "initiative.create", productId: pr.id, name: "I", front: "lanzamiento" }).initiative as any;
+  op(s, { op: "product.update", id: pr.id, fronts: ["desarrollo"] });
+  assert.equal((op(s, { op: "task.update", id: t.id, title: "y", front: "lanzamiento" }).task as any).front, "lanzamiento");
+  assert.equal((op(s, { op: "initiative.update", id: i.id, name: "J", front: "lanzamiento" }).initiative as any).front, "lanzamiento");
+  // el título quedó bloqueado por la edición a mano; lo que importa es que el lote no falla por el frente
+  assert.doesNotThrow(() => op(s, { op: "task.upsert", productId: pr.id, tasks: [{ source: { kind: "github", ref: "PR#1" }, title: "z", front: "lanzamiento", note: "n" }] }));
+  assert.equal(s.task(t.id)!.note, "n");
+  // un frente nuevo que no está en la lista sigue rechazado
+  assert.throws(() => op(s, { op: "task.update", id: t.id, front: "otro" }), /frente/);
+});
+
+test("upsert: un campo bloqueado no se valida (un frente quitado bloqueado no rompe el lote)", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  const t = op(s, { op: "task.create", productId: pr.id, title: "x", front: "desarrollo", source: { kind: "github", ref: "PR#2" } }).task as any;
+  op(s, { op: "task.update", id: t.id, front: "lanzamiento" }); // bloquea front
+  op(s, { op: "product.update", id: pr.id, fronts: ["desarrollo"] });
+  op(s, { op: "task.upsert", productId: pr.id, tasks: [{ source: { kind: "github", ref: "PR#2" }, title: "w", front: "inexistente" }] });
+  assert.equal(s.task(t.id)!.front, "lanzamiento");
+  assert.equal(s.task(t.id)!.title, "w");
+});

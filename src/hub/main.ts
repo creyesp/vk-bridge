@@ -13,7 +13,7 @@ mkdirSync(join(dir, "logs"), { recursive: true });
 const log = (m: string) => appendFileSync(join(dir, "logs", "hub.log"), `${new Date().toISOString()} ${m}\n`);
 const allowedUsers = (process.env.VK_BRIDGE_ALLOWED_USERS ?? "").split(",").map((u) => u.trim()).filter(Boolean);
 const store = HubStore.load(join(dir, "hub-state.json"));
-const roadmap = RoadmapStore.load(join(dir, "hub-roadmap.json"));
+const roadmap = RoadmapStore.load(join(dir, "hub-roadmap.json"), log);
 const bus = new CommandBus();
 const allowedHosts = (process.env.VK_BRIDGE_HUB_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
 const s = await startHubServer({ port: Number(process.env.VK_BRIDGE_HUB_PORT ?? 13303), store, bus, allowedUsers, allowedHosts, log, roadmap, transcripts: new TranscriptStore(dir) });

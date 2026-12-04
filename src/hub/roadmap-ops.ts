@@ -92,10 +92,11 @@ const objectiveOps: Record<string, Handler> = {
 };
 
 // ── Reglas compartidas por iniciativas, tareas e hitos
-const front = (p: Product, v: unknown): string | null => {
+// Un frente nuevo tiene que estar en la lista; el que ya tenía (aunque se haya quitado de la lista) se conserva.
+const front = (p: Product, v: unknown, current: string | null = null): string | null => {
   if (v == null || v === "") return null;
   const f = String(v).trim();
-  if (!p.fronts.includes(f)) throw new Error("ese frente no está en el producto");
+  if (f !== current && !p.fronts.includes(f)) throw new Error("ese frente no está en el producto");
   return f;
 };
 const objectiveOf = (e: Env, p: Product, v: unknown): string | null => {
@@ -145,10 +146,12 @@ function createInitiative(a: OpRequest, e: Env): Initiative {
 function patchInitiative(i: Initiative, a: OpRequest, e: Env, skip: string[] = []): string[] {
   const p = liveProduct(e, i.productId), changed: string[] = [];
   const set = (k: string, v: unknown) => { if (skip.includes(k)) return; if (JSON.stringify((i as any)[k]) !== JSON.stringify(v)) { (i as any)[k] = v; changed.push(k); } };
+  // Lo que se salta (bloqueado) ni se valida: un valor viejo de una fuente no rompe el lote.
+  const has = (o: OpRequest, k: string) => !skip.includes(k) && Object.prototype.hasOwnProperty.call(o, k);
   if (has(a, "name")) set("name", cleanName(a.name));
   if (has(a, "desc")) set("desc", cleanText(a.desc, 2000) ?? "");
   if (has(a, "objectiveId")) set("objectiveId", objectiveOf(e, p, a.objectiveId));
-  if (has(a, "front")) set("front", front(p, a.front));
+  if (has(a, "front")) set("front", front(p, a.front, i.front));
   if (has(a, "horizon")) set("horizon", oneOf(HORIZONS, a.horizon, "horizonte"));
   if (has(a, "kind")) set("kind", oneOf(KINDS, a.kind, "tipo de iniciativa"));
   if (has(a, "waitingOn")) set("waitingOn", waiting(i.waitingOn, a.waitingOn, e));
@@ -253,10 +256,11 @@ const refTaken = (e: Env, productId: string, ref: string | undefined, self?: str
 function patchTask(t: Task, a: Record<string, unknown>, e: Env, skip: readonly string[] = []): string[] {
   const p = liveProduct(e, t.productId), changed: string[] = [];
   const set = (k: string, v: unknown) => { if (skip.includes(k)) return; if (JSON.stringify((t as any)[k]) !== JSON.stringify(v)) { (t as any)[k] = v; changed.push(k); } };
-  const h = (k: string) => Object.prototype.hasOwnProperty.call(a, k);
+  // Lo que se salta (bloqueado) ni se valida: un valor viejo de una fuente no rompe el lote.
+  const h = (k: string) => !skip.includes(k) && Object.prototype.hasOwnProperty.call(a, k);
   if (h("title")) set("title", cleanName(a.title, 200));
   if (h("initiativeId")) set("initiativeId", initiativeOf(e, p, a.initiativeId));
-  if (h("front")) set("front", front(p, a.front));
+  if (h("front")) set("front", front(p, a.front, t.front));
   if (h("type")) set("type", a.type == null ? null : oneOf(TASK_TYPES, a.type, "tipo"));
   if (h("note")) set("note", cleanText(a.note, 200));
   if (h("waitingOn")) set("waitingOn", waiting(t.waitingOn, a.waitingOn, e));

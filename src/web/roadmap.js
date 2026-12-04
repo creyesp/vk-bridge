@@ -129,3 +129,36 @@ export function initiativesForSession(products, initiatives, project, workspace)
   const p = live.find((x) => x.projects.includes(project)) ?? live[0];
   return p ? initiatives.filter((i) => i.productId === p.id && !i.archived) : [];
 }
+
+/** Lo que un formulario manda al guardar: solo los campos que la persona cambió (así no revierte ni bloquea lo que cambió otro). */
+export function changedOnly(initial, current) {
+  return Object.fromEntries(Object.entries(current).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(initial[k])));
+}
+
+/**
+ * Trae el roadmap con caché de 30 s. Un pedido nunca corre en paralelo con otro: si llega uno forzado (una escritura)
+ * o de otro workspace mientras otro viaja, corre apenas termina, y su respuesta es la que queda.
+ * Un fallo también espera los 30 s y conserva lo último que se trajo.
+ */
+export function createLoader({ fetchJson, onDone, now = () => Date.now(), ttl = 30_000 }) {
+  const state = { data: null, dataKey: null, lastKey: null, lastAt: -Infinity, loading: false, failed: false, pending: null };
+  function load(key, force = false) {
+    if (state.loading) {
+      if (force || key !== state.lastKey) state.pending = { key, force: force || !!state.pending?.force };
+      return;
+    }
+    if (!force && state.lastKey === key && now() - state.lastAt < ttl) return;
+    state.loading = true; state.lastKey = key;
+    fetchJson(key).then((d) => { state.data = d; state.dataKey = key; state.failed = false; }, () => { state.failed = true; })
+      .finally(() => {
+        state.loading = false; state.lastAt = now();
+        const p = state.pending; state.pending = null;
+        onDone(force);
+        if (p) load(p.key, true);
+      });
+  }
+  return { state, load, current: (key) => (state.dataKey === key ? state.data : null) };
+}
+
+/** Si el refresco del tablero se salta el redibujo del roadmap: no con un formulario abierto, el foco en uno o un arrastre en curso. */
+export const holdRedraw = ({ force, editing, dragging, focusInForm }) => !force && (editing || dragging || focusInForm);

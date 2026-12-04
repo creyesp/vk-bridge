@@ -540,7 +540,7 @@ import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInf
 import { sessionTree } from "/web/tree.js";
 import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
-import { initiativesForSession } from "/web/roadmap.js";
+import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
 import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
@@ -2186,7 +2186,7 @@ function render(force) {
   $("#filters").style.display = state.view === "home" || state.view === "sched" || state.view === "roadmap" ? "none" : "";
   // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
-  if (!force && state.view === "roadmap" && (document.activeElement?.closest?.(".rm-form") || document.body.classList.contains("rm-dragging"))) { renderDrawer(true); return; }
+  if (state.view === "roadmap" && holdRedraw({ force, editing: !!roadmap.ui.edit, dragging: document.body.classList.contains("rm-dragging"), focusInForm: !!document.activeElement?.closest?.(".rm-form") })) { renderDrawer(true); return; }
   const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);

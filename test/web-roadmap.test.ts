@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose, whoParts, whoFrom, initiativesForSession } from "../src/web/roadmap.js";
+import { pct, attention, nextTasks, notStarted, barRange, plannedMarks, timelineGroups, horizonColumns, trayFor, frontLabel, daysLeft, milestoneState, suggestClose, whoParts, whoFrom, initiativesForSession, changedOnly, createLoader, holdRedraw } from "../src/web/roadmap.js";
 
 const T = (id: string, status: string, extra: object = {}): any => ({ id, initiativeId: "i1", status, archived: false, createdAt: "2026-11-01T10:00:00Z", closedAt: null, targetDate: null, waitingOn: null, ...extra });
 const I = (extra: object = {}): any => ({ id: "i1", kind: "project", horizon: "now", archived: false, objectiveId: null, front: null, order: 0, waitingOn: null, ...extra });
@@ -106,4 +106,50 @@ test("initiativesForSession: las del producto del proyecto de la sesión, o del 
   assert.deepEqual(initiativesForSession(products, inis, "wildfi-os", "main").map((i) => i.id), ["b", "d"]);
   assert.deepEqual(initiativesForSession(products, inis, "sin-producto", "main").map((i) => i.id), ["a"]);
   assert.deepEqual(initiativesForSession(products, inis, "vk-bridge", "vacío"), []);
+});
+
+test("changedOnly: un formulario manda solo lo que la persona cambió", () => {
+  const init = { title: "a", status: "todo", blockedBy: ["x"], waitingOn: null };
+  assert.deepEqual(changedOnly(init, { title: "a", status: "todo", blockedBy: ["x"], waitingOn: null }), {});
+  assert.deepEqual(changedOnly(init, { title: "b", status: "todo", blockedBy: ["x", "y"], waitingOn: "person:cesar" }), { title: "b", blockedBy: ["x", "y"], waitingOn: "person:cesar" });
+});
+
+test("createLoader: un pedido forzado durante otro en vuelo corre después y gana; lo viejo no pisa", async () => {
+  const calls = [], done = [];
+  let t = 0;
+  const fetchJson = (key) => new Promise((resolve) => calls.push({ key, resolve }));
+  const L = createLoader({ fetchJson, onDone: (force) => done.push(force), now: () => t });
+  L.load("main");                      // pedido 1 en vuelo
+  L.load("main", true);                // escritura: forzado mientras el 1 viaja
+  assert.equal(calls.length, 1);       // no se dispara en paralelo
+  calls[0].resolve({ v: "viejo" }); await new Promise((r) => setTimeout(r));
+  assert.equal(calls.length, 2);       // el forzado corre ahora
+  calls[1].resolve({ v: "nuevo" }); await new Promise((r) => setTimeout(r));
+  assert.deepEqual(L.state.data, { v: "nuevo" });
+  assert.equal(done.at(-1), true);
+});
+
+test("createLoader: caché de 30 s, otro workspace no muestra datos ajenos, un error conserva lo último", async () => {
+  const calls = [];
+  let t = 0;
+  const L = createLoader({ fetchJson: (key) => new Promise((resolve, reject) => calls.push({ key, resolve, reject })), onDone: () => {}, now: () => t });
+  L.load("main"); calls[0].resolve({ v: 1 }); await new Promise((r) => setTimeout(r));
+  t = 10_000; L.load("main"); assert.equal(calls.length, 1);
+  assert.deepEqual(L.current("main"), { v: 1 });
+  assert.equal(L.current("otro"), null);      // otro workspace: se dibuja «buscando», no lo de main
+  L.load("otro"); assert.equal(calls.length, 2);
+  calls[1].reject(new Error("red")); await new Promise((r) => setTimeout(r));
+  assert.equal(L.state.failed, true);
+  t = 20_000; L.load("otro"); assert.equal(calls.length, 2); // un error también espera, sin reintentar sin fin
+  t = 41_000; L.load("main"); assert.equal(calls.length, 3);
+  calls[2].reject(new Error("red")); await new Promise((r) => setTimeout(r));
+  assert.deepEqual(L.current("main"), { v: 1 }); // un fallo no borra lo último que se trajo
+});
+
+test("holdRedraw: el refresco no redibuja con un formulario abierto, foco en uno o un arrastre; lo forzado sí", () => {
+  assert.equal(holdRedraw({ force: false, editing: false, dragging: false, focusInForm: false }), false);
+  assert.equal(holdRedraw({ force: false, editing: true, dragging: false, focusInForm: false }), true);
+  assert.equal(holdRedraw({ force: false, editing: false, dragging: true, focusInForm: false }), true);
+  assert.equal(holdRedraw({ force: false, editing: false, dragging: false, focusInForm: true }), true);
+  assert.equal(holdRedraw({ force: true, editing: true, dragging: true, focusInForm: true }), false);
 });
