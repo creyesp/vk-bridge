@@ -69,3 +69,85 @@ test("sumar ideas: texto obligatorio y cortado a 200", () => {
   assert.equal(idea.text.length, 200);
   assert.equal(s.objective(o.id)?.ideas.length, 1);
 });
+
+// ── Task 5: iniciativas, métrica y sesiones
+const ini = (s: RoadmapStore, productId: string, extra: object = {}, now = T0) => op(s, { op: "initiative.create", productId, name: "CLI y MCP", ...extra }, now).initiative as any;
+
+test("crea una iniciativa con defaults y valida horizonte y objetivo", () => {
+  const { s } = fresh();
+  const pr = product(s), other = product(s, { name: "Otro" });
+  const i = ini(s, pr.id);
+  assert.equal(i.horizon, "later");
+  assert.equal(i.kind, "project");
+  assert.deepEqual(i.sessions, []);
+  assert.equal(ini(s, pr.id).order, i.order + 1);
+  assert.throws(() => ini(s, pr.id, { horizon: "soon" }), /horizonte/);
+  const oOther = op(s, { op: "objective.create", productId: other.id, name: "O" }).objective as any;
+  assert.throws(() => ini(s, pr.id, { objectiveId: oOther.id }), /objetivo/);
+  assert.throws(() => ini(s, pr.id, { front: "ventas" }), /frente/);
+});
+
+test("métrica: guarda el último valor y un historial de 50", () => {
+  const { s } = fresh();
+  const i = ini(s, product(s).id, { kind: "continuous" });
+  for (const v of ["1", "2", "3"]) op(s, { op: "initiative.setMetric", id: i.id, name: "Impresiones", value: v });
+  assert.equal(s.initiative(i.id)?.metric?.value, "3");
+  assert.deepEqual(s.initiative(i.id)?.metricHistory.map((m) => m.value), ["1", "2"]);
+  for (let k = 0; k < 60; k++) op(s, { op: "initiative.setMetric", id: i.id, name: "Impresiones", value: String(k) });
+  assert.equal(s.initiative(i.id)?.metricHistory.length, 50);
+});
+
+test("«espera a» conserva since si no cambia quién, y lo renueva si cambia", () => {
+  const { s } = fresh();
+  const i = ini(s, product(s).id);
+  op(s, { op: "initiative.update", id: i.id, waitingOn: { who: "person:cesar" } }, T0);
+  op(s, { op: "initiative.update", id: i.id, waitingOn: { who: "person:cesar" }, desc: "x" }, T1);
+  assert.equal(s.initiative(i.id)?.waitingOn?.since, T0.toISOString());
+  op(s, { op: "initiative.update", id: i.id, waitingOn: { who: "external:OpenAI" } }, T1);
+  assert.equal(s.initiative(i.id)?.waitingOn?.since, T1.toISOString());
+  op(s, { op: "initiative.update", id: i.id, waitingOn: null }, T1);
+  assert.equal(s.initiative(i.id)?.waitingOn, null);
+  assert.throws(() => op(s, { op: "initiative.update", id: i.id, waitingOn: { who: "cesar" } }), /espera a/);
+});
+
+test("mover y archivar; lo editado a mano queda bloqueado", () => {
+  const { s } = fresh();
+  const i = ini(s, product(s).id);
+  op(s, { op: "initiative.move", id: i.id, horizon: "now" });
+  assert.equal(s.initiative(i.id)?.horizon, "now");
+  assert.ok(s.initiative(i.id)?.locked.includes("horizon"));
+  assert.equal((op(s, { op: "initiative.archive", id: i.id }).initiative as any).archived, true);
+});
+
+test("pasar una idea a iniciativa la saca de la lista", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  const o = op(s, { op: "objective.create", productId: pr.id, name: "O", targetDate: "2027-02-23" }).objective as any;
+  const idea = op(s, { op: "objective.addIdea", id: o.id, text: "Aviso por correo" }).idea as any;
+  const i = op(s, { op: "objective.promoteIdea", id: o.id, ideaId: idea.id }).initiative as any;
+  assert.equal(i.name, "Aviso por correo");
+  assert.equal(i.horizon, "later");
+  assert.equal(i.objectiveId, o.id);
+  assert.equal(s.objective(o.id)?.ideas.length, 0);
+  assert.throws(() => op(s, { op: "objective.promoteIdea", id: o.id, ideaId: "nada" }), NotFound);
+});
+
+test("una sesión va en una sola iniciativa (foco 2)", () => {
+  const { s } = fresh();
+  const pr = product(s), a = ini(s, pr.id), b = ini(s, pr.id);
+  const ses = [{ machine: "mac", sessionId: "abc" }];
+  op(s, { op: "session.link", initiativeId: a.id, sessions: ses });
+  op(s, { op: "session.link", initiativeId: b.id, sessions: ses });
+  assert.deepEqual(s.initiative(a.id)?.sessions, []);
+  assert.deepEqual(s.initiative(b.id)?.sessions, ses);
+  op(s, { op: "session.unlink", initiativeId: b.id, sessions: ses });
+  assert.deepEqual(s.initiative(b.id)?.sessions, []);
+  assert.throws(() => op(s, { op: "session.link", initiativeId: b.id, sessions: [{ machine: "mac" }] }), /sesión/);
+});
+
+test("bloqueada por: solo ids del mismo producto", () => {
+  const { s } = fresh();
+  const pr = product(s), a = ini(s, pr.id), b = ini(s, pr.id), other = ini(s, product(s).id);
+  assert.deepEqual((op(s, { op: "initiative.update", id: a.id, blockedBy: [b.id] }).initiative as any).blockedBy, [b.id]);
+  assert.throws(() => op(s, { op: "initiative.update", id: a.id, blockedBy: [other.id] }), /bloqueada/);
+});

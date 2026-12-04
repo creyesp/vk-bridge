@@ -1,7 +1,7 @@
 // Única puerta de escritura del roadmap: el tablero (/api/roadmap) y las
 // máquinas (/agent/roadmap) llaman a applyOp con { op, ...args }.
 import type { RoadmapStore } from "./roadmap-store.ts";
-import { cleanName, cleanText, isDay, newId, type Objective, type Product } from "./roadmap-model.ts";
+import { cleanName, cleanText, isDay, newId, oneOf, parseWho, HORIZONS, KINDS, INITIATIVE_LOCKABLE, type Initiative, type Objective, type Product, type SessionRef, type WaitingOn } from "./roadmap-model.ts";
 
 export type OpRequest = { op: string; [k: string]: unknown };
 export type OpResult = { ok: true; [k: string]: unknown };
@@ -91,7 +91,142 @@ const objectiveOps: Record<string, Handler> = {
   },
 };
 
-const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps };
+// ── Reglas compartidas por iniciativas, tareas e hitos
+const front = (p: Product, v: unknown): string | null => {
+  if (v == null || v === "") return null;
+  const f = String(v).trim();
+  if (!p.fronts.includes(f)) throw new Error("ese frente no está en el producto");
+  return f;
+};
+const objectiveOf = (e: Env, p: Product, v: unknown): string | null => {
+  if (v == null || v === "") return null;
+  const o = e.s.objective(String(v));
+  if (!o || o.productId !== p.id) throw new Error("ese objetivo no es del producto");
+  return o.id;
+};
+// «espera a»: llega { who } o null; since se conserva si no cambia quién.
+const waiting = (prev: WaitingOn | null, v: unknown, e: Env): WaitingOn | null => {
+  if (v == null) return null;
+  const who = parseWho((v as { who?: unknown }).who);
+  return prev && prev.who === who ? prev : { who, since: e.now };
+};
+const blocked = (e: Env, productId: string, v: unknown, self?: string): string[] => {
+  if (v == null) return [];
+  if (!Array.isArray(v)) throw new Error("«bloqueada por» tiene que ser una lista");
+  const ids = [...new Set(v.map(String))];
+  for (const id of ids) {
+    const x = e.s.task(id) ?? e.s.initiative(id);
+    if (!x || x.productId !== productId || id === self) throw new Error(`«bloqueada por»: ${id} no es de este producto`);
+  }
+  return ids;
+};
+// Lo que cambia por una edición a mano queda bloqueado para las sincronizaciones.
+function lock(x: { locked: string[] }, fields: string[]) {
+  for (const f of fields) if (!x.locked.includes(f)) x.locked.push(f);
+}
+const nextOrder = (e: Env, productId: string, horizon: string) =>
+  e.s.data.initiatives.filter((i) => i.productId === productId && i.horizon === horizon).reduce((m, i) => Math.max(m, i.order), -1) + 1;
+
+// ── Iniciativas, métrica y sesiones
+function createInitiative(a: OpRequest, e: Env): Initiative {
+  const p = liveProduct(e, a.productId);
+  const horizon = has(a, "horizon") ? oneOf(HORIZONS, a.horizon, "horizonte") : "later";
+  const i: Initiative = {
+    id: newId(), productId: p.id, objectiveId: objectiveOf(e, p, a.objectiveId), front: front(p, a.front), name: cleanName(a.name),
+    desc: cleanText(a.desc, 2000) ?? "", horizon, kind: has(a, "kind") ? oneOf(KINDS, a.kind, "tipo de iniciativa") : "project",
+    order: nextOrder(e, p.id, horizon), metric: null, metricHistory: [], waitingOn: waiting(null, a.waitingOn, e),
+    blockedBy: blocked(e, p.id, a.blockedBy), targetDate: day(a.targetDate), sessions: [], ref: cleanText(a.ref, 200), locked: [], archived: false, ...stamp(e),
+  };
+  if (i.ref && e.s.data.initiatives.some((x) => x.productId === p.id && x.ref === i.ref)) throw new Error("ya hay una iniciativa con esa referencia");
+  e.s.data.initiatives.push(i);
+  return i;
+}
+// Aplica los campos presentes en a; devuelve los que cambiaron.
+function patchInitiative(i: Initiative, a: OpRequest, e: Env, skip: string[] = []): string[] {
+  const p = liveProduct(e, i.productId), changed: string[] = [];
+  const set = (k: string, v: unknown) => { if (skip.includes(k)) return; if (JSON.stringify((i as any)[k]) !== JSON.stringify(v)) { (i as any)[k] = v; changed.push(k); } };
+  if (has(a, "name")) set("name", cleanName(a.name));
+  if (has(a, "desc")) set("desc", cleanText(a.desc, 2000) ?? "");
+  if (has(a, "objectiveId")) set("objectiveId", objectiveOf(e, p, a.objectiveId));
+  if (has(a, "front")) set("front", front(p, a.front));
+  if (has(a, "horizon")) set("horizon", oneOf(HORIZONS, a.horizon, "horizonte"));
+  if (has(a, "kind")) set("kind", oneOf(KINDS, a.kind, "tipo de iniciativa"));
+  if (has(a, "waitingOn")) set("waitingOn", waiting(i.waitingOn, a.waitingOn, e));
+  if (has(a, "blockedBy")) set("blockedBy", blocked(e, p.id, a.blockedBy, i.id));
+  if (has(a, "targetDate")) set("targetDate", day(a.targetDate));
+  return changed;
+}
+const sessionList = (v: unknown): SessionRef[] => {
+  if (!Array.isArray(v) || !v.length) throw new Error("faltan las sesiones");
+  return v.map((x: any) => {
+    const machine = String(x?.machine ?? ""), sessionId = String(x?.sessionId ?? "");
+    if (!/^[\w.-]{1,60}$/.test(machine) || !/^[\w.-]{1,80}$/.test(sessionId)) throw new Error("sesión inválida");
+    return { machine, sessionId };
+  });
+};
+const sameSession = (a: SessionRef, b: SessionRef) => a.machine === b.machine && a.sessionId === b.sessionId;
+
+const initiativeOps: Record<string, Handler> = {
+  "initiative.create": (a, e) => ({ initiative: createInitiative(a, e) }),
+  "initiative.update": (a, e) => {
+    const i = need(e.s.initiative(String(a.id)), "esa iniciativa");
+    const changed = patchInitiative(i, a, e);
+    lock(i, changed.filter((k) => (INITIATIVE_LOCKABLE as readonly string[]).includes(k)));
+    touch(i, e);
+    return { initiative: i };
+  },
+  "initiative.move": (a, e) => {
+    const i = need(e.s.initiative(String(a.id)), "esa iniciativa");
+    const horizon = oneOf(HORIZONS, a.horizon, "horizonte");
+    if (horizon !== i.horizon) { i.horizon = horizon; lock(i, ["horizon"]); }
+    i.order = typeof a.order === "number" && Number.isFinite(a.order) ? a.order : nextOrder(e, i.productId, horizon);
+    touch(i, e);
+    return { initiative: i };
+  },
+  "initiative.archive": (a, e) => {
+    const i = need(e.s.initiative(String(a.id)), "esa iniciativa");
+    i.archived = a.archived !== false;
+    touch(i, e);
+    return { initiative: i };
+  },
+  "initiative.setMetric": (a, e) => {
+    const i = need(e.s.initiative(String(a.id)), "esa iniciativa");
+    const value = cleanName(a.value, 60);
+    if (i.metric) i.metricHistory = [...i.metricHistory, i.metric].slice(-50);
+    i.metric = { name: cleanName(a.name), value, at: e.now, ...(cleanText(a.note, 200) ? { note: cleanText(a.note, 200)! } : {}) };
+    touch(i, e);
+    return { initiative: i };
+  },
+  "session.link": (a, e) => {
+    const i = need(e.s.initiative(String(a.initiativeId)), "esa iniciativa");
+    const list = sessionList(a.sessions);
+    // Una sesión va en una sola iniciativa: se saca de cualquier otra.
+    for (const x of e.s.data.initiatives) {
+      const kept = x.sessions.filter((r) => !list.some((l) => sameSession(l, r)));
+      if (kept.length !== x.sessions.length && x !== i) { x.sessions = kept; touch(x, e); }
+    }
+    for (const l of list) if (!i.sessions.some((r) => sameSession(l, r))) i.sessions.push(l);
+    touch(i, e);
+    return { initiative: i };
+  },
+  "session.unlink": (a, e) => {
+    const i = need(e.s.initiative(String(a.initiativeId)), "esa iniciativa");
+    const list = sessionList(a.sessions);
+    i.sessions = i.sessions.filter((r) => !list.some((l) => sameSession(l, r)));
+    touch(i, e);
+    return { initiative: i };
+  },
+};
+objectiveOps["objective.promoteIdea"] = (a, e) => {
+  const o = need(e.s.objective(String(a.id)), "ese objetivo");
+  const k = o.ideas.findIndex((x) => x.id === String(a.ideaId));
+  if (k < 0) throw new NotFound("no existe esa idea");
+  const [idea] = o.ideas.splice(k, 1);
+  touch(o, e);
+  return { initiative: createInitiative({ op: "", productId: o.productId, name: idea.text.slice(0, 60), objectiveId: o.id }, e) };
+};
+
+const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps, ...initiativeOps };
 
 export function applyOp(store: RoadmapStore, req: OpRequest, actor: string, now: Date, ctx: OpContext = { hasWorkspace: () => true }): OpResult {
   const h = HANDLERS[String(req?.op)];
