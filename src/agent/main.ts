@@ -9,6 +9,7 @@ import { publicOf } from "../public-session.ts";
 import type { HandlerDeps } from "../handler.ts";
 import { PendingRegistry } from "./pending.ts";
 import { startAgentServer, deliverToSession } from "./server.ts";
+import { VerifiedMessages, ttlFromEnv } from "./verified.ts";
 import { HubLink, type HubCommand, type CommandResult } from "./link.ts";
 import { TranscriptFeed } from "./transcript-feed.ts";
 import { UsageFeed } from "./usage-feed.ts";
@@ -35,6 +36,7 @@ const deps: HandlerDeps = {
   branchOf: (cwd) => realGit(["rev-parse", "--abbrev-ref", "HEAD"], cwd) ?? undefined,
 };
 const pending = new PendingRegistry();
+const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));
 const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
 
 const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
@@ -51,7 +53,7 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
       paths.push(saveAttachment(inbox, c.sessionId, a.name, buf));
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
-    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date());
+    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified);
   }
   if (c.type === "list-dirs") {
     const r = listDirs(String(c.path ?? ""), homedir());
@@ -120,7 +122,7 @@ let soon: NodeJS.Timeout | undefined;
 const syncSoon = () => { if (soon) clearTimeout(soon); soon = setTimeout(() => void feed?.sync(), 400); };
 
 const s = await startAgentServer({
-  port: agentPort(dir, process.env), state, deps, pending,
+  port: agentPort(dir, process.env), state, deps, pending, verified,
   getMode: () => config.mode, waitAwayMs: Number(process.env.VK_BRIDGE_WAIT_AWAY ?? 540) * 1000,
   onChange: (x) => { link?.push(x); syncSoon(); }, hubConnected: () => !!link?.isConnected(), log,
 });

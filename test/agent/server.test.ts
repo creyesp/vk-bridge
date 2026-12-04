@@ -7,6 +7,7 @@ import http from "node:http";
 import { startAgentServer, deliverToSession } from "../../src/agent/server.ts";
 import { PendingRegistry } from "../../src/agent/pending.ts";
 import { State } from "../../src/state.ts";
+import { VerifiedMessages } from "../../src/agent/verified.ts";
 import type { MachineMode } from "../../src/types.ts";
 import type { PublicSession } from "../../src/public-session.ts";
 
@@ -16,14 +17,14 @@ const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Espera una condición en lugar de un tiempo fijo: con la máquina ocupada, 30 ms no alcanzan. */
 const until = async (f: () => boolean, ms = 2000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error("timeout esperando la condición"); await sleep(5); } };
 
-async function boot(o: { mode?: MachineMode; waitAwayMs?: number; hubConnected?: boolean } = {}) {
+async function boot(o: { mode?: MachineMode; waitAwayMs?: number; hubConnected?: boolean; verified?: VerifiedMessages } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "vka-"));
   const state = State.load(join(dir, "state.json"));
   const pending = new PendingRegistry();
   const changes: PublicSession[] = [];
   let mode: MachineMode = o.mode ?? "present";
   const s = await startAgentServer({
-    port: 0, state, pending, getMode: () => mode, waitAwayMs: o.waitAwayMs ?? 5000, hubConnected: () => o.hubConnected ?? true,
+    port: 0, state, pending, verified: o.verified, getMode: () => mode, waitAwayMs: o.waitAwayMs ?? 5000, hubConnected: () => o.hubConnected ?? true,
     deps: { state, branchOf: () => "main", resolveProjectName: () => "repo" },
     onChange: (x) => changes.push(x),
   });
@@ -245,4 +246,43 @@ test("una pregunta que solo se mostraba se borra con cualquier acción posterior
 test("/health dice si el agente está conectado al centro", async () => {
   const a = await boot({ hubConnected: false });
   try { assert.deepEqual(await (await fetch(`${a.base}/health`)).json(), { ok: true, hub: false }); } finally { await a.s.close(); }
+});
+
+test("deliverToSession con registro entrega con la marca y guarda el texto sin ella", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vkd-"));
+  const state = State.load(join(dir, "state.json"));
+  const now = () => new Date("2026-11-30T12:00:00Z");
+  state.set("S1", { sessionId: "S1", agent: "claude", cwd: "/x", project: "x", title: "t", titleGeneric: false, status: "In review",
+    socket: "/tmp/s.sock", token: "tok", ended: false, updatedAt: "2026-11-30T11:00:00Z", createdAt: "2026-11-30T11:00:00Z", archived: false, engaged: true, messages: [] });
+  const verified = VerifiedMessages.load(join(dir, "verified-messages.json"));
+  const sent: string[] = [];
+  const ok = async (_s: string, _t: string, text: string) => { sent.push(text); return { ok: true as const }; };
+  await deliverToSession(state, "S1", "  sí, mergealo  ", ok, now, verified);
+  assert.match(sent[0], /^\[vk n=[0-9a-f]{16}\]\nsí, mergealo$/);
+  assert.equal(state.get("S1")!.messages.at(-1)!.text, "sí, mergealo");
+  assert.equal(verified.check("S1", sent[0], now()), "valid");
+});
+
+test("/verify contesta el veredicto del mensaje entregado", async () => {
+  const verified = VerifiedMessages.load(join(mkdtempSync(join(tmpdir(), "vkv-")), "v.json"));
+  const a = await boot({ verified });
+  try {
+    const prompt = verified.issue("S1", "apruebo", new Date());
+    const verify = (body: object, h: Record<string, string> = {}) => a.post("/verify", body, h);
+    const r1 = await verify({ session_id: "S1", prompt });
+    assert.equal(r1.status, 200);
+    const b1 = await r1.json();
+    assert.equal(b1.verdict, "valid");
+    assert.match(b1.context, /VÁLIDA/);
+    assert.equal((await (await verify({ session_id: "S1", prompt })).json()).verdict, "reused");
+    assert.equal((await (await verify({ session_id: "S2", prompt })).json()).verdict, "mismatch");
+    assert.equal((await verify({ session_id: "S1", prompt: "hola" })).status, 204);
+    assert.equal((await verify({ session_id: "S1", prompt }, { origin: "http://x" })).status, 403);
+    assert.equal((await verify({ prompt })).status, 400);
+  } finally { await a.s.close(); }
+});
+
+test("/verify sin registro → 204", async () => {
+  const a = await boot();
+  try { assert.equal((await a.post("/verify", { session_id: "S1", prompt: "[vk n=0123456789abcdef]\nx" })).status, 204); } finally { await a.s.close(); }
 });
