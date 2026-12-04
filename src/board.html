@@ -492,6 +492,7 @@
     <button class="rbtn" data-v="sched" title="Programadas"></button>
     <button class="rbtn" data-v="history" title="Historial"></button>
     <button class="rbtn" data-v="activity" title="Actividad"></button>
+    <button class="rbtn" data-v="roadmap" title="Roadmap"></button>
   </div>
   <div class="grow"></div>
   <button class="rbtn rnew" id="railNew" type="button" title="Nueva sesión"></button>
@@ -536,6 +537,7 @@
 import { parseMarkdown } from "/web/markdown.js";
 import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
+import { mountRoadmap } from "/web/roadmap-ui.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
 import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
@@ -557,6 +559,7 @@ const ICON = {
   vcoord: '<circle cx="8" cy="3.5" r="1.8"/><circle cx="3.5" cy="12.5" r="1.8"/><circle cx="12.5" cy="12.5" r="1.8"/><path d="M8 5.3v2.7M8 8 4.6 11M8 8l3.4 3"/>',
   vsched: '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/><path d="M8 8.5v2l1.3.8"/>',
   vhistory: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.3 2.6v2.6h2.6"/><path d="M8 5v3.2l2.2 1.4"/>',
+  vroadmap: '<path d="M2.5 4h6M2.5 8h9M2.5 12h4"/><circle cx="11" cy="4" r="1.3"/><circle cx="13" cy="8" r="1.3"/><circle cx="8.5" cy="12" r="1.3"/>',
   vactivity: '<path d="M2.5 13.5h11"/><path d="M4 11V8M7 11V4.5M10 11V7M13 11V5.5"/>',
   server: '<rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.2"/><path d="M5 4.75h.01M5 11.25h.01"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
@@ -604,6 +607,10 @@ async function post(path, body) {
   let d = {}; try { d = await r.json(); } catch {}
   return { status: r.status, data: d };
 }
+
+// Pestaña Roadmap: el módulo dibuja; acá solo le pasamos lo del tablero.
+const roadmap = mountRoadmap({ el, post, ago, ws: () => state.ws, active: () => state.view === "roadmap", render: () => render(false),
+  sessionTitle: (machine, sessionId) => { const c = everyCard().find((x) => x.machine === machine && x.sessionId === sessionId); return c ? cleanTitle(c.title) : null; } });
 
 /** Lo que dice el pie de la tarjeta: qué pasa ahora con la sesión. */
 function statusOf(c) {
@@ -2149,10 +2156,10 @@ function render(force) {
   renderMachines();
   renderFilters();
   const cards = visible();
-  $("#filters").style.display = state.view === "home" || state.view === "sched" ? "none" : "";
+  $("#filters").style.display = state.view === "home" || state.view === "sched" || state.view === "roadmap" ? "none" : "";
   // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
-  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : renderBoard(cards);
+  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);
   if (force || !typing) renderDrawer();
@@ -2322,7 +2329,7 @@ const flipSide = () => {
 $("#sideBtn").onclick = flipSide;
 $("#hideSideBtn").append(svg("panel")); $("#hideSideBtn").onclick = flipSide;
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
-const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas" };
+const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas", roadmap: "Roadmap" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */
 function applyTheme() {
   const t = localStorage.getItem("vkb:theme");

@@ -14,3 +14,11 @@ test("board.html: su script es JavaScript válido (un nombre repetido deja el ta
   const r = spawnSync(process.execPath, ["--check", f], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("roadmap-ui.js: es JavaScript válido y el tablero lo monta", () => {
+  const r = spawnSync(process.execPath, ["--check", new URL("../src/web/roadmap-ui.js", import.meta.url).pathname], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const html = readFileSync(new URL("../src/board.html", import.meta.url), "utf8");
+  assert.match(html, /data-v="roadmap"/);
+  assert.match(html, /mountRoadmap\(/);
+});
