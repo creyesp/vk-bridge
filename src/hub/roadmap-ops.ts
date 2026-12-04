@@ -1,7 +1,7 @@
 // Única puerta de escritura del roadmap: el tablero (/api/roadmap) y las
 // máquinas (/agent/roadmap) llaman a applyOp con { op, ...args }.
 import type { RoadmapStore } from "./roadmap-store.ts";
-import { cleanName, cleanText, isDay, newId, oneOf, parseWho, HORIZONS, KINDS, INITIATIVE_LOCKABLE, type Initiative, type Objective, type Product, type SessionRef, type WaitingOn } from "./roadmap-model.ts";
+import { cleanName, cleanText, isDay, newId, oneOf, parseWho, HORIZONS, KINDS, INITIATIVE_LOCKABLE, LOCKABLE, TASK_STATUSES, TASK_TYPES, type Initiative, type Task, type TaskSource, type Objective, type Product, type SessionRef, type WaitingOn } from "./roadmap-model.ts";
 
 export type OpRequest = { op: string; [k: string]: unknown };
 export type OpResult = { ok: true; [k: string]: unknown };
@@ -226,7 +226,106 @@ objectiveOps["objective.promoteIdea"] = (a, e) => {
   return { initiative: createInitiative({ op: "", productId: o.productId, name: idea.text.slice(0, 60), objectiveId: o.id }, e) };
 };
 
-const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps, ...initiativeOps };
+// ── Tareas
+const CLOSED = ["done", "cancelled"];
+const iso = (v: unknown, what: string): string => {
+  const d = new Date(String(v));
+  if (v == null || Number.isNaN(d.getTime())) throw new Error(`${what}: fecha inválida`);
+  return d.toISOString();
+};
+const initiativeOf = (e: Env, p: Product, v: unknown): string | null => {
+  if (v == null || v === "") return null;
+  const i = e.s.initiative(String(v));
+  if (!i || i.productId !== p.id) throw new Error("esa iniciativa no es del producto");
+  return i.id;
+};
+const taskSource = (v: unknown): TaskSource => {
+  if (v == null) return { kind: "manual" };
+  const x = v as Record<string, unknown>;
+  const kind = oneOf(["manual", "github", "notion"] as const, x.kind ?? "manual", "origen");
+  const ref = cleanText(x.ref, 200), url = cleanText(x.url, 500);
+  return { kind, ...(ref ? { ref } : {}), ...(url ? { url } : {}) };
+};
+const refTaken = (e: Env, productId: string, ref: string | undefined, self?: string) =>
+  !!ref && e.s.data.tasks.some((t) => t.productId === productId && t.source.ref === ref && t.id !== self);
+
+// Aplica los campos presentes en a (salvo los de skip); devuelve los que cambiaron.
+function patchTask(t: Task, a: Record<string, unknown>, e: Env, skip: readonly string[] = []): string[] {
+  const p = liveProduct(e, t.productId), changed: string[] = [];
+  const set = (k: string, v: unknown) => { if (skip.includes(k)) return; if (JSON.stringify((t as any)[k]) !== JSON.stringify(v)) { (t as any)[k] = v; changed.push(k); } };
+  const h = (k: string) => Object.prototype.hasOwnProperty.call(a, k);
+  if (h("title")) set("title", cleanName(a.title, 200));
+  if (h("initiativeId")) set("initiativeId", initiativeOf(e, p, a.initiativeId));
+  if (h("front")) set("front", front(p, a.front));
+  if (h("type")) set("type", a.type == null ? null : oneOf(TASK_TYPES, a.type, "tipo"));
+  if (h("note")) set("note", cleanText(a.note, 200));
+  if (h("waitingOn")) set("waitingOn", waiting(t.waitingOn, a.waitingOn, e));
+  if (h("blockedBy")) set("blockedBy", blocked(e, p.id, a.blockedBy, t.id));
+  if (h("targetDate")) set("targetDate", day(a.targetDate));
+  if (h("createdAt")) set("createdAt", iso(a.createdAt, "creada"));
+  if (h("status") && !skip.includes("status")) {
+    const st = oneOf(TASK_STATUSES, a.status, "estado");
+    if (st !== t.status) {
+      t.status = st; changed.push("status");
+      if (!CLOSED.includes(st)) t.closedAt = null;
+      else if (!t.closedAt || !h("closedAt")) t.closedAt = h("closedAt") && a.closedAt ? iso(a.closedAt, "cerrada") : e.now;
+    }
+  }
+  if (h("closedAt") && a.closedAt && CLOSED.includes(t.status) && !skip.includes("status")) set("closedAt", iso(a.closedAt, "cerrada"));
+  return changed;
+}
+function createTask(p: Product, a: Record<string, unknown>, e: Env): Task {
+  const source = taskSource(a.source);
+  if (refTaken(e, p.id, source.ref)) throw new Error("ya hay una tarea con esa referencia");
+  const t: Task = {
+    id: newId(), productId: p.id, initiativeId: null, front: null, title: cleanName(a.title, 200), status: "todo", type: null, note: null,
+    waitingOn: null, blockedBy: [], targetDate: null, closedAt: null, source, locked: [], archived: false, ...stamp(e),
+  };
+  e.s.data.tasks.push(t);
+  patchTask(t, a, e);
+  if (t.closedAt === null && CLOSED.includes(t.status)) t.closedAt = e.now;
+  return t;
+}
+
+const taskOps: Record<string, Handler> = {
+  "task.create": (a, e) => ({ task: createTask(liveProduct(e, a.productId), a, e) }),
+  "task.update": (a, e) => {
+    const t = need(e.s.task(String(a.id)), "esa tarea");
+    const changed = patchTask(t, a, e);
+    lock(t, changed.filter((k) => (LOCKABLE as readonly string[]).includes(k)));
+    if (has(a, "unlock")) t.locked = t.locked.filter((k) => !strList(a.unlock).includes(k));
+    touch(t, e);
+    return { task: t };
+  },
+  "task.archive": (a, e) => {
+    const t = need(e.s.task(String(a.id)), "esa tarea");
+    t.archived = a.archived !== false;
+    touch(t, e);
+    return { task: t };
+  },
+  // Lote por source.ref: crea lo nuevo y actualiza lo existente sin tocar lo bloqueado.
+  "task.upsert": (a, e) => {
+    const p = liveProduct(e, a.productId);
+    if (!Array.isArray(a.tasks)) throw new Error("faltan las tareas");
+    if (a.tasks.length > 500) throw new Error("hasta 500 tareas por llamada");
+    let created = 0, updated = 0;
+    const out: Task[] = [];
+    for (const raw of a.tasks as Record<string, unknown>[]) {
+      const ref = taskSource(raw?.source).ref;
+      if (!ref) throw new Error("cada tarea necesita su referencia (source.ref)");
+      const t = e.s.data.tasks.find((x) => x.productId === p.id && x.source.ref === ref);
+      if (!t) { out.push(createTask(p, raw, e)); created++; continue; }
+      // Una fuente que cancela gana sobre un estado puesto a mano.
+      if (raw.status === "cancelled" && t.locked.includes("status")) t.locked = t.locked.filter((k) => k !== "status");
+      const { source: _s, ...rest } = raw;
+      if (patchTask(t, rest, e, t.locked).length) { touch(t, e); updated++; }
+      out.push(t);
+    }
+    return { created, updated, tasks: out };
+  },
+};
+
+const HANDLERS: Record<string, Handler> = { ...productOps, ...objectiveOps, ...initiativeOps, ...taskOps };
 
 export function applyOp(store: RoadmapStore, req: OpRequest, actor: string, now: Date, ctx: OpContext = { hasWorkspace: () => true }): OpResult {
   const h = HANDLERS[String(req?.op)];

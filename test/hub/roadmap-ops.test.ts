@@ -151,3 +151,87 @@ test("bloqueada por: solo ids del mismo producto", () => {
   assert.deepEqual((op(s, { op: "initiative.update", id: a.id, blockedBy: [b.id] }).initiative as any).blockedBy, [b.id]);
   assert.throws(() => op(s, { op: "initiative.update", id: a.id, blockedBy: [other.id] }), /bloqueada/);
 });
+
+// ── Task 6: tareas, locked y upsert
+const task = (s: RoadmapStore, productId: string, extra: object = {}, now = T0) => op(s, { op: "task.create", productId, title: "Descripciones del MCP", ...extra }, now).task as any;
+
+test("crea una tarea manual con defaults", () => {
+  const { s } = fresh();
+  const t = task(s, product(s).id);
+  assert.equal(t.status, "todo");
+  assert.deepEqual(t.source, { kind: "manual" });
+  assert.deepEqual(t.locked, []);
+  assert.equal(t.closedAt, null);
+  assert.throws(() => task(s, t.productId, { status: "Done" }), /estado/);
+  assert.throws(() => task(s, t.productId, { type: "Mejora" }), /tipo/);
+  assert.equal(task(s, t.productId, { note: "x".repeat(300) }).note.length, 200);
+});
+
+test("ref repetido en el mismo producto tira, en otro producto no (foco 3)", () => {
+  const { s } = fresh();
+  const a = product(s), b = product(s, { name: "Otro" });
+  task(s, a.id, { source: { kind: "github", ref: "github:creyesp/pulso#205" } });
+  assert.throws(() => task(s, a.id, { source: { kind: "github", ref: "github:creyesp/pulso#205" } }), /referencia/);
+  assert.ok(task(s, b.id, { source: { kind: "github", ref: "github:creyesp/pulso#205" } }));
+});
+
+test("editar a mano bloquea el campo; unlock lo libera", () => {
+  const { s } = fresh();
+  const t = task(s, product(s).id);
+  op(s, { op: "task.update", id: t.id, status: "dark", note: "falta prender la bandera" });
+  assert.deepEqual(s.task(t.id)?.locked.sort(), ["note", "status"]);
+  op(s, { op: "task.update", id: t.id, unlock: ["note"] });
+  assert.deepEqual(s.task(t.id)?.locked, ["status"]);
+});
+
+test("closedAt: done y cancelled cierran, volver a abrir lo borra, dark no cierra", () => {
+  const { s } = fresh();
+  const t = task(s, product(s).id);
+  op(s, { op: "task.update", id: t.id, status: "dark" }, T1);
+  assert.equal(s.task(t.id)?.closedAt, null);
+  op(s, { op: "task.update", id: t.id, status: "done" }, T1);
+  assert.equal(s.task(t.id)?.closedAt, T1.toISOString());
+  op(s, { op: "task.update", id: t.id, status: "doing" }, T1);
+  assert.equal(s.task(t.id)?.closedAt, null);
+  assert.equal(task(s, t.productId, { status: "done", closedAt: "2026-11-20T10:00:00Z" }).closedAt, "2026-11-20T10:00:00.000Z");
+});
+
+test("la iniciativa de una tarea tiene que ser del producto", () => {
+  const { s } = fresh();
+  const pr = product(s), i = ini(s, product(s, { name: "Otro" }).id);
+  assert.throws(() => task(s, pr.id, { initiativeId: i.id }), /iniciativa/);
+});
+
+test("upsert no pisa lo bloqueado y cancelled lo desbloquea (foco 1)", () => {
+  const { s } = fresh();
+  const pr = product(s), a = ini(s, pr.id), b = ini(s, pr.id);
+  const ref = "github:creyesp/pulso#205";
+  const r1 = op(s, { op: "task.upsert", productId: pr.id, tasks: [{ title: "PR 205", status: "review", source: { kind: "github", ref } }] });
+  assert.equal(r1.created, 1);
+  const id = (r1.tasks as any)[0].id;
+  op(s, { op: "task.update", id, status: "dark", initiativeId: a.id });
+  const r2 = op(s, { op: "task.upsert", productId: pr.id, tasks: [{ title: "PR 205: PowerPoint", status: "done", initiativeId: b.id, source: { kind: "github", ref } }] });
+  assert.equal(r2.updated, 1);
+  const t = s.task(id)!;
+  assert.equal(t.title, "PR 205: PowerPoint");
+  assert.equal(t.status, "dark");
+  assert.equal(t.initiativeId, a.id);
+  op(s, { op: "task.upsert", productId: pr.id, tasks: [{ status: "cancelled", source: { kind: "github", ref } }] });
+  assert.equal(s.task(id)?.status, "cancelled");
+  assert.ok(!s.task(id)?.locked.includes("status"));
+  assert.equal(s.data.tasks.length, 1);
+});
+
+test("upsert exige ref y tiene un tope de 500", () => {
+  const { s } = fresh();
+  const pr = product(s);
+  assert.throws(() => op(s, { op: "task.upsert", productId: pr.id, tasks: [{ title: "x" }] }), /referencia/);
+  const many = Array.from({ length: 501 }, (_, k) => ({ title: "x", source: { kind: "manual", ref: `manual:t${k}` } }));
+  assert.throws(() => op(s, { op: "task.upsert", productId: pr.id, tasks: many }), /500/);
+});
+
+test("archivar una tarea", () => {
+  const { s } = fresh();
+  const t = task(s, product(s).id);
+  assert.equal((op(s, { op: "task.archive", id: t.id }).task as any).archived, true);
+});
