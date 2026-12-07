@@ -159,3 +159,43 @@ test("color de la barra: el theme-color, el manifiesto y themeBarColors salen de
   assert.equal(man.theme_color, bg.dark);
   assert.equal(man.background_color, bg.dark);
 });
+
+// Escalas: seis tamaños de letra y cuatro radios más la píldora. Todo lo de board.css sale de ellas.
+test("tokens: la escala de letra y la de radios, exactas", () => {
+  const t = tokenBlock(SEL.light);
+  const pick = (pre: string) => Object.entries(t).filter(([k]) => k.startsWith(pre)).map(([, v]) => v).sort((a, b) => parseFloat(b) - parseFloat(a));
+  assert.deepEqual(pick("--fs-"), ["28px", "20px", "16px", "14px", "13px", "12px"]);
+  assert.deepEqual(pick("--r-"), ["999px", "12px", "8px", "6px", "4px"]);
+});
+
+/** Cada declaración de board.css con su selector, también las de adentro de media queries. */
+const declarations = (css: string) => {
+  const out: { sel: string; prop: string; value: string }[] = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim();
+    for (const d of m[2].split(";")) {
+      const i = d.indexOf(":");
+      if (i > 0) out.push({ sel, prop: d.slice(0, i).trim(), value: d.slice(i + 1).trim() });
+    }
+  }
+  return out;
+};
+
+test("board.css: todo font-size y todo radio usa la escala (sin valores sueltos)", () => {
+  const css = BOARD_CSS(), bad: string[] = [];
+  const touch = mediaBlocks(css, /max-width:\s*768px\)\s*and\s*\(pointer:\s*coarse/).join("");
+  for (const { sel, prop, value } of declarations(css)) {
+    const where = `${sel} { ${prop}: ${value} }`;
+    if (prop === "font-size") {
+      // La única excepción: los campos de 16 px en táctil (etapa 1), que ya está en la escala.
+      if (value === "16px !important" && /input,\s*textarea,\s*select/.test(sel) && /font-size:\s*16px/.test(touch)) continue;
+      if (!/^var\(--fs-(xl|lg|md|base|sm|xs)\)(\s*!important)?$/.test(value) && value !== "inherit") bad.push(where);
+    } else if (prop === "font") {
+      if (value === "inherit") continue;
+      if (!/var\(--fs-(xl|lg|md|base|sm|xs)\)/.test(value) || /\d(\.\d+)?px/.test(value.replace(/var\([^)]*\)/g, ""))) bad.push(where);
+    } else if (/^border(-[a-z]+)*-radius$/.test(prop)) {
+      if (!value.split(/\s+/).every((v) => v === "0" || /^var\(--r-(xs|sm|md|lg|pill)\)$/.test(v))) bad.push(where);
+    }
+  }
+  assert.deepEqual(bad, [], `fuera de la escala:\n${bad.join("\n")}`);
+});
