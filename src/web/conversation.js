@@ -1,4 +1,5 @@
 // Ayudas puras para dibujar la conversación de una sesión (las testea node --test).
+import { cardState, PRIORITY_LABELS } from "./board.js";
 
 const LABELS = {
   Bash: "Ejecutó", Read: "Leyó", Edit: "Editó", MultiEdit: "Editó", Write: "Escribió", NotebookEdit: "Editó",
@@ -112,4 +113,117 @@ export function wrapInfo(input) {
     if (label) buttons.push({ label, text: label });
   }
   return { recap: o.recap.trim(), ask: typeof o.ask === "string" ? o.ask.trim() : "", buttons };
+}
+
+/* ---------- UX etapa 5: el panel de la sesión ---------- */
+
+/** Cuántos mensajes se dibujan al abrir una sesión; «Cargar anteriores» suma otros tantos. */
+export const MESSAGE_WINDOW = 60;
+const isMessage = (e) => !e.side && (e.kind === "user" || e.kind === "assistant");
+
+/**
+ * Desde qué entrada se dibuja la conversación para mostrar los últimos `shown` mensajes (tuyos y del agente).
+ * Corta en un mensaje tuyo, así cada turno se ve con sus pasos, y nunca deja un resultado sin su acción.
+ * `hidden` es cuántos mensajes quedan arriba, para el botón «Cargar anteriores».
+ */
+export function messageWindow(entries, shown = MESSAGE_WINDOW) {
+  const msgs = [];
+  entries.forEach((e, i) => { if (isMessage(e)) msgs.push(i); });
+  if (msgs.length <= shown) return { start: 0, hidden: 0 };
+  const userAtOrBefore = (i) => { for (let j = i; j >= 0; j--) if (entries[j].kind === "user" && !entries[j].side) return j; return 0; };
+  let start = userAtOrBefore(msgs[msgs.length - shown]);
+  // Un resultado de la ventana cuya acción quedó arriba: se retrocede un turno más.
+  for (;;) {
+    if (start === 0) break;
+    const before = new Set();
+    for (let i = 0; i < start; i++) if (entries[i].kind === "tool") before.add(entries[i].toolUseId);
+    const orphan = entries.slice(start).some((e) => e.kind === "result" && before.has(e.toolUseId));
+    if (!orphan) break;
+    start = userAtOrBefore(start - 1);
+  }
+  return { start, hidden: msgs.filter((i) => i < start).length };
+}
+
+const PERMISSION_VERBS = { Bash: "ejecutar", Edit: "editar", MultiEdit: "editar", NotebookEdit: "editar", Write: "escribir", Read: "leer", WebFetch: "leer la web", WebSearch: "buscar en la web" };
+/**
+ * Qué se acopla arriba del composer: el permiso o la pregunta abiertos. Si no se puede contestar desde acá
+ * se acopla igual, con el motivo. Los atajos Y y N son solo para un permiso que se puede contestar.
+ */
+export function dockFor(c) {
+  const p = c?.pending;
+  if (!p) return null;
+  const actionable = !!p.actionable && !!c.machineConnected;
+  const verb = PERMISSION_VERBS[p.tool];
+  return {
+    kind: p.kind,
+    requestId: p.requestId,
+    title: p.kind === "permission" ? `Pide permiso para ${verb ?? `usar ${toolLabel(p.tool)}`}` : "Te hace una pregunta",
+    count: (c.pendingCount ?? 1) > 1 ? `1 de ${c.pendingCount}` : "",
+    detail: p.description ?? "",
+    code: p.inputPreview ?? "",
+    actionable,
+    keys: actionable && p.kind === "permission",
+    note: actionable ? "" : !c.machineConnected ? "La máquina está desconectada." : "Contestala en la sesión: la máquina está en modo Presente.",
+  };
+}
+
+const LIVE = {
+  Bash: "Ejecutando", Read: "Leyendo", Edit: "Editando", MultiEdit: "Editando", NotebookEdit: "Editando", Write: "Escribiendo",
+  Grep: "Buscando", Glob: "Buscando", WebFetch: "Leyendo la web", WebSearch: "Buscando en la web", Agent: "Con un subagente", Task: "Con un subagente",
+};
+/**
+ * La barra en vivo arriba del composer, mientras la sesión trabaja: el paso en curso (la última acción sin resultado)
+ * y cuánto lleva el turno. `stop` es si se puede detener: el centro todavía no sabe interrumpir una sesión.
+ */
+export function liveStatus(c, entries, now = Date.now()) {
+  if (c?.col !== "working" || c.pending || c.error) return null;
+  const es = entries.filter((e) => !e.side);
+  let u = -1;
+  for (let i = es.length - 1; i >= 0; i--) if (es[i].kind === "user") { u = i; break; }
+  const turn = es.slice(u + 1);
+  const ms = u >= 0 ? now - Date.parse(es[u].at) : NaN;
+  const elapsed = ms > 0 ? duration(ms) : "";
+  const last = turn[turn.length - 1];
+  let text = es.length ? "Pensando" : "Trabajando";
+  if (last?.kind === "tool" && !isWrap(last.name)) {
+    const done = turn.some((e) => e.kind === "result" && e.toolUseId === last.toolUseId);
+    if (!done) {
+      const verb = isPlan(last.name) ? "Actualizando el plan" : LIVE[last.name] ?? `Usando ${toolLabel(last.name)}`;
+      text = last.summary && !isPlan(last.name) ? `${verb} ${last.summary}` : verb;
+    }
+  }
+  return { text, elapsed, stop: false };
+}
+
+/** Y aprueba y N rechaza el permiso acoplado; nunca con el foco en un campo, un menú o un diálogo abiertos, ni con modificadores. */
+export function dockKey(e, ctx) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return null;
+  if (ctx.typing || ctx.field || ctx.menu || ctx.dialog || !ctx.dock?.keys) return null;
+  const k = String(e.key).toLowerCase();
+  return k === "y" ? "allow" : k === "n" ? "deny" : null;
+}
+
+const STATE_LABELS = { working: "Trabajando", decide: "Decidir", review: "Revisar", waiting: "Esperando a otros", done: "Terminada", error: "Falló" };
+/**
+ * La cabecera del panel: línea 1, estado y título; línea 2, los datos. Las acciones de la sesión van como íconos
+ * (si entran) y siempre también en ⋯, que en el celular es el único lugar donde están.
+ */
+export function sessionHeader(c, { archived = false } = {}) {
+  const state = cardState(c);
+  const meta = [{ k: "project", text: c.project }, { k: "machine", text: c.machine }, { k: "agent", text: c.agent === "claude" ? "Claude" : "Codex" }];
+  if (c.origin) meta.push({ k: "origin", text: c.origin === "app" ? "app" : "terminal" });
+  if (c.detected) meta.push({ k: "detected", text: "sin hooks" });
+  if (c.scheduled) meta.push({ k: "scheduled", text: `programada: ${c.scheduled}` });
+  if (c.loop) meta.push({ k: "loop", text: "con loop" });
+  if (c.branch) meta.push({ k: "branch", text: c.branch });
+  if (c.manual?.state === "waiting" && c.manual.note) meta.push({ k: "note", text: `Espera: ${c.manual.note}` });
+  const waiting = c.manual?.state === "waiting", done = c.manual?.state === "done";
+  const icons = [
+    ...(archived ? [] : [{ id: "priority", label: `Prioridad: ${PRIORITY_LABELS[c.priority] ?? "Sin"}`, pressed: !!c.priority }]),
+    { id: "waiting", label: waiting ? "Quitar «Esperando a otros»" : "Esperando a otros…", pressed: waiting },
+    { id: "done", label: done ? "Quitar «Terminada»" : "Marcar terminada", pressed: done },
+  ];
+  const menu = [...icons, { id: "coordinator", label: c.coordinator ? "Dejar de coordinar" : "Es coordinadora" }];
+  if (c.coordinator) menu.push({ id: "idea", label: "Anotar una idea" });
+  return { state, stateLabel: STATE_LABELS[state], title: String(c.title ?? "").replace(/^\[(Claude|Codex)\] /, ""), meta, icons, menu };
 }
