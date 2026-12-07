@@ -134,14 +134,14 @@ test("tokens: la paleta de Sistema.txt en claro y en oscuro, y los dos oscuros s
   for (const [k, v] of Object.entries(LIGHT)) assert.equal(light[`--${k}`], v, `claro --${k}`);
   for (const [k, v] of Object.entries(DARK)) assert.equal(dark[`--${k}`], v, `oscuro --${k}`);
   assert.deepEqual(sysDark, dark, "el oscuro del sistema y el elegido a mano tienen que ser el mismo");
-  const colors = Object.keys(light).filter((k) => !/^--(fs|r)-/.test(k)).sort();
+  const colors = Object.keys(light).filter((k) => !/^--(fs|r)-|^--tabbar$/.test(k)).sort(); // escalas y medidas no tienen versión oscura
   assert.deepEqual(Object.keys(dark).sort(), colors, "cada color de claro tiene su versión oscura");
   assert.ok(mediaBlocks(TOKENS_CSS(), /prefers-color-scheme:\s*dark/).length === 1);
 });
 
 test("tokens: no queda ningún nombre viejo ni una variable sin definir", () => {
   const OLD = ["panel", "muted", "faint", "yours", "rail", "chip", "shadow", "accent", "body", "strong", "link", "code-ink", "code-bg", "code-line", "user-bg", "user-line", "quote", "popover"];
-  const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
+  const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "phone", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
   const defined = new Set([...Object.keys(tokenBlock(SEL.light)), "--pc", "--depth", "--pw"]); // --depth y --pw los pone el script
   for (const f of files) {
     const src = read(f);
@@ -372,7 +372,7 @@ test("etapa 4: la coordinadora recibe el total de hijas, el botón abierto se ap
   const html = BOARD_HTML(), css = CSS();
   assert.match(fnBody(html, "kidsOf"), /total:\s*ds\.length/);
   assert.match(fnBody(html, "cardEl"), /kidsOf\(c\)/);
-  assert.match(fnBody(html, "renderList"), /kidsOf\(c\)/);
+  assert.match(fnBody(html, "listRow"), /kidsOf\(c\)/); // la fila de la Lista (etapa 6: también la de la Bandeja del celular)
   assert.match(fnBody(html, "closeCtx"), /anchor\?\.classList\?\.remove\("open"\)/);
   assert.match(html, /el\("span", "udot"\)/);
   assert.doesNotMatch(css, /\.ct\.u::after|\.lt\.u::after/);
@@ -423,4 +423,59 @@ test("etapa 5: barra en vivo arriba del composer y la conversación en ventana d
   assert.match(fnBody(html, "pollConv"), /updateDock\(/);
   assert.match(rulesFor(css, "details.steps").join(";"), /content-visibility:\s*auto/);
   assert.match(rulesFor(css, "details.steps").join(";"), /contain-intrinsic-size:\s*auto \d+px/);
+});
+
+// UX etapa 6: el celular.
+test("etapa 6: en el celular no hay riel; abajo va la barra inferior con safe-area y toques de 44 px", () => {
+  const html = BOARD_HTML(), css = CSS();
+  const bar = /<nav class="tabbar" id="tabbar"[^>]*>([\s\S]*?)<\/nav>/.exec(html);
+  assert.ok(bar, "falta nav.tabbar");
+  assert.deepEqual([...bar[1].matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]), ["home", "board", "new", "activity", "more"]);
+  assert.match(rulesFor(css, ".tabbar").join(";"), /display:\s*none/, "fuera del celular no se ve");
+  const phoneBar = rulesFor(css, 'body[data-shell="phone"] .tabbar').join(";");
+  assert.match(phoneBar, /display:\s*flex/);
+  assert.match(phoneBar, /env\(safe-area-inset-bottom\)/);
+  assert.match(rulesFor(css, ".tabbar button").join(";"), /min-height:\s*44px/);
+  // El riel sale del celular (la barra entera va en «Más»), y la vista deja lugar abajo para la barra.
+  assert.match(rulesFor(css, 'body[data-shell="phone"] > .sidebar').join(";"), /display:\s*none/);
+  assert.match(rulesFor(css, 'body[data-shell="phone"]').join(";"), /grid-template-columns:\s*0 minmax\(0, 1fr\) 0/);
+  assert.match(rulesFor(css, 'body[data-shell="phone"] main').join(";"), /padding-bottom:\s*calc\(var\(--tabbar\) \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(fnBody(html, "renderTabbar"), /tabbarState\(/);
+});
+
+test("etapa 6: «Más», Filtrar, Mostrar y los menús van en hojas armadas con <dialog> en el celular", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(fnBody(html, "openSheet"), /el\("dialog", "sheet/);
+  assert.match(fnBody(html, "openSheet"), /\.showModal\(\)/);
+  assert.match(fnBody(html, "placeMenu"), /openSheet\(/, "los menús pasan a hoja en el celular");
+  assert.match(fnBody(html, "openMore"), /\$\("#sidebar"\)/, "«Más» es la barra lateral entera, no una copia");
+  assert.match(rulesFor(css, "dialog.sheet").join(";"), /env\(safe-area-inset-bottom\)/);
+  // El teclado o la barra de dirección cambian el alto: eso no cierra el menú.
+  assert.doesNotMatch(html, /addEventListener\("resize", closeCtx\)/);
+});
+
+test("etapa 6: la sesión es una pantalla en la pila (pushState), y atrás la cierra", () => {
+  const html = BOARD_HTML();
+  const sel = fnBody(html, "select");
+  assert.match(sel, /navOpen\(/);
+  assert.doesNotMatch(sel, /history\.replaceState\(null, "", sid \?/, "ya no reemplaza siempre");
+  assert.match(html, /addEventListener\("popstate"/);
+  assert.match(html, /navPop\(/);
+  assert.match(html, /navBoot\(/);
+  assert.match(html, /history\.pushState\(/);
+});
+
+test("etapa 6: el tablero es un paginador con pestañas; solo las filas se deslizan", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(rulesFor(css, 'body[data-shell="phone"] .board').join(";"), /scroll-snap-type:\s*x mandatory/);
+  assert.match(rulesFor(css, 'body[data-shell="phone"] .board .col').join(";"), /flex:\s*0 0 100%/);
+  assert.match(html, /pagerIndex\(/);
+  assert.match(fnBody(html, "pagerTabs"), /PAGER_LABELS/);
+  assert.match(fnBody(html, "renderBoard"), /shell\.mode === "phone"/, "en el celular no hay plegadas");
+  // Deslizar: las filas (no las tarjetas del paginador, cuyo gesto de costado es pasar de columna).
+  const panY = [...css.matchAll(/([^{}]+)\{[^}]*touch-action:\s*pan-y/g)].map((m) => m[1].trim());
+  assert.ok(panY.length && panY.every((s) => /\.lrow/.test(s) && !/\.card/.test(s)), panY.join(" | "));
+  assert.match(html, /swipeStart\(/);
+  assert.match(html, /swipeActions\(/);
+  assert.match(html, /undoOf\(/);
 });

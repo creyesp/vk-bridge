@@ -150,9 +150,10 @@ test("shellMode: celular, tablet, laptop o monitor por el ancho de la ventana", 
     ["phone", "phone", "tablet", "tablet", "tablet", "laptop", "laptop", "laptop", "monitor", "monitor"]);
 });
 
-test("sidebarLayout: plegada a 56 px en celular y tablet; 240 o 264 en laptop y monitor, salvo que se pliegue", async () => {
+test("sidebarLayout: sin barra en el celular (va en «Más»); plegada a 56 px en tablet; 240 o 264 en laptop y monitor, salvo que se pliegue", async () => {
   const { sidebarLayout } = await import("../src/web/board.js");
-  assert.deepEqual(sidebarLayout("phone", false, false), { width: 56, folded: true, overlay: false });
+  assert.deepEqual(sidebarLayout("phone", false, false), { width: 0, folded: false, overlay: false }, "el riel le comía 56 px al tablero");
+  assert.deepEqual(sidebarLayout("phone", true, true), { width: 0, folded: false, overlay: false }, "ni plegar ni asomar: la barra entera va en la hoja «Más»");
   assert.deepEqual(sidebarLayout("tablet", false, false), { width: 56, folded: true, overlay: false });
   assert.deepEqual(sidebarLayout("tablet", false, true), { width: 56, folded: false, overlay: true }, "desplegada en tablet: encima, sin correr la vista");
   assert.deepEqual(sidebarLayout("laptop", false, false), { width: 240, folded: false, overlay: false });

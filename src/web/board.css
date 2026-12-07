@@ -7,7 +7,9 @@ body { margin: 0; font: var(--fs-base)/1.45 -apple-system, BlinkMacSystemFont, "
        display: grid; grid-template-areas: "side view panel"; grid-template-columns: calc(240px + env(safe-area-inset-left)) minmax(0, 1fr) auto; grid-template-rows: 100%; overflow: hidden; }
 body[data-shell="monitor"] { grid-template-columns: calc(264px + env(safe-area-inset-left)) minmax(0, 1fr) auto; }
 /* La barra suma el notch del celular apaisado: su relleno izquierdo es 8 px más la safe-area. */
-body[data-shell="phone"], body[data-shell="tablet"], body.sbfold { grid-template-columns: calc(56px + env(safe-area-inset-left)) minmax(0, 1fr) auto; }
+body[data-shell="tablet"], body.sbfold { grid-template-columns: calc(56px + env(safe-area-inset-left)) minmax(0, 1fr) auto; }
+/* Celular (etapa 6): sin riel ni panel en la grilla; la barra entera va en la hoja «Más» y la sesión es una pantalla encima. */
+body[data-shell="phone"] { grid-template-columns: 0 minmax(0, 1fr) 0; }
 body.resizing { cursor: col-resize; user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input, textarea { font: inherit; color: var(--ink); }
@@ -434,8 +436,7 @@ body.veiled .veil { opacity: 1; pointer-events: auto; }
 .pgrip[hidden] { display: none; }
 .pgrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 3px; border-radius: var(--r-pill); background: transparent; transition: background .15s; }
 .pgrip:hover::after, .pgrip:focus-visible::after, body.resizing .pgrip::after { background: var(--working); }
-/* Celular: el tablero se pasa de a una columna; la cruz y el resto de los toques miden 44 px. */
-body[data-shell="phone"] .board { scroll-snap-type: x mandatory; } body[data-shell="phone"] .board .col:not(.folded) { flex-basis: min(280px, 86vw); } body[data-shell="phone"] .board .col { scroll-snap-align: start; }
+/* Celular: la cruz y el resto de los toques miden 44 px (el paginador del tablero está en «El celular», al final). */
 body[data-shell="phone"] .dhead .x, body[data-shell="phone"] .dhead .xs .x, body[data-shell="tablet"] .dhead .x, body[data-shell="tablet"] .dhead .xs .x { width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
 /* Monitor: columnas de 300 px (Sistema, tamaños y comportamiento). */
 body[data-shell="monitor"] .board .col:not(.folded) { flex-basis: 300px; }
@@ -660,3 +661,111 @@ pre.dcode { margin: 0; font: var(--fs-xs)/1.5 ui-monospace, Menlo, monospace; ba
 /* La conversación se dibuja en ventana: «Cargar anteriores» arriba. */
 .older { align-self: center; display: inline-flex; gap: 8px; align-items: baseline; padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); font-size: var(--fs-sm); color: var(--ink); }
 .older .n { color: var(--ink3); font-size: var(--fs-xs); } .older:hover { background: var(--hover); }
+
+/* ---------- El celular (UX etapa 6): una app, no el escritorio en angosto ----------
+   Todo cuelga de body[data-shell="phone"] (menos de 768 px). La barra lateral no ocupa lugar: vive en la hoja «Más». */
+body[data-shell="phone"] > .sidebar { display: none; }
+body[data-shell="phone"] main { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+body[data-shell="phone"] .content { padding: 4px 16px 16px; }
+body[data-shell="phone"] .content.boardview { padding: 0; }
+/* La cabecera: título grande y Filtrar y Mostrar como íconos de 44 px. Tablero o Lista se elige en «Mostrar». */
+body[data-shell="phone"] .top { height: 52px; padding: 0 4px 0 16px; border-bottom: 0; }
+body[data-shell="phone"] .top h1 { font-size: var(--fs-lg); font-weight: 700; }
+body[data-shell="phone"] #sessSeg { display: none; }
+body[data-shell="phone"] .tbtn { height: 44px; min-width: 44px; padding: 0 8px; justify-content: center; border: 0; background: transparent; }
+body[data-shell="phone"] .tbtn svg { width: 20px; height: 20px; }
+
+/* La barra inferior: 49 px más la safe-area, cinco toques de 44 px o más. La sesión abierta (z 30) la tapa. */
+.tabbar { display: none; }
+body[data-shell="phone"] .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(var(--tabbar) + env(safe-area-inset-bottom));
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--side); border-top: 1px solid var(--line); }
+.tabbar button { flex: 1; min-width: 0; min-height: 44px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: var(--ink3); font-size: var(--fs-xs); font-weight: 500; line-height: 16px; -webkit-tap-highlight-color: transparent; }
+.tabbar button svg { width: 22px; height: 22px; }
+.tabbar button.on, .tabbar button.open { color: var(--ink); font-weight: 600; }
+.tabbar button:focus-visible { outline: 2px solid var(--working); outline-offset: -4px; border-radius: var(--r-md); }
+.tabbar .tnew { width: 44px; height: 36px; border-radius: var(--r-lg); background: var(--ink); color: var(--bg); display: grid; place-items: center; }
+.tabbar .tnew svg { width: 18px; height: 18px; }
+.tabbar .tbadge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill); background: var(--decide); color: var(--bg);
+  font-size: var(--fs-xs); font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* El tablero como paginador: una columna por página con scroll-snap, y las pestañas arriba (la activa sigue al desplazamiento). */
+.ptabs { display: flex; flex: none; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); padding: 0 4px; }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptab { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; flex: none; white-space: nowrap; font-size: var(--fs-base); font-weight: 500; color: var(--ink3);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; -webkit-tap-highlight-color: transparent; }
+.ptab .sti { width: 13px; height: 13px; }
+.ptab .n { color: var(--ink3); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ptab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+body[data-shell="phone"] .board { gap: 0; padding-bottom: 0; scroll-snap-type: x mandatory; scrollbar-width: none; }
+body[data-shell="phone"] .board::-webkit-scrollbar { display: none; }
+body[data-shell="phone"] .board .col { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; background: transparent; border-radius: 0; }
+body[data-shell="phone"] .board .colhead { display: none; }
+body[data-shell="phone"] .board .colbody { padding: 12px 16px 16px; }
+body[data-shell="phone"] .board .col.drop { outline: 0; }
+
+/* Deslizar una fila: los botones quedan debajo, a la derecha; la fila corre hacia la izquierda. Solo las filas: en el
+   paginador el gesto de costado es pasar de columna. pan-y deja el scroll vertical al navegador. */
+.lswipe { position: relative; overflow: hidden; }
+.lacts { position: absolute; top: 0; right: 0; bottom: 1px; display: flex; }
+.lacts button { width: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; }
+.lacts button.tone-waiting { background: var(--waiting); color: var(--bg); }
+.lacts button.tone-done { background: var(--done); color: var(--bg); }
+.lacts button.tone-neutral { background: var(--ink2); color: var(--bg); }
+.lswipe .lrow { position: relative; background: var(--bg); transition: transform .18s ease; }
+.lswipe .lrow.dragging { transition: none; }
+/* Cerrada, los botones no asoman por una fila translúcida (desconectada): se ven solo mientras se desliza o abierta. */
+.lacts { visibility: hidden; } .lswipe.open .lacts, .lswipe:has(.lrow.dragging) .lacts { visibility: visible; }
+.lswipe .lrow.off { opacity: 1; } .lswipe .lrow.off > * { opacity: .6; }
+body[data-shell="phone"] .lrow { touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+body[data-shell="phone"] .lrow:hover { background: var(--bg); } /* sin mouse no hay hover: un toque no deja la fila gris */
+body[data-shell="phone"] .lrow.sel { background: var(--hover); }
+.hinbox { margin: 0 -16px 20px; }
+.hinbox .lghead { padding-left: 16px; padding-right: 16px; }
+body[data-shell="phone"] .hinbox .lrow { padding-left: 16px; padding-right: 16px; }
+.hinbox .empty { padding: 24px 16px; }
+
+/* El aviso con «Deshacer», arriba de la barra inferior. */
+.toast { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: 24px; max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 14px;
+  min-height: 48px; border-radius: var(--r-md); background: var(--ink); color: var(--bg); font-size: var(--fs-sm); box-shadow: var(--sh2); }
+body[data-shell="phone"] .toast { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px); }
+.toast .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast .tact { min-height: 44px; padding: 0 12px; color: var(--bg); font-weight: 600; flex: none; }
+
+/* Hojas: un <dialog> modal pegado abajo, con su manija. Lo que pasa por placeMenu en el celular va acá adentro. */
+dialog.sheet { margin: auto 0 0; width: 100%; max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - 40px); border: 0; border-radius: var(--r-lg) var(--r-lg) 0 0;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--surface); color: var(--ink); box-shadow: var(--sh2);
+  display: flex; flex-direction: column; overflow: hidden; outline: 0; animation: sheet-up .22s ease-out; }
+dialog.sheet:not([open]) { display: none; }
+dialog.sheet::backdrop { background: var(--scrim); }
+dialog.sheet .grab { flex: none; width: 36px; height: 5px; border-radius: var(--r-pill); background: var(--line2); margin: 8px auto 6px; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.ctx.insheet { position: static; z-index: auto; min-width: 0; width: 100%; flex: 1 1 auto; min-height: 0; overflow-y: auto; border-radius: 0; box-shadow: none; background: transparent;
+  padding: 0 8px 12px; font-size: var(--fs-base); }
+.ctx.insheet.filter, .ctx.insheet.show { width: 100%; }
+.ctx.insheet.show { padding: 4px 16px 16px; }
+.ctx.insheet .form { width: 100%; }
+.ctx.insheet .mi { min-height: 44px; } .ctx.insheet .mi .k { display: none; } /* sin teclado no hay atajos */
+.ctx.insheet .seg button { min-height: 36px; }
+.sheet .ctx .mi:hover > .submenu, .sheet .ctx .mi:focus-within > .submenu { display: none; }
+.sheet .ctx .mi:has(> .submenu) { flex-wrap: wrap; }
+.sheet .ctx .submenu { position: static; flex-basis: 100%; min-width: 0; max-height: none; box-shadow: none; background: transparent; padding: 0 0 0 12px; }
+.sheet .ctx .mi.open > .submenu { display: block; }
+.sheet .ctx .mi.open > .arrow { transform: rotate(90deg); }
+/* «Más»: la barra lateral entera, mudada a la hoja. Las máquinas se abren adentro, debajo del pie. */
+.more-sheet { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.sheet .sidebar { position: static; width: auto; flex: none; border: 0; background: transparent; overflow: visible; padding: 0 12px; }
+.sheet .sidebar #foldBtn { display: none; }
+.sheet .sidebar .ni { min-height: 44px; }
+.sheet .sidebar .side-scroll { overflow: visible; }
+.sheet .sidebar .sb-foot { padding-bottom: 8px; }
+.sheet .mpop { position: static; width: auto; box-shadow: none; margin: 0 12px 12px; background: var(--col); }
+/* La sesión es una pantalla: arriba a la izquierda «‹ Tablero», y sin pantalla completa (ya lo es). */
+body[data-shell="phone"] .dh1 .dclose { display: flex; align-items: center; gap: 2px; width: auto; min-width: 44px; padding: 0 8px 0 2px; color: var(--ink); font-size: var(--fs-md); }
+body[data-shell="phone"] .dh1 .dclose svg { width: 22px; height: 22px; }
+body[data-shell="phone"] .dh1 .dfull { display: none; }
+/* Nueva sesión: también una hoja inferior. */
+body[data-shell="phone"] dialog#newDlg { margin: auto 0 0; width: 100%; max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - 12px); border: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom); overflow-y: auto; }
+body[data-shell="phone"] #newForm .two { grid-template-columns: 1fr; }
+@media (prefers-reduced-motion: reduce) { dialog.sheet { animation: none; } .lswipe .lrow { transition: none; } }

@@ -325,6 +325,9 @@ test("sirve los módulos del tablero solo de la lista y con usuario", async () =
     assert.match(String(r.headers.get("content-type")), /text\/javascript/);
     assert.match(await r.text(), /parseMarkdown/);
     assert.equal((await h.board("/web/conversation.js")).status, 200);
+    const phone = await h.board("/web/phone.js"); // el celular (UX etapa 6)
+    assert.equal(phone.status, 200);
+    assert.match(await phone.text(), /export function navOpen/);
     assert.equal((await h.board("/web/otro.js")).status, 404);
     assert.equal((await h.board("/web/markdown.js", {}, null)).status, 403);
   } finally { await h.s.close(); }
