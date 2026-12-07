@@ -49,7 +49,7 @@ export async function startHubServer(o: HubServerOpts) {
   const send = (res: http.ServerResponse, code: number, body?: unknown, type = "application/json") => {
     if (res.headersSent) return;
     res.writeHead(code, { "content-type": type, "cache-control": "no-store" });
-    res.end(body === undefined ? undefined : type === "application/json" ? JSON.stringify(body) : (body as string));
+    res.end(body === undefined ? undefined : type === "application/json" ? JSON.stringify(body) : (body as string | Buffer));
   };
   const transcripts = o.transcripts ?? new TranscriptStore(mkdtempSync(join(tmpdir(), "vkb-hub-")));
   const roadmap = o.roadmap ?? RoadmapStore.load(join(mkdtempSync(join(tmpdir(), "vkb-rm-")), "hub-roadmap.json"));
@@ -153,6 +153,12 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && url.pathname === "/") {
         return send(res, 200, readFileSync(join(HERE, "..", "board.html"), "utf8"), "text/html; charset=utf-8");
       }
+      // Para instalar el tablero como app: manifiesto e íconos, detrás de los mismos controles. Sin service worker.
+      if (req.method === "GET" && url.pathname === "/manifest.webmanifest") {
+        return send(res, 200, readFileSync(join(HERE, "..", "web", "manifest.webmanifest"), "utf8"), "application/manifest+json; charset=utf-8");
+      }
+      const im = url.pathname.match(/^\/icons\/(icon-192|icon-512|apple-touch-icon)\.png$/);
+      if (req.method === "GET" && im) return send(res, 200, readFileSync(join(HERE, "..", "web", "icons", `${im[1]}.png`)), "image/png");
       const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board|roadmap|roadmap-ui|roadmap-edit)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/roadmap") return roadmapGet(res, url);

@@ -648,3 +648,28 @@ test("tablero: una sesión en «Te toca» cuyo cierre dejó una pregunta lleva a
     assert.equal(yours.find((c: { sessionId: string }) => c.sessionId === "S2").asks, undefined);
   } finally { await h.s.close(); }
 });
+
+test("el centro sirve el manifiesto y los íconos solo a la persona de la lista", async () => {
+  const h = await boot();
+  try {
+    const m = await h.board("/manifest.webmanifest");
+    assert.equal(m.status, 200);
+    assert.match(m.headers.get("content-type") ?? "", /^application\/manifest\+json/);
+    const j = await m.json();
+    assert.equal(j.display, "standalone");
+    assert.equal(j.start_url, "/");
+    assert.deepEqual(j.icons.map((i: any) => i.sizes), ["192x192", "512x512"]);
+    for (const [name, w] of [["icon-192", 192], ["icon-512", 512], ["apple-touch-icon", 180]] as const) {
+      const r = await h.board(`/icons/${name}.png`);
+      assert.equal(r.status, 200, name);
+      assert.equal(r.headers.get("content-type"), "image/png");
+      const b = Buffer.from(await r.arrayBuffer());
+      assert.deepEqual([...b.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], `${name}: no es PNG`);
+      assert.equal(b.readUInt32BE(16), w, `${name}: ancho`);
+    }
+    assert.equal((await h.board("/manifest.webmanifest", {}, null)).status, 403);
+    assert.equal((await h.board("/icons/icon-192.png", {}, "otro@x.com")).status, 403);
+    assert.equal((await h.board("/icons/otro.png")).status, 404);
+    assert.equal((await h.board("/icons/..%2fboard.html")).status, 404);
+  } finally { await h.s.close(); }
+});
