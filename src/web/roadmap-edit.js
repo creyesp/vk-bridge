@@ -17,14 +17,24 @@ export function makeEditor(rm, ctx) {
   const close = () => { ui.edit = null; };
 
   /* ---------- Formulario genérico ---------- */
+  /**
+   * Elegir uno de una lista sin <select> nativo (UX etapa 8): un botón con lo elegido que abre el menú del tablero
+   * (en el celular, una hoja). Devuelve [botón, leer el valor].
+   */
+  function choice(options, value, label, onPick) {
+    let cur = options.some(([v]) => v === value) ? value : options[0]?.[0] ?? "";
+    const b = el("button", "rm-pick"); b.type = "button"; b.setAttribute("aria-haspopup", "true");
+    if (label) b.setAttribute("aria-label", label);
+    const txt = el("span");
+    b.append(txt, ctx.svg?.("chev") ?? "");
+    const paint = () => { txt.textContent = options.find(([v]) => v === cur)?.[1] ?? "—"; };
+    paint();
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ctx.menu(b, options, cur, (v) => { cur = v; paint(); onPick?.(v); }, label); };
+    return [b, () => cur];
+  }
   function control(f) {
     if (f.type === "textarea") { const t = el("textarea"); t.rows = 3; t.value = f.value ?? ""; return [t, () => t.value]; }
-    if (f.type === "select") {
-      const s = el("select");
-      for (const [v, l] of f.options) { const o = el("option", null, l); o.value = v; s.append(o); }
-      s.value = f.value ?? f.options[0]?.[0] ?? "";
-      return [s, () => s.value];
-    }
+    if (f.type === "select") return choice(f.options, f.value, f.label);
     if (f.type === "checks") {
       const box = el("div", "rm-checks"), boxes = [];
       for (const [v, l] of f.options) {
@@ -38,12 +48,10 @@ export function makeEditor(rm, ctx) {
     }
     if (f.type === "who") {
       const cur = whoParts(f.value);
-      const s = el("select"); for (const [v, l] of WHO) { const o = el("option", null, l); o.value = v; s.append(o); }
-      s.value = cur.kind;
       const n = el("input"); n.placeholder = "Nombre"; n.value = cur.name; n.hidden = ["none", "cesar"].includes(cur.kind);
-      s.onchange = () => { n.hidden = ["none", "cesar"].includes(s.value); };
+      const [s, kind] = choice(WHO, cur.kind, f.label, (v) => { n.hidden = ["none", "cesar"].includes(v); if (!n.hidden) n.focus(); });
       const row = el("div", "rm-who"); row.append(s, n);
-      return [row, () => whoFrom(s.value, n.value)];
+      return [row, () => whoFrom(kind(), n.value)];
     }
     const i = el("input"); i.type = f.type ?? "text"; i.value = f.value ?? ""; if (f.placeholder) i.placeholder = f.placeholder;
     return [i, () => i.value];
@@ -71,7 +79,7 @@ export function makeEditor(rm, ctx) {
       if (r) { close(); document.activeElement?.blur?.(); }
     };
     // Foco solo al abrirlo, no en cada redibujo.
-    if (ui.focusNext) { ui.focusNext = false; setTimeout(() => f.querySelector("input,textarea,select")?.focus(), 0); }
+    if (ui.focusNext) { ui.focusNext = false; setTimeout(() => f.querySelector("input,textarea,.rm-pick")?.focus(), 0); }
     return f;
   }
   const opts = (pairs, none) => [...(none ? [["", none]] : []), ...pairs];
@@ -171,8 +179,7 @@ export function makeEditor(rm, ctx) {
   }
   function initiativeForm(view, i) {
     const box = el("div");
-    const mv = el("select"); for (const x of ["now", "next", "later", "done"]) { const o = el("option", null, `Mover a ${HZ[x]}`); o.value = x; mv.append(o); }
-    mv.value = i.horizon; mv.onchange = () => op({ op: "initiative.move", id: i.id, horizon: mv.value });
+    const [mv] = choice(["now", "next", "later", "done"].map((x) => [x, `Mover a ${HZ[x]}`]), i.horizon, "Horizonte", (v) => { if (v !== i.horizon) op({ op: "initiative.move", id: i.id, horizon: v }); });
     box.append(h("div", "rm-row", btn("Editar", "rm-btn", () => toggle(`ini:${i.id}`)), mv,
       btn("Archivar", "rm-btn", confirmDo(`¿Archivar «${i.name}»? Sus tareas quedan sin tocar.`, { op: "initiative.archive", id: i.id }))));
     if (i.locked?.length) box.append(el("div", "rm-lock", `🔒 Editado a mano: ${i.locked.join(", ")} · una importación no lo pisa`));

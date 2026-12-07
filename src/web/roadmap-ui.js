@@ -43,7 +43,7 @@ export function mountRoadmap(ctx) {
 
   function render() {
     load();
-    const box = el("div", "rm");
+    const box = el("div", "page rm");
     if (ui.err) box.append(el("div", "rm-err", ui.err));
     if (!ui.data) { box.append(el("div", "rm-empty", loader.state.failed && !loader.state.loading ? "No se pudo traer el roadmap." : "Buscando el roadmap…")); return box; }
     const D = ui.data, products = D.products.filter((p) => !p.archived);

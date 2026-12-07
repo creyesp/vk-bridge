@@ -45,6 +45,8 @@
   --r-lg: 12px;    /* paneles */
   --r-pill: 999px; /* píldoras, puntos y círculos */
   /* Medidas fijas */
+  --page-max: 1200px;       /* ancho máximo de las vistas secundarias (UX etapa 8) */
+  --page-max-wide: 1600px;  /* el mismo, en monitor (≥ 1920) */
   --tabbar: 49px;  /* la barra inferior del celular, sin la safe-area (Sistema: 49 pt) */
 }
 /* Modo oscuro: el del sistema, salvo que se elija otro con el botón del riel (data-theme en <html>).
