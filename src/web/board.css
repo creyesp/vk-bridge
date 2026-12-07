@@ -391,6 +391,7 @@ body[data-shell="phone"] .lrow { min-height: 64px; padding-left: 4px; padding-ri
 .dh1 .x.on { color: var(--ink); background: var(--hover); }
 .dh1 .x.open { background: var(--hover); color: var(--ink); }
 .dmeta { display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; font-size: var(--fs-xs); line-height: 16px; color: var(--ink3); white-space: nowrap; min-width: 0; }
+.dmeta .dm-offline { color: var(--error); }
 .dmeta-items { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .dmeta-items > * { flex: none; } .dmeta-items > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dmeta .dproj { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-weight: 500; }

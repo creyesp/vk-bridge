@@ -123,23 +123,30 @@ const isMessage = (e) => !e.side && (e.kind === "user" || e.kind === "assistant"
 
 /**
  * Desde qué entrada se dibuja la conversación para mostrar los últimos `shown` mensajes (tuyos y del agente).
- * Corta en un mensaje tuyo, así cada turno se ve con sus pasos, y nunca deja un resultado sin su acción.
- * `hidden` es cuántos mensajes quedan arriba, para el botón «Cargar anteriores».
+ * Corta justo después del último mensaje oculto, así el primero que se ve llega con sus pasos. Si un mensaje tuyo
+ * queda a pocos mensajes (WINDOW_SLACK) arranca ahí, para ver el turno entero; un turno largo se corta igual.
+ * Nunca deja un resultado sin su acción. `hidden` es cuántos mensajes quedan arriba, para «Cargar anteriores».
  */
+const WINDOW_SLACK = 10;
 export function messageWindow(entries, shown = MESSAGE_WINDOW) {
   const msgs = [];
   entries.forEach((e, i) => { if (isMessage(e)) msgs.push(i); });
   if (msgs.length <= shown) return { start: 0, hidden: 0 };
-  const userAtOrBefore = (i) => { for (let j = i; j >= 0; j--) if (entries[j].kind === "user" && !entries[j].side) return j; return 0; };
-  let start = userAtOrBefore(msgs[msgs.length - shown]);
-  // Un resultado de la ventana cuya acción quedó arriba: se retrocede un turno más.
+  const first = msgs.length - shown; // el primer mensaje que se ve, contado en msgs
+  let start = msgs[first - 1] + 1;
+  for (let m = first; m >= Math.max(0, first - WINDOW_SLACK); m--) {
+    const e = entries[msgs[m]];
+    if (e.kind === "user") { start = m > 0 ? msgs[m - 1] + 1 : 0; break; }
+  }
+  // Un resultado de la ventana cuya acción quedó arriba: el corte sube hasta esa acción.
   for (;;) {
     if (start === 0) break;
-    const before = new Set();
-    for (let i = 0; i < start; i++) if (entries[i].kind === "tool") before.add(entries[i].toolUseId);
-    const orphan = entries.slice(start).some((e) => e.kind === "result" && before.has(e.toolUseId));
-    if (!orphan) break;
-    start = userAtOrBefore(start - 1);
+    const before = new Map();
+    for (let i = 0; i < start; i++) if (entries[i].kind === "tool") before.set(entries[i].toolUseId, i);
+    let to = start;
+    for (let i = start; i < entries.length; i++) if (entries[i].kind === "result" && before.has(entries[i].toolUseId)) to = Math.min(to, before.get(entries[i].toolUseId));
+    if (to === start) break;
+    start = to;
   }
   return { start, hidden: msgs.filter((i) => i < start).length };
 }
@@ -176,7 +183,7 @@ const LIVE = {
  * y cuánto lleva el turno. `stop` es si se puede detener: el centro todavía no sabe interrumpir una sesión.
  */
 export function liveStatus(c, entries, now = Date.now()) {
-  if (c?.col !== "working" || c.pending || c.error) return null;
+  if (c?.col !== "working" || c.pending || c.error || c.machineConnected === false) return null;
   const es = entries.filter((e) => !e.side);
   let u = -1;
   for (let i = es.length - 1; i >= 0; i--) if (es[i].kind === "user") { u = i; break; }
@@ -195,10 +202,16 @@ export function liveStatus(c, entries, now = Date.now()) {
   return { text, elapsed, stop: false };
 }
 
-/** Y aprueba y N rechaza el permiso acoplado; nunca con el foco en un campo, un menú o un diálogo abiertos, ni con modificadores. */
+/** Cuánto tiene que estar a la vista un permiso antes de que Y o N lo contesten (el siguiente de «1 de 3» aparece bajo el dedo). */
+export const DOCK_KEY_DELAY_MS = 600;
+/**
+ * Y aprueba y N rechaza el permiso acoplado; nunca con el foco en un campo, un menú o un diálogo abiertos, ni con
+ * modificadores, ni con una respuesta en camino (`busy`), ni con un pedido que lleva menos de DOCK_KEY_DELAY_MS a la vista.
+ */
 export function dockKey(e, ctx) {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return null;
-  if (ctx.typing || ctx.field || ctx.menu || ctx.dialog || !ctx.dock?.keys) return null;
+  if (ctx.typing || ctx.field || ctx.menu || ctx.dialog || ctx.busy || !ctx.dock?.keys) return null;
+  if (!(ctx.shownMs >= DOCK_KEY_DELAY_MS)) return null;
   const k = String(e.key).toLowerCase();
   return k === "y" ? "allow" : k === "n" ? "deny" : null;
 }
@@ -210,7 +223,9 @@ const STATE_LABELS = { working: "Trabajando", decide: "Decidir", review: "Revisa
  */
 export function sessionHeader(c, { archived = false } = {}) {
   const state = cardState(c);
-  const meta = [{ k: "project", text: c.project }, { k: "machine", text: c.machine }, { k: "agent", text: c.agent === "claude" ? "Claude" : "Codex" }];
+  const meta = [{ k: "project", text: c.project }, { k: "machine", text: c.machine }];
+  if (c.machineConnected === false) meta.push({ k: "offline", text: "desconectada" });
+  meta.push({ k: "agent", text: c.agent === "claude" ? "Claude" : "Codex" });
   if (c.origin) meta.push({ k: "origin", text: c.origin === "app" ? "app" : "terminal" });
   if (c.detected) meta.push({ k: "detected", text: "sin hooks" });
   if (c.scheduled) meta.push({ k: "scheduled", text: `programada: ${c.scheduled}` });

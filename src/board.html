@@ -1076,7 +1076,8 @@ function openCtx(c, anchor, { panel = false } = {}) {
   if (panel) {
     // Desde el panel, primero lo de la sesión: lo mismo que los íconos de la cabecera (que en el celular no entran).
     for (const it of sessionHeader(c, { archived: state.archived }).menu) {
-      if (it.id === "priority") { m.append(subMi(it.label, (sub) => prioItems(c, sub))); continue; }
+      // Prioridad abre su propio menú en lugar de un submenú: en el celular un submenú no tiene lugar al costado.
+      if (it.id === "priority") { m.append(mi(it.label, "", () => (openPrio(c, anchor), false))); continue; }
       m.append(mi(it.label, "", () => { const r = headerAct(c, it.id, anchor); return it.id === "waiting" && c.manual?.state !== "waiting" ? false : r; }));
     }
     const ini = roadmapPick(c); if (ini) m.append(ini);
@@ -1358,7 +1359,10 @@ function renderList(cards) {
 /** El pedido abierto (permiso o pregunta), acoplado arriba del composer. Lo que muestra lo decide dockFor. */
 async function answerPending(sid, d, path, body, box) {
   if (box) for (const b of box.querySelectorAll("button, input")) b.disabled = true;
-  const r = await post(`/api/sessions/${sid}/${path}`, { requestId: d.requestId, ...body });
+  const v = conv;
+  if (v) v.answering = true; // Y o N de más no contestan el pedido siguiente mientras este viaja
+  let r;
+  try { r = await post(`/api/sessions/${sid}/${path}`, { requestId: d.requestId, ...body }); } finally { if (v) v.answering = false; }
   if (!r.data.ok) alert(`No se pudo: ${r.data.reason ?? r.status}`);
   if (conv) conv.dockSig = ""; // se rearma: si el pedido sigue abierto, los botones vuelven a andar
   refresh(true);
@@ -1637,7 +1641,7 @@ async function pollConv() {
   try {
     for (let n = 0; n < 20; n++) {
       const r = await fetch(`/api/sessions/${v.sid}/transcript?after=${v.total}`);
-      if (!r.ok) break;
+      if (!r.ok) { if (!v.drawn) { v.drawn = true; drawWindow(v); } break; } // sin conversación igual se ve la nota de abajo
       const j = await r.json();
       if (conv !== v) return;
       const atBottom = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 120;
@@ -1670,6 +1674,9 @@ function updateDock(v) {
   const sig = d ? JSON.stringify(d) : live ? "live" : c.canMessage ? "" : `note:${c.agent}:${c.detected}`;
   if (sig !== v.dockSig) {
     v.dockSig = sig;
+    // Desde cuándo está a la vista este pedido: Y y N esperan un momento con uno que recién apareció.
+    const rid = d?.requestId ?? "";
+    if (rid !== v.dockReqId) { v.dockReqId = rid; v.dockShownAt = Date.now(); }
     const kids = [];
     if (d) kids.push(dockReqEl(c, v.sid, d));
     else if (live) {
@@ -1731,6 +1738,7 @@ function drawDrawer(d, keepComposer) {
   const st = statusOf(c);
   const v = convFor(c);
   const h = sessionHeader(c, { archived: state.archived });
+  roadmap.load(); // así «Iniciativa» ya está en ⋯ la primera vez que se abre
   const head = el("div", "dhead");
   // Línea 1: cerrar, el estado y el título; las acciones como íconos (en un panel angosto quedan solo en ⋯).
   const l1 = el("div", "dh1");
@@ -1923,7 +1931,7 @@ document.addEventListener("keydown", (e) => {
   if (!v || !state.sel || v.sid !== state.sel || !$("#drawer").classList.contains("open") || v.dock.hidden) return;
   const c = anyCard(state.sel), d = c ? dockFor(c) : null;
   const f = document.activeElement, field = !!f && (/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) || f.isContentEditable);
-  const act = dockKey(e, { typing, field, menu: !!ctxEl, dialog: !!document.querySelector("dialog[open]"), dock: d });
+  const act = dockKey(e, { typing, field, menu: !!ctxEl, dialog: !!document.querySelector("dialog[open]"), busy: !!v.answering, shownMs: Date.now() - (v.dockShownAt ?? Date.now()), dock: d });
   if (!act || v.dockSig !== JSON.stringify(d)) return; // solo el pedido que estás viendo
   e.preventDefault();
   answerPending(state.sel, d, "decide", { behavior: act }, v.dock.querySelector(".dock-req"));
