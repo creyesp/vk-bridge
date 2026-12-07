@@ -140,7 +140,7 @@ body.sbfold .sb-machines .badge { position: absolute; top: 8px; right: 8px; widt
 main { grid-area: view; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-right: env(safe-area-inset-right); }
 /* La cabecera de la vista (UX etapa 4): título, Tablero | Lista, las píldoras de los filtros activos y, a la derecha, Filtrar y Mostrar.
    Una sola fila de 48 px que nunca se desborda: las píldoras se recortan y, si la vista es angosta, quedan solo en el conteo de «Filtrar». */
-.top { display: flex; align-items: center; gap: 10px; height: 48px; flex: none; padding: 0 14px 0 18px; border-bottom: 1px solid var(--line); min-width: 0; container-type: inline-size; }
+.top { display: flex; align-items: center; gap: 10px; height: 48px; flex: none; padding: 0 14px 0 18px; border-bottom: 1px solid var(--line); min-width: 0; overflow: hidden; container-type: inline-size; }
 .top h1 { font-size: var(--fs-base); margin: 0; font-weight: 600; white-space: nowrap; flex: none; }
 .top .seg { padding: 2px; flex: none; } .top .seg button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; font-weight: 500; font-size: var(--fs-sm); }
 .top .seg svg { width: 13px; height: 13px; }
@@ -160,7 +160,7 @@ main { grid-area: view; display: flex; flex-direction: column; min-width: 0; min
 /* Angosta (celular, o el panel empujando): las píldoras no entran; el conteo de «Filtrar» las resume. */
 @container (width < 560px) { .pills { display: none; } .tools { margin-left: auto; } .tbtn .fcount:not(:empty) { display: inline-block; } }
 @container (width < 400px) { .tbtn { padding: 0 8px; } .top .seg button { padding: 0 8px; } }
-@container (width < 340px) { .top .seg .lbl { display: none; } .top .seg button { gap: 0; } }
+@container (width < 380px) { .top .seg .lbl, .tbtn .lbl { display: none; } .top .seg button, .tbtn { gap: 4px; } .top { gap: 8px; } }
 /* Popovers de la cabecera: Filtrar (buscador) y Mostrar. Van en <body>, como el menú ⋯. */
 .ctx.hpop { padding: 6px; }
 .ctx.filter { width: 300px; } .ctx.show { width: 340px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -356,7 +356,7 @@ table.act-table { border-collapse: collapse; font-size: var(--fs-sm); width: 100
 .lrow .lproj > span:last-child, .lrow .lsub > span:not(.pd):not(.sep) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lrow .lmach, .lrow .ltime { color: var(--ink3); font-size: var(--fs-xs); } .lrow .ltime { text-align: right; font-variant-numeric: tabular-nums; }
 .lrow .lprio { display: flex; }
-.lrow .lsub { display: none; }
+.lrow .lsub { display: none; } .lrow .lsub > span:nth-child(2) { flex: none; max-width: 50%; }
 .lview.compact .lrow { min-height: 32px; padding-top: 3px; padding-bottom: 3px; }
 /* Angosta (celular, o el panel empujando en una laptop de 1280): la fila pasa a dos líneas y no se desplaza de costado. */
 @container (width < 720px) {
