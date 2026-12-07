@@ -194,6 +194,7 @@ test("sessionPanel: una coordinadora con sus hijas (ancha) tapa en laptop y se e
   const mon = sessionPanel({ mode: "monitor", viewport: 2560, sidebar: 264, wide: true, stored: 700 });
   assert.equal(mon.placement, "fixed");
   assert.equal(mon.width, 1100, "entra la columna de hijas");
+  assert.equal(mon.resizable, false, "ancha no se arrastra: no pisa el ancho guardado del panel normal");
   assert.equal(sessionPanel({ mode: "tablet", viewport: 1024, sidebar: 56, wide: true }).width, 968);
 });
 

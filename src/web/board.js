@@ -187,7 +187,7 @@ export function sessionPanel({ mode, viewport, sidebar, stored, wide = false, fu
   const want = Number.isFinite(stored) ? stored : r.def;
   let width = Math.max(r.min, Math.min(r.max, want, viewport - sidebar - r.room));
   if (wide) width = Math.max(width, Math.min(WIDE_MONITOR, viewport - sidebar - r.room));
-  return { placement: mode === "monitor" ? "fixed" : "push", width, min: r.min, max: r.max, resizable: true, veil: false, dismissOnOutside: false, alwaysOpen: mode === "monitor" };
+  return { placement: mode === "monitor" ? "fixed" : "push", width, min: r.min, max: r.max, resizable: !wide, veil: false, dismissOnOutside: false, alwaysOpen: mode === "monitor" };
 }
 /** La vista que marca la barra: Lista es otra forma de ver las Sesiones. */
 export function navKey(view) { return view === "list" ? "board" : view; }

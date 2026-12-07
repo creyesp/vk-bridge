@@ -249,7 +249,7 @@ test("shell: el modo sale de shellMode y se recalcula al cambiar el tamaño; cad
   assert.match(html, /document\.body\.dataset\.shell\s*=/);
   assert.match(html, /addEventListener\("resize", applyShell/);
   // Laptop es el de base (240 px de barra); los demás modos tienen sus reglas.
-  assert.match(rulesFor(css, "body").join(";"), /grid-template-columns:\s*240px minmax\(0, 1fr\) auto/);
+  assert.match(rulesFor(css, "body").join(";"), /grid-template-columns:\s*calc\(240px \+ env\(safe-area-inset-left\)\) minmax\(0, 1fr\) auto/);
   for (const mode of ["phone", "tablet", "monitor"]) assert.match(css, new RegExp(`body\\[data-shell="${mode}"\\]`), mode);
   // El panel: encima es lo de base; empujando y fijo tienen sus reglas (lo decide sessionPanel).
   for (const p of ["push", "fixed"]) assert.match(css, new RegExp(`body\\[data-panel="${p}"\\] \\.drawer`), p);

@@ -345,6 +345,7 @@ function select(sid) {
   const c = anyCard(sid);
   if (c?.unread) { c.unread = false; void post(`/api/sessions/${sid}/meta`, { unread: false }); }
   state.sel = sid;
+  shell.peek = false; // elegida desde la barra asomada (celular, tablet): la barra no queda encima de la sesión
   history.replaceState(null, "", sid ? `#${sid}` : location.pathname);
   typing = false;
   render(true);
@@ -1980,16 +1981,16 @@ $("#newForm").onsubmit = async (e) => {
   go.disabled = false; go.textContent = dlg.draft || dlg.parent ? "Crear sesión" : "Crear";
 };
 
-/** Cambia de vista. «Sesiones» vuelve a la forma elegida (Tablero o Lista). */
-function goView(v) {
-  if (v === "board" && navKey(state.view) !== "board") v = localStorage.getItem("vkb:sessView") === "list" ? "list" : "board";
+/** Cambia de vista. «Sesiones» en la barra vuelve a la forma elegida (Tablero o Lista); el segmentado elige una. */
+function goView(v, exact = false) {
+  if (v === "board" && !exact) v = localStorage.getItem("vkb:sessView") === "list" ? "list" : "board";
   if (navKey(v) === "board") localStorage.setItem("vkb:sessView", v);
   state.view = v; localStorage.setItem("vkb:view", v);
   if (shell.peek) { shell.peek = false; applyShell(); }
   render(false);
 }
 $("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) goView(v); };
-$("#sessSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) goView(v); };
+$("#sessSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) goView(v, true); };
 // La barra: un ícono y un nombre por vista (plegada, solo el ícono, con el nombre de tooltip).
 for (const b of $("#viewSeg").querySelectorAll("[data-v]")) {
   b.append(svg(`v${b.dataset.v === "board" ? "board" : b.dataset.v}`), el("span", "lbl", b.dataset.label), el("span", "c"));

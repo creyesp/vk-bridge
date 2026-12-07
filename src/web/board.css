@@ -4,9 +4,10 @@
    panel (data-panel) los pone el script con shellMode y sessionPanel de web/board.js; --pw es el ancho del panel. */
 html, body { height: 100%; }
 body { margin: 0; font: var(--fs-base)/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink);
-       display: grid; grid-template-areas: "side view panel"; grid-template-columns: 240px minmax(0, 1fr) auto; grid-template-rows: 100%; overflow: hidden; }
-body[data-shell="monitor"] { grid-template-columns: 264px minmax(0, 1fr) auto; }
-body[data-shell="phone"], body[data-shell="tablet"], body.sbfold { grid-template-columns: 56px minmax(0, 1fr) auto; }
+       display: grid; grid-template-areas: "side view panel"; grid-template-columns: calc(240px + env(safe-area-inset-left)) minmax(0, 1fr) auto; grid-template-rows: 100%; overflow: hidden; }
+body[data-shell="monitor"] { grid-template-columns: calc(264px + env(safe-area-inset-left)) minmax(0, 1fr) auto; }
+/* La barra suma el notch del celular apaisado: su relleno izquierdo es 8 px más la safe-area. */
+body[data-shell="phone"], body[data-shell="tablet"], body.sbfold { grid-template-columns: calc(56px + env(safe-area-inset-left)) minmax(0, 1fr) auto; }
 body.resizing { cursor: col-resize; user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input, textarea { font: inherit; color: var(--ink); }
@@ -166,7 +167,7 @@ main { grid-area: view; display: flex; flex-direction: column; min-width: 0; min
 .menu button { display: flex; width: 100%; padding: 6px 10px; border-radius: var(--r-sm); gap: 8px; }
 .menu button:hover { background: var(--hover); }
 .menu button.on::after { content: "✓"; margin-left: auto; color: var(--ink2); }
-.content { flex: 1; overflow: auto; padding: 18px 22px 28px; }
+.content { flex: 1; overflow: auto; padding: 18px 22px 28px; container-type: inline-size; }
 
 /* Tablero */
 /* Un carril horizontal: cada columna de ancho fijo, con su propio scroll; la barra horizontal queda siempre a la vista. */
@@ -284,7 +285,8 @@ main { grid-area: view; display: flex; flex-direction: column; min-width: 0; min
 .hitem svg { width: 14px; height: 14px; margin-top: 3px; color: var(--ink2); } .hitem.finished svg { color: var(--done); } .hitem.sent svg { color: var(--working); }
 .hitem .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .hitem .head .link { font-weight: 600; }
 .hitem .txt { grid-column: 2; color: var(--ink); font-size: var(--fs-sm); line-height: 1.5; white-space: pre-wrap; }
-@media (max-width: 1000px) { .hist { grid-template-columns: 1fr; } }
+/* Lo mide la vista, no la ventana: con el panel empujando, la vista de una laptop puede tener 400 px. */
+@container (width < 1000px) { .hist { grid-template-columns: minmax(0, 1fr); } .hist h2 { flex-wrap: wrap; } }
 .act { display: flex; flex-direction: column; gap: 22px; max-width: 1100px; }
 .act-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .act-bar .note { margin: 0; }
