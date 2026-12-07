@@ -40,6 +40,8 @@
   --r-md: 8px;     /* tarjetas */
   --r-lg: 12px;    /* paneles */
   --r-pill: 999px; /* píldoras, puntos y círculos */
+  /* Medidas fijas */
+  --tabbar: 49px;  /* la barra inferior del celular, sin la safe-area (Sistema: 49 pt) */
 }
 /* Modo oscuro: el del sistema, salvo que se elija otro con el botón del riel (data-theme en <html>).
    Los dos bloques tienen que ser iguales: lo traba test/board-html.test.ts. */

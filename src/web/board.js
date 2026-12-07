@@ -159,11 +159,13 @@ export function shellMode(width) {
 const SIDEBAR_FULL = { laptop: 240, monitor: 264 };
 const FOLDED = 56;
 /**
- * La barra lateral: en celular y tablet va plegada a íconos (y se despliega encima, `peek`, sin correr la vista);
+ * La barra lateral: en tablet va plegada a íconos (y se despliega encima, `peek`, sin correr la vista);
  * en laptop y monitor va entera, salvo que la persona la pliegue.
  */
 export function sidebarLayout(mode, folded, peek) {
-  if (mode === "phone" || mode === "tablet") return { width: FOLDED, folded: !peek, overlay: !!peek };
+  // En el celular no hay riel: la barra entera vive en la hoja «Más» de la barra inferior (UX etapa 6).
+  if (mode === "phone") return { width: 0, folded: false, overlay: false };
+  if (mode === "tablet") return { width: FOLDED, folded: !peek, overlay: !!peek };
   return folded ? { width: FOLDED, folded: true, overlay: false } : { width: SIDEBAR_FULL[mode] ?? 240, folded: false, overlay: false };
 }
 /** Rangos del panel que se puede achicar, y cuánto le tiene que quedar a la vista al lado. */
