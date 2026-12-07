@@ -44,11 +44,14 @@
 <main>
   <div class="top">
     <h1 id="viewTitle">Sesiones</h1>
-    <div class="seg" id="sessSeg" role="group" aria-label="Ver las sesiones como"><button type="button" data-v="board">Tablero</button><button type="button" data-v="list">Lista</button></div>
-    <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
-    <span id="status">…</span>
+    <div class="seg" id="sessSeg" role="group" aria-label="Ver las sesiones como"><button type="button" data-v="board" title="Tablero"><span class="lbl">Tablero</span></button><button type="button" data-v="list" title="Lista"><span class="lbl">Lista</span></button></div>
+    <div class="pills" id="pills" aria-label="Filtros activos"></div>
+    <div class="tools">
+      <span id="status" role="status"></span>
+      <button class="tbtn" id="filterBtn" type="button" aria-haspopup="dialog" title="Filtrar"><span class="lbl">Filtrar</span><span class="fcount" id="fCount"></span></button>
+      <button class="tbtn" id="showBtn" type="button" aria-haspopup="dialog" title="Mostrar"><span class="lbl">Mostrar</span></button>
+    </div>
   </div>
-  <div class="filters" id="filters"></div>
   <div class="content" id="content"></div>
 </main>
 <div class="veil" id="veil"></div>
@@ -79,7 +82,7 @@ import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
+import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -121,15 +124,31 @@ const ICON = {
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   chev: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
   agent: '<circle cx="5" cy="5" r="2"/><circle cx="11" cy="8" r="2"/><circle cx="5" cy="11" r="2"/>',
+  search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>',
+  filter: '<path d="M2.5 4h11M4.5 8h7M6.5 12h3"/>',
+  sliders: '<path d="M3 5h6M12 5h1M3 11h1M7 11h6"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/>',
+  foldcol: '<path d="M10 4 6 8l4 4"/>',
 };
+// Los íconos de estado (Sistema: forma más color), de 14 px y con su propio relleno. La marca de adentro va en --bg: blanca en claro, oscura en oscuro.
+const STATE_ICON = {
+  working: '<circle cx="7" cy="7" r="5.5" style="fill:none;stroke:var(--line2)" stroke-width="1.6"/><path d="M7 1.5A5.5 5.5 0 1 1 1.5 7" style="fill:none;stroke:var(--working)" stroke-width="1.8" stroke-linecap="round"/>',
+  decide: '<circle cx="7" cy="7" r="6.2" style="fill:var(--decide)"/><path d="M7 3.8v3.6" style="stroke:var(--bg)" stroke-width="1.7" stroke-linecap="round"/><circle cx="7" cy="9.9" r=".95" style="fill:var(--bg)"/>',
+  review: '<circle cx="7" cy="7" r="5.5" style="fill:none;stroke:var(--ink2)" stroke-width="1.6"/><circle cx="7" cy="7" r="2.3" style="fill:var(--ink2)"/>',
+  waiting: '<circle cx="7" cy="7" r="5.5" style="fill:none;stroke:var(--waiting)" stroke-width="1.6"/><path d="M7 4.2V7l1.9 1.2" style="fill:none;stroke:var(--waiting)" stroke-width="1.5" stroke-linecap="round"/>',
+  done: '<circle cx="7" cy="7" r="6.2" style="fill:var(--done)"/><path d="M4.4 7.2l1.8 1.8 3.5-3.6" style="fill:none;stroke:var(--bg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  error: '<circle cx="7" cy="7" r="6.2" style="fill:var(--error)"/><path d="M4.9 4.9l4.2 4.2M9.1 4.9l-4.2 4.2" style="stroke:var(--bg)" stroke-width="1.6" stroke-linecap="round"/>',
+  idea: '<circle cx="7" cy="7" r="5.5" style="fill:none;stroke:var(--ink3)" stroke-width="1.5" stroke-dasharray="2.2 2"/>',
+};
+const STATE_NAME = { working: "Trabajando", decide: "Decidir", review: "Revisar", waiting: "Esperando a otros", done: "Terminada", error: "Falló", idea: "Idea" };
 // Los íconos son constantes nuestras: nunca llevan texto de una sesión.
+const stateIcon = (st) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 14 14"); s.setAttribute("class", `sti sti-${st}`); s.setAttribute("role", "img"); s.setAttribute("aria-label", STATE_NAME[st] ?? st); s.innerHTML = STATE_ICON[st] ?? STATE_ICON.idea; return s; };
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
 const LABEL = { working: "Trabajando", yours: "Te toca", decide: "Decidir", review: "Revisar", waiting: "Esperando a otros", done: "Terminadas" };
 // «Te toca» se dibuja en dos columnas: Decidir (pide algo tuyo) y Revisar (terminó y no pide nada).
 const BOARD_COLS = [["working", "working"], ["decide", "yours", "action"], ["review", "yours", "replied"], ["waiting", "waiting"], ["done", "done"]];
 const inCol = (c, col, kind) => c.col === col && (!kind || yoursKind(c) === kind);
 
-const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", density: localStorage.getItem("vkb:density") === "compact" ? "compact" : "comfy", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -293,7 +312,7 @@ function askAccountsEl() {
     box.append(el("span", null, "Cuenta de Claude nueva: "), el("b", null, `${a.machine} · ${a.account}`), el("span", null, "¿A qué workspace va?"));
     const opts = el("div", "opts");
     for (const w of data.workspaces) {
-      const b = el("button", "filter-chip", w.name);
+      const b = el("button", "btn", w.name);
       b.onclick = async () => { const r = await post("/api/accounts/workspace", { machine: a.machine, account: a.account, workspace: w.id }); if (!r.data.ok) alert(r.data.reason); refresh(true); };
       opts.append(b);
     }
@@ -504,64 +523,130 @@ function renderMachines() {
   }));
 }
 
-/* ---------- Filtros ---------- */
-/** Un grupo de chips: el nombre del filtro y un chip por valor. Click prende o apaga (con ✓); varios a la vez valen. */
-function fgroup(key, label, options, more = []) {
-  const g = el("div", "fgroup"); g.append(el("span", "flabel", label));
-  const cur = Array.isArray(state.f[key]) ? state.f[key] : [];
-  for (const [v, l, cls] of options) {
-    const on = cur.includes(v);
-    const b = el("button", `filter-chip${on ? " on" : ""}${cls ? ` ${cls}` : ""}`);
-    b.setAttribute("aria-pressed", String(on));
-    if (on) b.append(el("span", "ck", "✓"));
-    b.append(el("span", null, l));
-    b.onclick = (e) => { e.stopPropagation(); state.f = toggleFilter(state.f, key, v); render(false); };
-    g.append(b);
-  }
-  // Lo que no entra en la fila: un chip «+N más» con un menú para prenderlos.
-  if (more.length) {
-    const m = el("button", "filter-chip overflow", `+${more.length} más`);
-    m.onclick = (e) => {
-      e.stopPropagation();
-      if (ctxFor === `fm:${key}`) return closeCtx();
-      closeCtx(); ctxFor = `fm:${key}`;
-      const menu = el("div", "ctx");
-      for (const [v, l] of more) menu.append(mi(l, "", () => { state.f = toggleFilter(state.f, key, v); render(false); }));
-      ctxEl = menu; ctxEl.anchor = m; placeMenu(menu, m);
-      menu.style.maxHeight = "60vh"; menu.style.overflow = "auto";
-    };
-    g.append(m);
-  }
-  return g;
-}
-/** Ver las archivadas: el mismo tablero, solo con lo archivado y sin límite de fecha. */
-function archBtn() {
-  const b = el("button", `filter-chip${state.archived ? " on" : ""}`);
-  if (state.archived) b.append(el("span", "ck", "✓"));
-  b.append(el("span", null, "Archivadas"));
-  b.title = state.archived ? "Volver a las sesiones activas" : "Ver las sesiones archivadas";
-  b.onclick = (e) => { e.stopPropagation(); state.archived = !state.archived; select(""); refresh(true); };
-  return b;
-}
-function renderFilters() {
+/* ---------- Filtros: píldoras, «Filtrar» y «Mostrar» (UX etapa 4) ---------- */
+const EMPTY_F = () => ({ status: [], project: [], machine: [], agent: [], kind: [] });
+// Las vistas que se filtran (las que antes tenían la fila de chips) y las que tienen algo en «Mostrar».
+const FILTER_VIEWS = new Set(["board", "list", "coord", "ideas", "history", "activity"]);
+const SHOW_VIEWS = new Set(["board", "list", "coord", "history"]);
+/** Los grupos del buscador de «Filtrar»: estado, proyecto, máquina y, si hace falta, agente y tipo. */
+function filterGroupsNow() {
   const cards = allCards();
-  const projects = filterProjects(cards, state.f.project);
-  const split = splitChips(projects, state.f.project, cards, 6);
-  const clear = el("button", "clear", "Limpiar");
-  clear.hidden = !(filtersActive(state.f) || state.q);
-  clear.onclick = () => { state.f = { status: [], project: [], machine: [], agent: [], kind: [] }; state.q = ""; $("#q").value = ""; render(false); };
-  const agents = [...new Set(cards.map((c) => c.agent))];
-  $("#filters").replaceChildren(
-    fgroup("project", "Proyecto", split.shown.map((p) => [p, p, `pc-${colorOf(p)}`]), split.rest.map((p) => [p, p])),
-    fgroup("machine", "Máquina", filterMachines(cards, data?.machines ?? [], state.f.machine).map((m) => [m, m])),
-    ...(agents.length > 1 ? [fgroup("agent", "Agente", [["claude", "Claude"], ["codex", "Codex"]])] : []),
-    ...(cards.some((c) => c.loop) ? [fgroup("kind", "Tipo", [["normal", "Normales"], ["loop", "Con loop"]])] : []),
-    archBtn(),
-    clear,
-    ...(state.view === "activity" || state.view === "history" ? [] : [sortBar()]),
-  );
+  const V = FILTER_LABELS.values;
+  const groups = [
+    { key: "status", label: FILTER_LABELS.status, options: Object.entries(V.status).map(([value, label]) => ({ value, label, icon: value === "yours" ? "decide" : value })) },
+    { key: "project", label: FILTER_LABELS.project, options: [...new Set([...cards.map((c) => c.project), ...state.f.project])].sort((a, b) => a.localeCompare(b)).map((p) => ({ value: p, label: p, color: colorOf(p) })) },
+    { key: "machine", label: FILTER_LABELS.machine, options: filterMachines(cards, data?.machines ?? [], state.f.machine).map((m) => ({ value: m, label: m })) },
+  ];
+  if (new Set(cards.map((c) => c.agent)).size > 1 || state.f.agent.length) groups.push({ key: "agent", label: FILTER_LABELS.agent, options: Object.entries(V.agent).map(([value, label]) => ({ value, label })) });
+  if (cards.some((c) => c.loop) || state.f.kind.length) groups.push({ key: "kind", label: FILTER_LABELS.kind, options: [["normal", V.kind.normal], ["loop", V.kind.loop]].map(([value, label]) => ({ value, label })) });
+  return groups;
 }
-
+function clearPill(key) {
+  if (key === "q") state.q = "";
+  else if (key === "archived") { state.archived = false; select(""); refresh(true); return; }
+  else state.f = { ...state.f, [key]: [] };
+  render(false);
+}
+/** La cabecera: las píldoras de los filtros activos (cada una con su ✕) y los botones según la vista. */
+function renderHeader() {
+  const on = FILTER_VIEWS.has(state.view);
+  const pills = filterPills(state.f, state.q, { archived: state.archived });
+  $("#pills").replaceChildren(...(on ? pills : []).map((p) => {
+    const pill = el("span", "fpill");
+    const body = el("button", "fpbody"); body.type = "button";
+    body.append(el("span", "fplabel", p.label)); if (p.text) body.append(el("span", "fptext", p.text));
+    body.title = p.text ? `${p.label}: ${p.text}` : p.label;
+    body.onclick = (e) => { e.stopPropagation(); if (p.key === "archived") return; openFilter($("#filterBtn")); };
+    const x = el("button", "fpx"); x.type = "button"; x.append(svg("close")); x.title = "Quitar este filtro"; x.setAttribute("aria-label", `Quitar ${p.label}`);
+    x.onclick = (e) => { e.stopPropagation(); clearPill(p.key); };
+    pill.append(body, x);
+    return pill;
+  }));
+  if (on && pills.length > 1) { const c = el("button", "fpclear", "Limpiar"); c.type = "button"; c.onclick = () => { state.f = EMPTY_F(); state.q = ""; if (state.archived) clearPill("archived"); else render(false); }; $("#pills").append(c); }
+  $("#filterBtn").hidden = !on;
+  $("#fCount").textContent = pills.length ? String(pills.length) : "";
+  $("#filterBtn").classList.toggle("on", !!pills.length);
+  $("#showBtn").hidden = !SHOW_VIEWS.has(state.view);
+}
+/** Un popover de la cabecera: va en <body> (el redibujo de la vista no lo toca) y se cierra con Esc o con un click afuera. */
+function headerPop(kind, anchor, build) {
+  if (ctxFor === kind) return closeCtx();
+  closeCtx(); ctxFor = kind; anchor.classList.add("open");
+  const m = el("div", `ctx hpop ${kind}`); m.setAttribute("role", "dialog");
+  build(m);
+  ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
+  return m;
+}
+/** «Filtrar»: un buscador sobre los valores de cada filtro; la primera fila busca el texto en las sesiones. */
+function openFilter(anchor) {
+  headerPop("filter", anchor, (m) => {
+    // Un <form>: el atajo de teclado del menú ⋯ no se mete mientras se escribe.
+    const form = el("form", "fsearch"); form.onsubmit = (e) => e.preventDefault();
+    const input = el("input"); input.type = "search"; input.placeholder = "Filtrar por estado, proyecto, máquina…"; input.autocomplete = "off"; input.setAttribute("aria-label", "Buscar un filtro");
+    const list = el("div", "flist"); list.setAttribute("role", "listbox");
+    form.append(input); m.append(form, list);
+    let hl = 0;
+    const rows = () => [...list.querySelectorAll(".mi")];
+    const paint = () => rows().forEach((r, i) => r.classList.toggle("hl", i === hl));
+    const draw = () => {
+      const q = input.value.trim();
+      list.replaceChildren();
+      if (q) {
+        const b = mi(`Buscar «${q}» en las sesiones`, "", () => { state.q = q; render(false); });
+        b.prepend(svg("search")); list.append(b);
+      }
+      for (const g of filterOptions(filterGroupsNow(), q)) {
+        list.append(el("div", "fgh", g.label));
+        for (const o of g.options) {
+          const isOn = (state.f[g.key] ?? []).includes(o.value);
+          const b = mi(o.label, "", () => { state.f = toggleFilter(state.f, g.key, o.value); render(false); draw(); input.focus(); return false; });
+          b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(isOn));
+          if (o.icon) b.prepend(stateIcon(o.icon)); else if (o.color) b.prepend(el("span", `pd pc-${o.color}`));
+          if (isOn) b.append(el("span", "meta", "✓"));
+          list.append(b);
+        }
+      }
+      if (!list.childElementCount) list.append(el("div", "fnone", "Ningún filtro coincide."));
+      hl = Math.min(hl, Math.max(0, rows().length - 1)); paint();
+    };
+    input.oninput = () => { hl = 0; draw(); };
+    input.onkeydown = (e) => {
+      const n = rows().length;
+      if (e.key === "ArrowDown" && n) { e.preventDefault(); hl = (hl + 1) % n; paint(); rows()[hl].scrollIntoView({ block: "nearest" }); }
+      else if (e.key === "ArrowUp" && n) { e.preventDefault(); hl = (hl - 1 + n) % n; paint(); rows()[hl].scrollIntoView({ block: "nearest" }); }
+      else if (e.key === "Enter" && n) { e.preventDefault(); rows()[hl].click(); }
+    };
+    draw();
+  })?.querySelector("input")?.focus(); // ya está en <body>: el foco va ahora, antes de la próxima tecla
+}
+/** Una fila de «Mostrar»: el nombre a la izquierda y el control a la derecha. */
+function showRow(label, control) { const r = el("div", "srow"); r.append(el("span", "slbl", label), control); return r; }
+function segOf(options, cur, onPick) {
+  const seg = el("div", "seg small"); seg.setAttribute("role", "group");
+  for (const [k, label] of options) { const b = el("button", k === cur ? "on" : "", label); b.type = "button"; b.setAttribute("aria-pressed", String(k === cur)); b.onclick = (e) => { e.stopPropagation(); onPick(k); }; seg.append(b); }
+  return seg;
+}
+const SORT_SHORT = { priority: "Prioridad", recent: "Reciente", oldest: "Antigua", project: "Proyecto" };
+/** «Mostrar»: vista, orden, Terminadas, densidad y archivadas; solo lo que vale en la vista elegida. */
+function openShow(anchor) {
+  const draw = (m) => {
+    const sess = navKey(state.view) === "board";
+    m.replaceChildren();
+    if (sess) m.append(showRow("Vista", segOf([["board", "Tablero"], ["list", "Lista"]], state.view, (v) => { goView(v, true); draw(m); })));
+    if (state.view !== "history") m.append(showRow("Ordenar", segOf(Object.entries(SORT_SHORT), state.sort, (k) => { state.sort = k; localStorage.setItem("vkb:sort", k); render(false); draw(m); })));
+    if (sess) {
+      m.append(showRow("Terminadas", segOf([["24h", "Últimas 24 h"], ["all", "Todas"]], state.allDone ? "all" : "24h", (k) => { state.allDone = k === "all"; localStorage.setItem("vkb:allDone", state.allDone ? "1" : "0"); refresh(true); draw(m); })));
+      m.append(showRow("Densidad", segOf([["comfy", "Cómoda"], ["compact", "Compacta"]], state.density, (k) => { state.density = k; localStorage.setItem("vkb:density", k); render(false); draw(m); })));
+    }
+    // El centro manda solo las archivadas: es otra vista del tablero, no una suma.
+    const sw = el("button", `switch${state.archived ? " on" : ""}`); sw.type = "button"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", String(state.archived)); sw.setAttribute("aria-label", "Ver solo las archivadas");
+    sw.onclick = (e) => { e.stopPropagation(); state.archived = !state.archived; select(""); refresh(true); draw(m); };
+    m.append(showRow("Ver solo las archivadas", sw));
+  };
+  headerPop("show", anchor, draw);
+}
+$("#filterBtn").onclick = (e) => { e.stopPropagation(); openFilter(e.currentTarget); };
+$("#showBtn").onclick = (e) => { e.stopPropagation(); openShow(e.currentTarget); };
 
 /* ---------- Estado manual ---------- */
 let noteFor = ""; // sesión con el campo de nota abierto
@@ -955,7 +1040,12 @@ function renderActivity() {
 
 /* ---------- Menú «⋯» de la sesión ---------- */
 let ctxEl = null, ctxFor = "";
-function closeCtx() { ctxEl?.remove(); ctxEl = null; ctxFor = ""; document.querySelectorAll(".more.open").forEach((x) => x.classList.remove("open")); }
+function closeCtx() {
+  // Un formulario del menú pone typing: si se cierra sin blur (el nodo se va), el refresco quedaría trabado.
+  if (ctxEl?.querySelector("input, textarea")) typing = false;
+  ctxEl?.anchor?.classList?.remove("open"); ctxEl?.remove(); ctxEl = null; ctxFor = "";
+  document.querySelectorAll(".more.open, .tbtn.open").forEach((x) => x.classList.remove("open"));
+}
 function moreBtn(c) {
   const b = el("span", `more${ctxFor === sidOf(c) ? " open" : ""}`, "⋯"); b.setAttribute("role", "button"); b.title = "Más opciones";
   b.onclick = (e) => { e.stopPropagation(); e.preventDefault(); if (ctxFor === sidOf(c)) return closeCtx(); openCtx(c, b); };
@@ -1064,40 +1154,59 @@ function menuForm(c, kind, anchorArg) {
   typing = true; input.onblur = () => (typing = false);
   setTimeout(() => { input.focus(); if (kind === "rename") input.select(); }, 0);
 }
-document.addEventListener("pointerdown", (e) => { if (ctxEl && !ctxEl.contains(e.target) && !e.target.closest?.(".more")) closeCtx(); }, true);
+document.addEventListener("pointerdown", (e) => { if (ctxEl && !ctxEl.contains(e.target) && !e.target.closest?.(".more, .tbtn")) closeCtx(); }, true);
 document.addEventListener("keydown", (e) => {
-  if (!ctxEl || e.metaKey || e.ctrlKey || e.altKey || ctxEl.querySelector("form")) return;
-  if (e.key === "Escape") { e.stopPropagation(); closeCtx(); return; }
-  const f = menuActions(ctxEl.card)[e.key.toLowerCase()];
+  if (!ctxEl || e.metaKey || e.ctrlKey || e.altKey) return;
+  // Esc cierra el menú o el popover abierto, esté el foco donde esté, y nunca llega al panel de la sesión.
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); const a = ctxEl.anchor; closeCtx(); if (a?.classList?.contains("tbtn")) a.focus(); return; }
+  if (ctxEl.querySelector("form")) return;
+  const f = ctxEl.card && menuActions(ctxEl.card)[e.key.toLowerCase()];
   if (f) { e.preventDefault(); const k = e.key.toLowerCase(); if (k !== "r" && k !== "f") closeCtx(); f(); }
 }, true);
 addEventListener("resize", closeCtx);
 
 /* ---------- Tablero y lista ---------- */
 function draftsNow() { return visibleDrafts(wsDrafts(), state.f, state.q); }
-function draftCard(d) {
-  const card = el("button", `card draft pc-${colorOf(d.project)}`);
-  const top = el("div", "chead"); top.append(el("div", "proj", d.project)); card.append(top);
-  const mom = d.parent && allCards().find((x) => x.machine === d.parent.machine && x.sessionId === d.parent.sessionId);
-  if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
-  card.append(el("div", "ttl", draftTitle(d)));
-  if (d.title) card.append(el("div", "dprev", d.prompt));
-  const foot = el("div", "foot"); foot.append(svg("draft"), el("span", null, "Borrador"), el("span", "sep", "·"), el("span", "tag", d.machine), el("span", null, ago(d.updatedAt)));
-  card.append(foot);
-  card.onclick = () => openNew({ draft: d });
+/** La prioridad como tres barras (3, 2 o 1 llenas): la forma dice el nivel sin depender del color. */
+function prioEl(p) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 13 11"); s.setAttribute("class", `prio prio-${p}`); s.setAttribute("role", "img");
+  const label = `Prioridad ${String(PRIORITY_LABELS[p] ?? p).toLowerCase()}`; s.setAttribute("aria-label", label);
+  const n = { high: 3, medium: 2, low: 1 }[p] ?? 0;
+  s.innerHTML = [[1, 6, 4], [5, 3, 7], [9, 0, 10]].map(([x, y, h], i) => `<rect x="${x}" y="${y}" width="2.6" height="${h}" rx=".6" class="${i < n ? "on" : ""}"/>`).join("");
+  const t = document.createElementNS("http://www.w3.org/2000/svg", "title"); t.textContent = label; s.prepend(t);
+  return s;
+}
+/**
+ * La tarjeta de tres líneas (Sistema): estado y título; lo que pasa ahora, si dice algo; proyecto · máquina · tiempo y la prioridad.
+ * La arman la sesión y la idea (borrador) con lo mismo; qué dice cada línea lo decide cardLines.
+ */
+function cardShell(cls, l) {
+  const card = el("button", `card${cls}`); card.type = "button";
+  if (state.density === "compact") card.classList.add("compact");
+  const c1 = el("div", "c1"); c1.append(stateIcon(l.state));
+  c1.append(el("span", "ct", l.title));
+  if (l.unread) { const u = el("span", "udot"); u.title = "Sin leer"; u.setAttribute("aria-label", "Sin leer"); c1.append(u); }
+  if (l.pinned) { const p = svg("pin"); p.classList.add("pin"); p.setAttribute("aria-label", "Fijada"); c1.append(p); }
+  card.append(c1);
+  if (l.now) card.append(el("div", `c2 tone-${l.now.tone}`, l.now.text));
+  if (l.bar) { const bar = el("div", "cbar"); for (const x of l.bar) { const i = el("span", `cb-${x.state}`); i.style.flexGrow = String(x.n); bar.append(i); } card.append(bar); }
+  const c3 = el("div", "c3");
+  c3.append(el("span", `pd pc-${colorOf(l.meta.project)}`), el("span", "cproj", l.meta.project));
+  if (l.meta.machine) c3.append(el("span", "sep", "·"), el("span", "cmach", l.meta.machine));
+  for (const tg of l.tags) { const x = el("span", `ctag ${tg.key}`); if (tg.key !== "detected") x.append(svg(tg.key === "loop" ? "loop" : "clock")); x.append(el("span", null, tg.text)); x.title = tg.key === "scheduled" ? `Lanzada por la tarea programada «${tg.text}»` : tg.key === "loop" ? "Tiene un loop o un cron prendido: se vuelve a despertar sola" : "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; c3.append(x); }
+  c3.append(el("span", "ctime", l.meta.time));
+  if (l.priority) c3.append(prioEl(l.priority));
+  card.append(c3);
   return card;
 }
-function prioEl(p) {
-  const t = el("span", `prio ${p}`); const b = el("span", "bars"); b.append(el("i"), el("i"), el("i"));
-  t.append(b, el("span", null, PRIORITY_LABELS[p] ?? p)); t.title = `Prioridad ${String(PRIORITY_LABELS[p] ?? p).toLowerCase()}`;
-  return t;
-}
-function sortBar() {
-  const bar = el("div", "sortbar"); const seg = el("div", "seg");
-  for (const [k, label] of Object.entries(SORTS)) { const b = el("button", k === state.sort ? "on" : "", label); b.onclick = () => { state.sort = k; localStorage.setItem("vkb:sort", k); render(false); }; seg.append(b); }
-  bar.append(el("span", null, "Ordenar"), seg);
-  if (state.sort === "priority") bar.title = "La prioridad se pone desde el panel de cada sesión.";
-  return bar;
+function draftCard(d) {
+  const l = { state: "idea", title: draftTitle(d), now: d.title && d.prompt ? { text: String(d.prompt).split("\n")[0], tone: "muted" } : null,
+    meta: { project: d.project, machine: d.machine, time: shortAgo(d.updatedAt, Date.now()) }, priority: null, tags: [], unread: false, pinned: false };
+  const card = cardShell(" draft", l);
+  card.title = "Idea sin arrancar: abrirla para lanzarla o editarla";
+  card.onclick = () => openNew({ draft: d });
+  return card;
 }
 let coordNav = null, coordNavNext = null;
 document.addEventListener("keydown", (e) => {
@@ -1152,70 +1261,48 @@ function renderCoordinators(cards) {
   return box;
 }
 function cardEl(c) {
-  const st = statusOf(c);
-  const card = el("button", `card pc-${colorOf(c.project)}${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
-  if (c.col === "yours") { const k = yoursKind(c); card.append(el("span", k === "action" ? "dot" : "dot hollow")); if (k === "action") card.classList.add("to-decide"); }
+  const l = cardLines(c, { now: Date.now(), kids: kidsOf(c) });
+  const card = cardShell(`${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}${c.coordinator ? " coord" : ""}`, l);
+  card.dataset.sid = sidOf(c);
+  card.append(moreBtn(c));
   if (!state.archived) {
     card.draggable = true;
     card.ondragstart = (e) => { dragCard = c; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", sidOf(c)); card.classList.add("dragging"); };
     card.ondragend = () => { dragCard = null; card.classList.remove("dragging"); document.querySelectorAll(".col.drop").forEach((x) => x.classList.remove("drop")); };
   }
-  const top = el("div", "chead"); top.append(el("div", "proj", c.project));
-  if (c.pinned) { const p = svg("pin"); p.classList.add("pin"); p.setAttribute("aria-label", "Fijada"); top.append(p); }
-  if (c.priority) top.append(prioEl(c.priority));
-  card.append(top, moreBtn(c));
-  if (c.unread) card.classList.add("unread");
-  if (c.coordinator) {
-    const kids = descendants(c), n = kidCounts(kids);
-    card.classList.add("coord");
-    const t = el("div", "coordtag"); t.append(svg("coord"), el("span", null, `Coordina ${kids.length} ${kids.length === 1 ? "sesión" : "sesiones"}`));
-    card.append(t);
-    var kidLine = el("div", "kidsum");
-    for (const [k, label, cls] of [["working", "trabajando", "st-working"], ["decide", "por decidir", "st-yours"], ["review", "por revisar", "st-yours"], ["waiting", "esperando", "st-waiting"], ["done", "terminadas", "st-done"]]) if (n[k]) kidLine.append(el("span", cls, `${n[k]} ${label}`));
-  }
-  const mom = parentCard(c);
-  if (mom) card.append(el("div", "mom", `↳ ${cleanTitle(mom.title)}`));
-  card.append(el("div", "ttl", cleanTitle(c.title)));
-  if (c.col === "waiting" && c.manual?.note) card.append(el("div", "mnote", c.manual.note));
-  if (c.coordinator && kidLine?.childNodes.length) card.append(kidLine);
-  const foot = el("div", "foot");
-  foot.append(el("span", `stpill ${st.cls}`, st.text), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
-  if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; foot.append(t); }
-  if (c.scheduled) { const t = el("span", "tag auto"); t.append(svg("clock"), el("span", null, c.scheduled)); t.title = `Lanzada por la tarea programada «${c.scheduled}»`; foot.append(t); }
-  if (c.loop) { const t = el("span", "tag auto"); t.append(svg("loop"), el("span", null, "loop")); t.title = "Tiene un loop o un cron prendido: se vuelve a despertar sola"; foot.append(t); }
-  if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
-  card.append(foot);
   card.onclick = () => select(sidOf(c));
   return card;
 }
+/** Plegar o abrir una columna del tablero: lo elegido se recuerda y gana sobre lo de base (vacías y Terminadas, plegadas). */
+function colPrefs() { try { return JSON.parse(localStorage.getItem("vkb:cols") || "{}"); } catch { return {}; } }
+function setColFolded(id, folded) { localStorage.setItem("vkb:cols", JSON.stringify({ ...colPrefs(), [id]: folded })); render(false); }
 function renderBoard(cards) {
-  const board = el("div", "board");
-  if (!state.archived) {
-    const ds = draftsNow();
-    const col = el("section", "col drafts");
-    const h = el("div", "colhead"); h.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(ds.length)));
-    const nb = el("button", "btn ghost newdraft", "+ Anotar una idea"); nb.onclick = () => openNew({ asDraft: true, ...(onlyValue(state.f, "project") ? newSessionDefaults(allCards(), onlyValue(state.f, "project")) : {}) });
-    const body = el("div", "colbody"); body.append(nb, ...(ds.length ? ds.map(draftCard) : [el("div", "hint", "Lo que querés hacer, sin arrancar todavía la sesión.")]));
-    col.append(h, body);
-    board.append(col);
-  }
-  for (const [label, key, kind] of BOARD_COLS) {
-    const list = sortCards(cards.filter((c) => inCol(c, key, kind)), state.sort);
-    const col = el("section", "col"); col.dataset.key = key; if (kind) col.dataset.kind = kind;
-    const h = el("div", "colhead");
-    h.append(svg(key), el("span", null, LABEL[label]), el("span", "n", String(list.length)));
-    if (key === "done") {
-      // Terminadas: las de las últimas 24 h, o todas (incluidas las previas a vk-bridge).
-      const t = el("button", `donetoggle${state.allDone ? " on" : ""}`, state.allDone ? "Todas" : "Últimas 24 h");
-      t.title = state.allDone ? "Ver solo las de las últimas 24 h" : "Ver todas las terminadas";
-      t.onclick = () => { state.allDone = !state.allDone; localStorage.setItem("vkb:allDone", state.allDone ? "1" : "0"); refresh(true); };
-      h.append(t);
+  const board = el("div", `board${state.density === "compact" ? " compact" : ""}`);
+  const lists = BOARD_COLUMNS.map((column) => ({ column, list: sortCards(cards.filter((c) => inBoardColumn(c, column)), state.sort) }));
+  const folded = foldedColumns(lists.map(({ column, list }) => ({ id: column.id, count: list.length })), colPrefs());
+  for (const { column, list } of lists) {
+    const key = column.col;
+    const col = el("section", "col"); col.dataset.key = key; col.dataset.id = column.id; if (column.kind) col.dataset.kind = column.kind;
+    col.setAttribute("aria-label", `${column.label}: ${list.length}`);
+    if (folded.has(column.id)) {
+      // Plegada: 44 px con el ícono, el nombre de costado y el conteo; un click la abre. Igual se puede soltar una tarjeta.
+      col.classList.add("folded");
+      const open = el("button", "colfold"); open.type = "button"; open.title = `Abrir ${column.label}`; open.setAttribute("aria-expanded", "false");
+      open.append(stateIcon(column.id), el("span", "vl", column.label), el("span", "n", String(list.length)));
+      open.onclick = () => setColFolded(column.id, false);
+      col.append(open);
+    } else {
+      const h = el("div", "colhead");
+      h.append(stateIcon(column.id), el("span", "cl", column.label), el("span", "n", String(list.length)));
+      const f = el("button", "ib colfoldbtn"); f.type = "button"; f.append(svg("foldcol")); f.title = `Plegar ${column.label}`; f.setAttribute("aria-label", f.title); f.setAttribute("aria-expanded", "true");
+      f.onclick = () => setColFolded(column.id, true);
+      h.append(f);
+      const body = el("div", "colbody");
+      if (!list.length) body.append(el("div", "empty", "Nada por acá"));
+      body.append(...list.map(cardEl));
+      col.append(h, body);
     }
-    const body = el("div", "colbody");
-    if (!list.length) body.append(el("div", "empty", "Nada por acá"));
-    body.append(...list.map(cardEl));
-    col.append(h, body);
-    // Soltar una tarjeta acá pone o saca el estado manual.
+    // Soltar una tarjeta acá pone o saca el estado manual (también en una columna plegada).
     col.ondragover = (e) => { if (dragCard && dropAction(dragCard, key)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("drop"); } };
     col.ondragleave = (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); };
     col.ondrop = (e) => {
@@ -1243,32 +1330,36 @@ function kidCounts(list) {
   for (const { card } of list) { n[card.col] = (n[card.col] ?? 0) + 1; if (card.col === "yours") n[yoursKind(card) === "action" ? "decide" : "review"]++; }
   return n;
 }
+/** Los conteos de las hijas de una coordinadora para su tarjeta, con el total (contando nietas). */
+function kidsOf(c) { if (!c.coordinator) return undefined; const ds = descendants(c); return { ...kidCounts(ds), total: ds.length }; }
 function parentCard(c) {
   return c.parentSessionId ? allCards().find((x) => x.machine === c.machine && x.sessionId === c.parentSessionId) : undefined;
 }
+/** La Lista: agrupada por estado (listGroups). Cada fila es una grilla; si la vista es angosta (celular, o el panel empujando), pasa a dos líneas. */
 function renderList(cards) {
   if (!cards.length) return el("div", "empty", "No hay sesiones con estos filtros.");
-  const t = el("table", "list");
-  const thead = el("thead"); const head = el("tr");
-  for (const h of ["Sesión", "Prioridad", "Estado", "Proyecto", "Máquina", "Agente", "Último movimiento"]) head.append(el("th", null, h));
-  thead.append(head); t.append(thead);
-  const body = el("tbody");
-  const order = { yours: 0, working: 1, waiting: 2, done: 3 };
-  for (const c of sortCards(cards, state.sort).sort((a, b) => order[a.col] - order[b.col])) { // estable: dentro de cada columna queda el orden elegido
-    const st = statusOf(c);
-    const tr = el("tr", `pc-${colorOf(c.project)}`);
-    const pt = el("td"); if (c.priority) pt.append(prioEl(c.priority));
-    const sc = el("td"); sc.append(el("span", `stpill ${st.cls}`, st.text));
-    tr.append(el("td", "ttl", cleanTitle(c.title)), pt, sc, el("td", null, c.project),
-      el("td", null, c.machine), el("td", null, agentName(c.agent)), el("td", null, ago(c.updatedAt)));
-    tr.onclick = () => select(sidOf(c));
-    body.append(tr);
+  const box = el("div", `lview${state.density === "compact" ? " compact" : ""}`);
+  for (const g of listGroups(cards, state.sort)) {
+    const sec = el("section", "lgroup");
+    const h = el("h3", "lghead"); h.append(stateIcon(g.id), el("span", null, g.label), el("span", "n", String(g.items.length)));
+    const rows = el("div", "lrows");
+    for (const c of g.items) {
+      const l = cardLines(c, { now: Date.now(), kids: kidsOf(c) });
+      const r = el("button", `lrow${sidOf(c) === state.sel ? " sel" : ""}${c.machineConnected ? "" : " off"}`); r.type = "button";
+      const t = el("span", "lt"); t.append(el("span", "ltt", l.title));
+      if (l.unread) { const u = el("span", "udot"); u.title = "Sin leer"; u.setAttribute("aria-label", "Sin leer"); t.append(u); }
+      const sub = el("span", "lsub"); sub.append(el("span", `pd pc-${colorOf(c.project)}`), el("span", null, c.project));
+      if (l.now) sub.append(el("span", "sep", "·"), el("span", `tone-${l.now.tone}`, l.now.text));
+      const proj = el("span", "lproj"); proj.append(el("span", `pd pc-${colorOf(c.project)}`), el("span", null, c.project));
+      const pr = el("span", "lprio"); if (l.priority) pr.append(prioEl(l.priority));
+      r.append(stateIcon(l.state), t, el("span", `lnow${l.now ? ` tone-${l.now.tone}` : ""}`, l.now?.text ?? ""), proj, el("span", "lmach", c.machine), pr, el("span", "ltime", l.meta.time), sub);
+      r.onclick = () => select(sidOf(c));
+      rows.append(r);
+    }
+    sec.append(h, rows); box.append(sec);
   }
-  t.append(body);
-  return t;
+  return box;
 }
-
-/* ---------- Panel de la sesión ---------- */
 function pendingEl(c, sid) {
   const p = c.pending;
   const box = el("div", "pending");
@@ -1826,9 +1917,8 @@ function render(force) {
   renderWorkspace();
   renderSide();
   renderMachines();
-  renderFilters();
+  renderHeader();
   const cards = visible();
-  $("#filters").style.display = state.view === "home" || state.view === "sched" || state.view === "roadmap" ? "none" : "";
   // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
   if (state.view === "roadmap" && holdRedraw({ force, editing: !!roadmap.ui.edit, dragging: document.body.classList.contains("rm-dragging"), focusInForm: !!document.activeElement?.closest?.(".rm-form") })) { renderDrawer(true); return; }
@@ -1851,9 +1941,11 @@ async function refresh(force = false) {
       data = JSON.parse(text); lastText = text; lastRender = Date.now();
       render(force);
     }
-    $("#status").textContent = `actualizado ${new Date().toLocaleTimeString("es-UY")}`;
+    // Solo se ve si algo anda mal; la hora de la última actualización queda de tooltip.
+    $("#status").textContent = ""; $("#status").classList.remove("bad");
+    $("#viewTitle").title = `Actualizado ${new Date().toLocaleTimeString("es-UY")}`;
   } catch {
-    $("#status").textContent = "sin conexión con el centro";
+    $("#status").textContent = "Sin conexión con el centro"; $("#status").classList.add("bad");
   }
 }
 /* ---------- Nueva sesión ---------- */
@@ -1996,6 +2088,8 @@ for (const b of $("#viewSeg").querySelectorAll("[data-v]")) {
   b.append(svg(`v${b.dataset.v === "board" ? "board" : b.dataset.v}`), el("span", "lbl", b.dataset.label), el("span", "c"));
   b.title = b.dataset.label; b.setAttribute("aria-label", b.dataset.label);
 }
+$("#filterBtn").prepend(svg("filter")); $("#showBtn").prepend(svg("sliders"));
+for (const b of $("#sessSeg").children) b.prepend(svg(b.dataset.v === "list" ? "vlist" : "vboard"));
 $("#newBtn").append(svg("plus"), el("span", "lbl", "Nueva sesión")); $("#newBtn").title = "Nueva sesión";
 $("#folderBtn").append(svg("folderadd"));
 // Compacto: una línea por sesión en la barra (solo el título); se recuerda.
@@ -2043,7 +2137,6 @@ $("#mToggle").onclick = (e) => {
   pop.style.left = `${shell.side.folded ? r.right + 8 : r.left}px`; pop.style.bottom = `${shell.side.folded ? innerHeight - r.bottom : innerHeight - r.top + 6}px`;
 };
 document.addEventListener("pointerdown", (e) => { if (!$("#mPop").hidden && !e.target.closest?.("#mPop, #mToggle")) $("#mPop").hidden = true; });
-$("#q").oninput = (e) => { state.q = e.target.value; render(false); };
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || typing) return;
   if (shell.peek) { shell.peek = false; applyShell(); return; }
@@ -2055,7 +2148,7 @@ document.addEventListener("pointerdown", (e) => {
   if (!state.sel || e.button !== 0 || !shell.panel.dismissOnOutside) return; // empujando o fijo no tapa nada: no se cierra solo
   const t = e.target;
   if (!(t instanceof Element) || !t.isConnected) return;
-  if (t.closest("#drawer, #pgrip, dialog, .card, table.list tr, .sitem, .tip, .menu, .ctx")) return;
+  if (t.closest("#drawer, #pgrip, dialog, .card, .lrow, .sitem, .tip, .menu, .ctx")) return;
   select("");
 });
 applyShell();

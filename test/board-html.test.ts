@@ -51,7 +51,8 @@ test("tablero: es un carril horizontal, no una grilla de pistas fijas (Terminada
   assert.doesNotMatch(board, /grid-template-columns/);
   assert.match(board, /display:\s*flex/);
   assert.match(board, /overflow-x:\s*auto/);
-  assert.match(rulesFor(css, ".board .col").join(";"), /flex:\s*0 0 280px/);
+  // 268 px (Main: «las columnas miden 268 a 300 px»): a 1440 entran las cuatro abiertas y Terminadas plegada.
+  assert.match(rulesFor(css, ".board .col").join(";"), /flex:\s*0 0 268px/);
   assert.match(rulesFor(css, ".colbody").join(";"), /overflow-y:\s*auto/);
   assert.doesNotMatch(css, /\.board \.col\s*\{[^}]*min-height:\s*calc/);
 });
@@ -67,17 +68,19 @@ test("celular: viewport-fit=cover, campos de 16 px, cerrar de 44 px y el panel s
   assert.match(rulesFor(css, ".dbody").join(";"), /min-height:\s*0/);
 });
 
-test("chips: .filter-chip es solo de filtros y los adjuntos usan .file-chip", () => {
-  const css = CSS();
-  assert.equal(rulesFor(css, ".filter-chip").length, 1);
+test("chips: los adjuntos usan .file-chip y los filtros activos son píldoras .fpill (ya no hay fila de chips)", () => {
+  const css = CSS(), html = BOARD_HTML();
   assert.equal(rulesFor(css, ".file-chip").length, 1);
-  assert.doesNotMatch(BOARD_HTML(), /el\("span", "(fchip|filter-chip)"/);
+  assert.equal(rulesFor(css, ".fpill").length, 1);
+  assert.doesNotMatch(css + html, /filter-chip|\bfchip\b/);
 });
 
-test("panel cerrado: sin sombra ni foco; filtros con barra de scroll visible", () => {
+test("panel cerrado: sin sombra ni foco; la cabecera de filtros no se desborda", () => {
   const css = CSS();
   assert.match(rulesFor(css, ".drawer:not(.open)").join(";"), /box-shadow:\s*none[\s\S]*visibility:\s*hidden|visibility:\s*hidden[\s\S]*box-shadow:\s*none/);
-  assert.doesNotMatch(rulesFor(css, ".filters").join(";"), /scrollbar-width:\s*none/);
+  assert.equal(rulesFor(css, ".filters").length, 0);
+  assert.match(rulesFor(css, ".pills").join(";"), /overflow:\s*hidden/);
+  assert.match(rulesFor(css, ".pills").join(";"), /min-width:\s*0/);
 });
 
 test("tablero: las tarjetas van en .colbody, boardview se pone y se saca, y el scroll sobrevive al redibujo", () => {
@@ -204,9 +207,8 @@ test("clases: cada una con un solo significado (etapa 2)", () => {
   // .wsbtn era a la vez el botón del riel y un selector de la barra que ya no existe.
   assert.doesNotMatch(all, /wsbtn|wsic/);
   assert.equal(rulesFor(css, ".sb-ws").length, 1);
-  // .fchip pasó a .filter-chip; su «+N más» no reusa .more, que es el botón ⋯.
-  assert.doesNotMatch(all, /\bfchip\b/);
-  assert.doesNotMatch(all, /filter-chip[ .]more|"filter-chip more"/);
+  // .fchip pasó a .filter-chip y, en la etapa 4, a las píldoras .fpill.
+  assert.doesNotMatch(all, /\bfchip\b|filter-chip/);
   // .sub es el subtítulo; el submenú es .submenu.
   assert.doesNotMatch(all, /\.ctx \.sub\b|"ctx sub"/);
   assert.match(html, /el\("div", "ctx submenu"\)/);
@@ -278,4 +280,102 @@ test("aviso de cuenta nueva: solo en la Bandeja, no arriba de todas las vistas",
   assert.equal(calls.length, 1, "se llama una sola vez");
   const home = html.slice(html.indexOf("function renderHome("), html.indexOf("\n}\n", html.indexOf("function renderHome(")));
   assert.match(home, /askAccountsEl\(\)/);
+});
+
+// UX etapa 4: tablero, tarjeta y filtros.
+const fnBody = (html: string, name: string) => { const i = html.indexOf(`function ${name}(`); assert.ok(i >= 0, name); return html.slice(i, html.indexOf("\n}\n", i)); };
+
+test("tablero: las cinco columnas salen de BOARD_COLUMNS y las ideas no van en el tablero (tienen su vista)", () => {
+  const html = BOARD_HTML(), board = fnBody(html, "renderBoard");
+  assert.match(board, /BOARD_COLUMNS\.map/);
+  assert.doesNotMatch(board, /drafts|draftsNow|Borradores|draftCard/);
+  assert.match(fnBody(html, "renderIdeas"), /draftCard/);
+});
+
+test("tablero: se pliegan las vacías y Terminadas a 44 px, se abren con un click y siguen recibiendo tarjetas", () => {
+  const css = CSS(), html = BOARD_HTML(), board = fnBody(html, "renderBoard");
+  assert.match(board, /foldedColumns\(/);
+  assert.match(html, /localStorage\.setItem\("vkb:cols"/);
+  assert.match(rulesFor(css, ".board .col.folded").join(";"), /flex:\s*0 0 44px/);
+  // Las reglas de ancho del celular y del monitor no pisan a la plegada (más específicas que .board .col.folded).
+  assert.doesNotMatch(css, /body\[data-shell="(phone|monitor)"\] \.board \.col\s*\{[^}]*flex-basis/);
+  assert.match(css, /body\[data-shell="monitor"\] \.board \.col:not\(\.folded\)\s*\{[^}]*flex-basis:\s*300px/);
+  // Soltar se arma para toda columna, plegada o no.
+  const drop = board.indexOf("col.ondrop"), fold = board.indexOf("folded.has(");
+  assert.ok(drop > fold && board.slice(fold, drop).includes("} else {"), "los manejadores de soltar van después del if/else de plegada");
+});
+
+test("tarjeta: tres líneas de cardLines, ícono de estado y el color del proyecto en un cuadradito, nunca en el borde", () => {
+  const css = CSS(), html = BOARD_HTML();
+  assert.match(fnBody(html, "cardEl"), /cardLines\(/);
+  for (const part of ['"c1"', '"c3"', "c2 tone-", "stateIcon("]) assert.ok(fnBody(html, "cardShell").includes(part), part);
+  for (const st of ["working", "decide", "review", "waiting", "done", "error", "idea"]) assert.match(html, new RegExp(`\\b${st}: '<`), `ícono ${st}`);
+  assert.doesNotMatch(css, /\.card\[class\*="pc-"\]|border-left:\s*3px solid var\(--pc\)\s*;\s*\}?\s*$/m);
+  assert.equal(rulesFor(css, ".card[class*=\"pc-\"]").length, 0);
+  const pd = rulesFor(css, ".pd").join(";");
+  assert.match(pd, /width:\s*8px/); assert.match(pd, /height:\s*8px/); assert.match(pd, /border-radius:\s*0/);
+  // Ni anillo de coordinadora ni de «Decidir»: el estado lo dice el ícono.
+  assert.equal(rulesFor(css, ".card.coord").length, 0);
+  assert.doesNotMatch(css + html, /to-decide/);
+});
+
+test("cabecera: Filtrar y Mostrar como botones; Tablero | Lista como segmentado; sin la fila de chips ni el buscador viejo", () => {
+  const html = BOARD_HTML();
+  const top = html.slice(html.indexOf('<div class="top">'), html.indexOf('<div class="content"'));
+  for (const id of ["filterBtn", "showBtn", "pills", "sessSeg"]) assert.match(top, new RegExp(`id="${id}"`), id);
+  assert.match(top, /class="seg" id="sessSeg"[^>]*>.*data-v="board".*data-v="list"/);
+  assert.doesNotMatch(html, /id="filters"|id="q"|\$\("#q"\)|\$\("#filters"\)/);
+  assert.match(fnBody(html, "renderHeader"), /filterPills\(state\.f, state\.q/);
+  assert.match(fnBody(html, "openFilter"), /filterOptions\(/);
+  // Mostrar: orden, Terminadas, densidad y archivadas (la densidad con su propia clave, no la de la barra).
+  const show = fnBody(html, "openShow");
+  for (const t of ["Ordenar", "Terminadas", "Densidad", "archivadas"]) assert.ok(show.includes(t), t);
+  assert.match(show, /vkb:density/);
+  assert.doesNotMatch(show, /vkb:compact/);
+});
+
+test("popovers de la cabecera: en <body>, con su <form> para que los atajos del ⋯ no se disparen al escribir", () => {
+  const html = BOARD_HTML();
+  assert.match(fnBody(html, "headerPop"), /placeMenu\(/);
+  assert.match(fnBody(html, "openFilter"), /el\("form"/);
+  // Los atajos del menú ⋯ solo valen con una tarjeta: abiertos sobre Mostrar no archivan nada.
+  assert.match(html, /const f = ctxEl\.card && menuActions\(ctxEl\.card\)/);
+  // Un click en Filtrar o Mostrar con el popover abierto lo cierra (no lo cierra y lo vuelve a abrir).
+  assert.match(html, /closest\?\.\("\.more, \.tbtn"\)/);
+});
+
+test("lista: agrupada por estado, filas en grilla (no una tabla) y dos líneas cuando la vista es angosta", () => {
+  const css = CSS(), html = BOARD_HTML();
+  assert.match(fnBody(html, "renderList"), /listGroups\(/);
+  assert.doesNotMatch(fnBody(html, "renderList"), /el\("table"/);
+  assert.equal(rulesFor(css, "table.list").length, 0);
+  assert.match(html, /t\.closest\("[^"]*\.lrow[^"]*"\)/);
+  // Lo mide la vista (.content), no la ventana: con el panel empujando a 1280 px la vista tiene unos 440.
+  const blocks = [...css.matchAll(/@container \(width < (\d+)px\)\s*\{/g)].map((m) => {
+    let i = m.index! + m[0].length, depth = 1; const st = i;
+    while (depth && i < css.length) { if (css[i] === "{") depth++; else if (css[i] === "}") depth--; i++; }
+    return { w: Number(m[1]), body: css.slice(st, i - 1) };
+  });
+  const narrow = blocks.find((b) => /\.lrow\s*\{[^}]*grid-template-areas/.test(b.body));
+  assert.ok(narrow, "una container query para las filas angostas");
+  assert.ok(narrow!.w >= 600, "a 1280 con el panel empujando la vista mide unos 440 px");
+  assert.match(rulesFor(css, ".content").join(";"), /container-type:\s*inline-size/);
+});
+
+test("actividad: una tabla ancha se desplaza adentro de su tarjeta, no la vista (panel empujando a 1280 px)", () => {
+  const chart = rulesFor(CSS(), ".chart").join(";");
+  assert.match(chart, /overflow-x:\s*auto/);
+  assert.match(chart, /min-width:\s*0/);
+});
+
+test("etapa 4: la coordinadora recibe el total de hijas, el botón abierto se apaga al cerrar y el punto de sin leer no se recorta", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(fnBody(html, "kidsOf"), /total:\s*ds\.length/);
+  assert.match(fnBody(html, "cardEl"), /kidsOf\(c\)/);
+  assert.match(fnBody(html, "renderList"), /kidsOf\(c\)/);
+  assert.match(fnBody(html, "closeCtx"), /anchor\?\.classList\?\.remove\("open"\)/);
+  assert.match(html, /el\("span", "udot"\)/);
+  assert.doesNotMatch(css, /\.ct\.u::after|\.lt\.u::after/);
+  // Esc cierra el popover desde cualquier foco, antes de mirar si hay un formulario.
+  assert.match(html, /if \(e\.key === "Escape"\) \{[^\n]*closeCtx\(\);[^\n]*\n\s*if \(ctxEl\.querySelector\("form"\)\) return;/);
 });
