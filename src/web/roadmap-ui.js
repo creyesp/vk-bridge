@@ -202,7 +202,7 @@ export function mountRoadmap(ctx) {
       for (const i of g.initiatives) { labs.append(iniLabel(view, i)); cv.append(lane(view, i, ranges.get(i.id), X, y)); y += 66; }
       for (const idea of g.ideas) {
         const l = el("div", "rm-lab idl"); l.append(el("span", "t", `💡 ${idea.text}`), el("span", "m", "idea · todavía no es iniciativa")); labs.append(l);
-        const ln = el("div", "rm-lane"); ln.style.top = `${y}px`; ln.style.height = "52px"; ln.style.cursor = "default";
+        const ln = el("div", "rm-lane idea-row"); ln.style.top = `${y}px`;
         const end = o?.targetDate ?? END;
         const b = el("div", `rm-idea ${o?.targetDate ? "" : "open"}`); b.style.left = `${X(view.today) + 4}px`; b.style.width = `${Math.max(96, X(end) - X(view.today) - 4)}px`;
         b.append(el("span", null, `idea · ${o?.targetDate ? fmt(o.targetDate) : "siempre activo"}`));
@@ -321,7 +321,7 @@ export function mountRoadmap(ctx) {
     const d = el("details", "rm-closed");
     d.open = ui.closedOpen; d.ontoggle = () => { ui.closedOpen = d.open; };
     d.append(el("summary", null, `Cerradas · ${done.length}`));
-    for (const i of done) { const r = el("div", "rm-tk"); r.append(el("span", "t", i.name), frontTag(view, i.front)); r.style.cursor = "pointer"; r.onclick = () => { ui.panel = { kind: "initiative", id: i.id }; rerender(); }; d.append(r); }
+    for (const i of done) { const r = el("div", "rm-tk link"); r.append(el("span", "t", i.name), frontTag(view, i.front)); r.onclick = () => { ui.panel = { kind: "initiative", id: i.id }; rerender(); }; d.append(r); }
     return d;
   }
 
@@ -365,14 +365,14 @@ export function mountRoadmap(ctx) {
     for (const t of ts) {
       const row = el("div", "rm-tk");
       row.append(el("i", `rm-st ${t.status}`), h("span", "t", t.title, t.note ? el("div", "note", t.note) : "", el("div", "note", [STATUS_LABELS[t.status], t.targetDate ? `para el ${fmt(t.targetDate)}` : "", t.source.kind !== "manual" ? t.source.kind : "", t.locked.length ? `🔒 ${t.locked.length}` : ""].filter(Boolean).join(" · "))), waitChip(t.waitingOn));
-      if (ctx.editor) { row.style.cursor = "pointer"; row.onclick = () => ctx.editor.toggle(`task:${t.id}`); }
-      if (P.task === t.id) row.style.background = "var(--hover)";
+      if (ctx.editor) { row.classList.add("link"); row.onclick = () => ctx.editor.toggle(`task:${t.id}`); }
+      if (P.task === t.id) row.classList.add("on");
       pnl.append(row, ctx.editor?.taskForm?.(view, t) ?? "");
     }
     pnl.append(ctx.editor?.taskCreate?.(view, i) ?? "");
     const ms = view.milestones.filter((m) => m.initiativeId === i.id);
     pnl.append(el("h3", null, `Hitos · ${ms.length}`));
-    for (const m of ms) { const r = el("div", "rm-tk", `◆ ${fmt(m.date)} · ${m.name} · ${MS[milestoneState(m, view.today)]}`); if (ctx.editor) { r.style.cursor = "pointer"; r.onclick = () => ctx.editor.milestoneEdit(view, m); } pnl.append(r); }
+    for (const m of ms) { const r = el("div", "rm-tk", `◆ ${fmt(m.date)} · ${m.name} · ${MS[milestoneState(m, view.today)]}`); if (ctx.editor) { r.classList.add("link"); r.onclick = () => ctx.editor.milestoneEdit(view, m); } pnl.append(r); }
     pnl.append(ctx.editor?.milestoneCreate?.(view, i.id) ?? "");
     pnl.append(el("h3", null, `Sesiones · ${i.sessions.length}`));
     for (const s of i.sessions) {

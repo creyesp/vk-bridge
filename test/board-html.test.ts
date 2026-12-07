@@ -218,3 +218,15 @@ test("clases: cada una con un solo significado (etapa 2)", () => {
   // Reglas de clases que nadie usa.
   for (const dead of [".chip", ".mtoggle", ".rsep", ".side-head", ".subhead", ".hfolders", ".hgrid", ".hsec"]) assert.doesNotMatch(css, new RegExp(`\\${dead}\\b(?!-)`), dead);
 });
+
+test("roadmap: los estilos fijos van en clases; en línea solo posiciones, medidas y el color del frente", () => {
+  for (const f of ["../src/web/roadmap-ui.js", "../src/web/roadmap-edit.js"]) {
+    const src = read(f);
+    assert.doesNotMatch(src, /style\s*=\s*["'`]|cssText|setAttribute\(\s*["']style/, `${f}: atributo style`);
+    for (const m of src.matchAll(/\.style\.(\w+)\s*=\s*([^;]+)/g)) {
+      assert.ok(["left", "top", "width", "height", "color"].includes(m[1]), `${f}: style.${m[1]} va en una clase`);
+      assert.doesNotMatch(m[2], /^["']/, `${f}: style.${m[1]} = ${m[2]} es un valor fijo, va en una clase`);
+    }
+    for (const m of src.matchAll(/\.style\.setProperty\(\s*"([^"]+)"/g)) assert.equal(m[1], "--pc", `${f}: setProperty(${m[1]})`);
+  }
+});

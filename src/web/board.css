@@ -484,6 +484,7 @@ dialog#newDlg::backdrop { background: var(--scrim); }
 .rm-ms.overdue{border-color:var(--error)}.rm-ms.overdue b{color:var(--error);border-color:var(--error)}.rm-ms.done{opacity:.5}
 .rm-now{position:absolute;top:28px;bottom:0;border-left:2px solid var(--error);z-index:2;pointer-events:none}.rm-now b{position:absolute;top:44px;left:-14px;font-size:var(--fs-xs);background:var(--error);color:#fff;border-radius:var(--r-xs);padding:0 4px}
 .rm-lane{position:absolute;left:0;right:0;height:66px;border-bottom:1px solid var(--line);cursor:pointer}.rm-lane:hover{background:var(--hover)}
+.rm-lane.idea-row{height:52px;cursor:default}
 .rm-band{position:absolute;left:0;right:0;height:54px;background:var(--hover);border-top:2px solid var(--line)}
 .rm-meta{position:absolute;top:17px;transform:translateX(-50%);font-size:var(--fs-xs);font-weight:600;color:var(--waiting);background:var(--surface);border:1.5px solid var(--waiting);border-radius:var(--r-md);padding:1px 8px;white-space:nowrap;z-index:3}
 .rm-metal{position:absolute;top:0;border-left:2px solid var(--waiting);opacity:.45;z-index:1;pointer-events:none}
@@ -520,6 +521,7 @@ dialog#newDlg::backdrop { background: var(--scrim); }
 .rm-panel h2{margin:0 0 4px;font-size:var(--fs-md)}.rm-panel h3{font-size:var(--fs-sm);margin:16px 0 6px;color:var(--ink2);text-transform:uppercase;letter-spacing:.03em}
 .rm-panel .x{position:absolute;top:12px;right:14px;border:0;background:none;font-size:var(--fs-lg);cursor:pointer;color:var(--ink2)}
 .rm-tk{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.rm-tk .t{flex:1;min-width:0}.rm-tk .note{color:var(--ink2);font-size:var(--fs-xs)}
+.rm-tk.link{cursor:pointer}.rm-tk.on{background:var(--hover)}
 .rm-lock{font-size:var(--fs-xs);color:var(--ink3)}
 .rm-form{display:grid;gap:8px;margin-top:8px}.rm-form label{display:grid;gap:3px;font-size:var(--fs-xs);color:var(--ink2)}
 .rm-form input,.rm-form textarea{font:inherit;font-size:var(--fs-sm);padding:6px 8px;border:1px solid var(--line2);border-radius:var(--r-sm);background:var(--surface);color:var(--ink)}
