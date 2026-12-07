@@ -54,14 +54,13 @@ test("tablero: es un carril horizontal, no una grilla de pistas fijas (Terminada
   assert.match(rulesFor(css, ".board .col").join(";"), /flex:\s*0 0 280px/);
   assert.match(rulesFor(css, ".colbody").join(";"), /overflow-y:\s*auto/);
   assert.doesNotMatch(css, /\.board \.col\s*\{[^}]*min-height:\s*calc/);
-  for (const b of mediaBlocks(css, /max-width:\s*900px/)) assert.doesNotMatch(b, /\.board\s*\{[^}]*grid-template-columns/);
 });
 
 test("celular: viewport-fit=cover, campos de 16 px, cerrar de 44 px y el panel se desplaza", () => {
   const html = BOARD_HTML(), css = CSS();
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">/);
   assert.ok(mediaBlocks(css, /max-width:\s*768px/).some((b) => /input,\s*textarea,\s*select\s*\{[^}]*font-size:\s*16px/.test(b)), "los campos bajo 768 px tienen que ser de 16 px");
-  assert.ok(mediaBlocks(css, /max-width:\s*900px/).some((b) => /\.dhead \.x[^{]*\{[^}]*width:\s*44px[^}]*height:\s*44px/.test(b)), "la cruz bajo 900 px tiene que medir 44 × 44");
+  assert.match(css, /body\[data-shell="phone"\] \.dhead \.x[^{]*\{[^}]*width:\s*44px[^}]*height:\s*44px/, "la cruz en el celular tiene que medir 44 × 44");
   assert.match(css, /env\(safe-area-inset-top\)/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
   assert.match(rulesFor(css, ".dmain").join(";"), /min-height:\s*0/);
@@ -140,7 +139,7 @@ test("tokens: la paleta de Sistema.txt en claro y en oscuro, y los dos oscuros s
 test("tokens: no queda ningún nombre viejo ni una variable sin definir", () => {
   const OLD = ["panel", "muted", "faint", "yours", "rail", "chip", "shadow", "accent", "body", "strong", "link", "code-ink", "code-bg", "code-line", "user-bg", "user-line", "quote", "popover"];
   const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
-  const defined = new Set([...Object.keys(tokenBlock(SEL.light)), "--pc", "--depth"]);
+  const defined = new Set([...Object.keys(tokenBlock(SEL.light)), "--pc", "--depth", "--pw"]); // --depth y --pw los pone el script
   for (const f of files) {
     const src = read(f);
     for (const o of OLD) assert.doesNotMatch(src, new RegExp(`--${o}\\b(?!-)`), `${f}: queda --${o}`);
@@ -204,7 +203,7 @@ test("clases: cada una con un solo significado (etapa 2)", () => {
   const css = CSS(), html = BOARD_HTML(), all = css + html;
   // .wsbtn era a la vez el botón del riel y un selector de la barra que ya no existe.
   assert.doesNotMatch(all, /wsbtn|wsic/);
-  assert.equal(rulesFor(css, ".rail .rail-ws").length, 1);
+  assert.equal(rulesFor(css, ".sb-ws").length, 1);
   // .fchip pasó a .filter-chip; su «+N más» no reusa .more, que es el botón ⋯.
   assert.doesNotMatch(all, /\bfchip\b/);
   assert.doesNotMatch(all, /filter-chip[ .]more|"filter-chip more"/);
@@ -229,4 +228,54 @@ test("roadmap: los estilos fijos van en clases; en línea solo posiciones, medid
     }
     for (const m of src.matchAll(/\.style\.setProperty\(\s*"([^"]+)"/g)) assert.equal(m[1], "--pc", `${f}: setProperty(${m[1]})`);
   }
+});
+
+// UX etapa 3: el shell. Una barra, tres zonas y el modo en <body>.
+test("shell: body es una grilla de tres zonas con nombre y no queda nada del riel ni de la barra vieja", () => {
+  const css = CSS(), html = BOARD_HTML();
+  const body = rulesFor(css, "body").join(";");
+  assert.match(body, /display:\s*grid/);
+  assert.match(body, /grid-template-areas:\s*"side view panel"/);
+  for (const [sel, area] of [[".sidebar", "side"], ["main", "view"], [".drawer", "panel"]]) assert.match(rulesFor(css, sel).join(";"), new RegExp(`grid-area:\\s*${area}`), sel);
+  assert.doesNotMatch(css, /\.rail\b|noside|272px|max-width:\s*900px/);
+  assert.doesNotMatch(html, /class="rail"|noside|sideVisible|toggleSide|railNew|sideBtn|hideSideBtn|sideTitle|sideCount/);
+  // Un solo <aside> de nivel superior: el de las hijas en el panel es otro, y el CSS no lo pisa con «aside {».
+  assert.equal(rulesFor(css, "aside").length, 0);
+});
+
+test("shell: el modo sale de shellMode y se recalcula al cambiar el tamaño; cada modo tiene sus reglas", () => {
+  const css = CSS(), html = BOARD_HTML();
+  assert.match(html, /shellMode\(innerWidth\)/);
+  assert.match(html, /document\.body\.dataset\.shell\s*=/);
+  assert.match(html, /addEventListener\("resize", applyShell/);
+  // Laptop es el de base (240 px de barra); los demás modos tienen sus reglas.
+  assert.match(rulesFor(css, "body").join(";"), /grid-template-columns:\s*240px minmax\(0, 1fr\) auto/);
+  for (const mode of ["phone", "tablet", "monitor"]) assert.match(css, new RegExp(`body\\[data-shell="${mode}"\\]`), mode);
+  // El panel: encima es lo de base; empujando y fijo tienen sus reglas (lo decide sessionPanel).
+  for (const p of ["push", "fixed"]) assert.match(css, new RegExp(`body\\[data-panel="${p}"\\] \\.drawer`), p);
+  assert.match(html, /document\.body\.dataset\.panel\s*=/);
+});
+
+test("shell: la barra tiene las vistas, Registro, proyectos y máquinas; Lista sigue a mano", () => {
+  const html = BOARD_HTML();
+  const side = html.slice(html.indexOf('<aside class="sidebar"'), html.indexOf("</aside>"));
+  for (const v of ["home", "board", "coord", "ideas", "history", "activity", "sched", "roadmap"]) assert.match(side, new RegExp(`data-v="${v}"`), v);
+  assert.match(side, />Registro</);
+  for (const id of ["wsBtn", "newBtn", "foldBtn", "side", "mToggle", "themeBtn", "folderBtn", "compactBtn"]) assert.match(side, new RegExp(`id="${id}"`), id);
+  assert.match(html, /data-v="list"/, "Lista se elige desde la cabecera de Sesiones");
+});
+
+test("shell: el panel se achica arrastrando el borde y el ancho se recuerda", () => {
+  const html = BOARD_HTML();
+  assert.match(html, /role="separator"/);
+  assert.match(html, /localStorage\.setItem\(`vkb:panelw:\$\{/);
+  assert.match(html, /sessionPanel\(/);
+});
+
+test("aviso de cuenta nueva: solo en la Bandeja, no arriba de todas las vistas", () => {
+  const html = BOARD_HTML();
+  const calls = [...html.matchAll(/(?<!function )askAccountsEl\(\)/g)];
+  assert.equal(calls.length, 1, "se llama una sola vez");
+  const home = html.slice(html.indexOf("function renderHome("), html.indexOf("\n}\n", html.indexOf("function renderHome(")));
+  assert.match(home, /askAccountsEl\(\)/);
 });
