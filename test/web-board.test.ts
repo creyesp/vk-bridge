@@ -143,22 +143,73 @@ test("sideGroups: las carpetas del workspace primero, con sus sesiones y las hij
   assert.deepEqual(g.projects.map((p) => [p.project, p.items.map((i) => i.card.sessionId)]), [["dl", ["d"]], ["os", ["b", "x"]]]); // la carpeta de otro workspace no cuenta
 });
 
-test("toggleSide: ocultar el panel vale para todas las vistas; mostrarlo lo vuelve a la vista actual", async () => {
-  const { sideVisible, toggleSide } = await import("../src/web/board.js");
-  const hidden = toggleSide("board", {});
-  assert.deepEqual(["home", "board", "list", "coord"].map((v) => sideVisible(v, hidden)), [false, false, false, false]);
-  const shown = toggleSide("list", hidden);
-  assert.equal(sideVisible("list", shown), true);
-  assert.equal(sideVisible("board", shown), true, "al mostrarlo vuelve donde se ve por defecto");
-  assert.equal(sideVisible("history", shown), false);
-  assert.equal(sideVisible("history", toggleSide("history", {})), true, "en una vista donde no se ve, el botón lo muestra");
+// UX etapa 3: el shell. Qué modo, qué barra y dónde va el panel de la sesión según el ancho.
+test("shellMode: celular, tablet, laptop o monitor por el ancho de la ventana", async () => {
+  const { shellMode } = await import("../src/web/board.js");
+  assert.deepEqual([320, 767, 768, 1024, 1279, 1280, 1440, 1919, 1920, 2560].map(shellMode),
+    ["phone", "phone", "tablet", "tablet", "tablet", "laptop", "laptop", "laptop", "monitor", "monitor"]);
 });
 
-test("sideVisible: el panel de sesiones se ve donde ayuda a moverse; lo elegido por vista le gana", async () => {
-  const { sideVisible } = await import("../src/web/board.js");
-  assert.deepEqual(["board", "list", "coord", "history", "activity"].map((v) => sideVisible(v, {})), [true, true, true, false, false]);
-  assert.equal(sideVisible("history", { history: true }), true);
-  assert.equal(sideVisible("board", { board: false }), false);
+test("sidebarLayout: plegada a 56 px en celular y tablet; 240 o 264 en laptop y monitor, salvo que se pliegue", async () => {
+  const { sidebarLayout } = await import("../src/web/board.js");
+  assert.deepEqual(sidebarLayout("phone", false, false), { width: 56, folded: true, overlay: false });
+  assert.deepEqual(sidebarLayout("tablet", false, false), { width: 56, folded: true, overlay: false });
+  assert.deepEqual(sidebarLayout("tablet", false, true), { width: 56, folded: false, overlay: true }, "desplegada en tablet: encima, sin correr la vista");
+  assert.deepEqual(sidebarLayout("laptop", false, false), { width: 240, folded: false, overlay: false });
+  assert.deepEqual(sidebarLayout("monitor", false, false), { width: 264, folded: false, overlay: false });
+  assert.deepEqual(sidebarLayout("laptop", true, false), { width: 56, folded: true, overlay: false });
+  assert.deepEqual(sidebarLayout("laptop", true, true), { width: 56, folded: true, overlay: false }, "en laptop no hay «asomar»: se despliega de verdad");
+});
+
+test("sessionPanel: tapa en celular y tablet, empuja en laptop, fijo en monitor, y pantalla completa en todos", async () => {
+  const { sessionPanel } = await import("../src/web/board.js");
+  const p = (mode: string, o: object = {}) => sessionPanel({ mode, viewport: { phone: 390, tablet: 1024, laptop: 1440, monitor: 2560 }[mode], sidebar: { phone: 56, tablet: 56, laptop: 240, monitor: 264 }[mode], ...o });
+  assert.deepEqual(p("phone"), { placement: "overlay", width: 390, resizable: false, veil: false, dismissOnOutside: true, alwaysOpen: false });
+  assert.deepEqual(p("tablet"), { placement: "overlay", width: 640, resizable: false, veil: true, dismissOnOutside: true, alwaysOpen: false });
+  assert.deepEqual(p("laptop"), { placement: "push", width: 600, min: 560, max: 640, resizable: true, veil: false, dismissOnOutside: false, alwaysOpen: false });
+  assert.deepEqual(p("monitor"), { placement: "fixed", width: 700, min: 560, max: 900, resizable: true, veil: false, dismissOnOutside: false, alwaysOpen: true });
+  for (const mode of ["phone", "tablet", "laptop", "monitor"]) assert.equal(p(mode, { full: true }).placement, "full", mode);
+  assert.equal(p("monitor", { full: true }).alwaysOpen, false, "a pantalla completa no hay lugar vacío que llenar");
+});
+
+test("sessionPanel: el ancho guardado se respeta dentro del rango y nunca deja la vista sin lugar", async () => {
+  const { sessionPanel } = await import("../src/web/board.js");
+  const laptop = (stored: number, viewport = 1440) => sessionPanel({ mode: "laptop", viewport, sidebar: 240, stored }).width;
+  assert.equal(laptop(580), 580);
+  assert.equal(laptop(300), 560, "no más angosto que el mínimo");
+  assert.equal(laptop(900), 640, "no más ancho que el máximo");
+  assert.equal(laptop(Number.NaN), 600, "un valor roto vuelve al de fábrica");
+  assert.equal(laptop(640, 1280), 640, "a 1280 entra entero: le quedan 400 px a la vista");
+  assert.equal(sessionPanel({ mode: "monitor", viewport: 2560, sidebar: 264, stored: 880 }).width, 880);
+  assert.equal(sessionPanel({ mode: "monitor", viewport: 1920, sidebar: 264, stored: 900 }).width, 900);
+  assert.equal(sessionPanel({ mode: "tablet", viewport: 768, sidebar: 56 }).width, 640, "en tablet entra siempre entero");
+});
+
+test("sessionPanel: una coordinadora con sus hijas (ancha) tapa en laptop y se ensancha en monitor", async () => {
+  const { sessionPanel } = await import("../src/web/board.js");
+  const lap = sessionPanel({ mode: "laptop", viewport: 1440, sidebar: 240, wide: true });
+  assert.equal(lap.placement, "overlay");
+  assert.equal(lap.veil, true);
+  assert.equal(lap.width, 1200, "toda la vista, sin tapar la barra");
+  const mon = sessionPanel({ mode: "monitor", viewport: 2560, sidebar: 264, wide: true, stored: 700 });
+  assert.equal(mon.placement, "fixed");
+  assert.equal(mon.width, 1100, "entra la columna de hijas");
+  assert.equal(mon.resizable, false, "ancha no se arrastra: no pisa el ancho guardado del panel normal");
+  assert.equal(sessionPanel({ mode: "tablet", viewport: 1024, sidebar: 56, wide: true }).width, 968);
+});
+
+test("navKey y navCounts: la barra marca Sesiones también en Lista y cuenta lo que pide algo", async () => {
+  const { navKey, navCounts } = await import("../src/web/board.js");
+  assert.equal(navKey("list"), "board");
+  assert.equal(navKey("coord"), "coord");
+  const cards = [
+    { sessionId: "a", col: "yours", pending: { kind: "permission" } },
+    { sessionId: "b", col: "yours" }, { sessionId: "c", col: "yours", asks: true }, { sessionId: "d", col: "yours" },
+    { sessionId: "e", col: "working", coordinator: true }, { sessionId: "f", col: "done", coordinator: true },
+    { sessionId: "g", col: "done", manual: { state: "done" } },
+  ];
+  assert.deepEqual(navCounts(cards, [{ id: "x" }, { id: "y" }], 0), { decide: 2, review: 2, coord: 1, ideas: 2, ask: 0 });
+  assert.equal(navCounts([], [], 1).ask, 1, "una cuenta nueva sin workspace se avisa en la Bandeja");
 });
 
 test("filtro «Tipo»: normales o programadas", async () => {

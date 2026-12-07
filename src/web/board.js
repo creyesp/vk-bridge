@@ -151,20 +151,56 @@ export function sideGroups(cards, folders, ws, compare) {
   };
 }
 
-/** Las vistas donde el panel de sesiones ayuda a moverse; en las de resumen (Historial, Actividad) queda oculto. */
-const SIDE_BY_VIEW = { home: true, board: true, list: true, coord: true, history: false, activity: false, sched: false };
-/** Si se ve el panel de sesiones en una vista: lo que eligió la persona para esa vista, si no el de la vista. */
-export function sideVisible(view, prefs) {
-  if (prefs?.hidden) return false;
-  return typeof prefs?.[view] === "boolean" ? prefs[view] : SIDE_BY_VIEW[view] ?? true;
+/* ---------- El shell (UX etapa 3): barra, vista y panel de la sesión según el ancho ---------- */
+/** El modo del shell por el ancho de la ventana: celular, tablet (o ventana chica), laptop o monitor. */
+export function shellMode(width) {
+  return width < 768 ? "phone" : width < 1280 ? "tablet" : width < 1920 ? "laptop" : "monitor";
 }
-
+const SIDEBAR_FULL = { laptop: 240, monitor: 264 };
+const FOLDED = 56;
 /**
- * El botón del panel: si se ve, lo oculta en todas las vistas (es para ganar ancho); si no, lo muestra en esta
- * y vuelve a lo de cada vista en las demás.
+ * La barra lateral: en celular y tablet va plegada a íconos (y se despliega encima, `peek`, sin correr la vista);
+ * en laptop y monitor va entera, salvo que la persona la pliegue.
  */
-export function toggleSide(view, prefs) {
-  return sideVisible(view, prefs) ? { ...prefs, hidden: true } : { [view]: true };
+export function sidebarLayout(mode, folded, peek) {
+  if (mode === "phone" || mode === "tablet") return { width: FOLDED, folded: !peek, overlay: !!peek };
+  return folded ? { width: FOLDED, folded: true, overlay: false } : { width: SIDEBAR_FULL[mode] ?? 240, folded: false, overlay: false };
+}
+/** Rangos del panel que se puede achicar, y cuánto le tiene que quedar a la vista al lado. */
+const PANEL = { laptop: { min: 560, max: 640, def: 600, room: 400 }, monitor: { min: 560, max: 900, def: 700, room: 600 } };
+const WIDE_MONITOR = 1100; // una coordinadora con la columna de hijas (400 px) al lado de la conversación
+/**
+ * Dónde va el panel de la sesión y de qué ancho:
+ * - `overlay`: encima de la vista (celular a pantalla completa; tablet con velo; en laptop, la coordinadora ancha);
+ * - `push`: en laptop corre al tablero, entre 560 y 640 px, achicable;
+ * - `fixed`: en monitor es la tercera columna, siempre a la vista;
+ * - `full`: la pantalla completa (⇧F), en cualquier modo.
+ * `stored` es el ancho que eligió la persona arrastrando el borde; fuera de rango (o roto) se acomoda.
+ */
+export function sessionPanel({ mode, viewport, sidebar, stored, wide = false, full = false }) {
+  const base = { resizable: false, veil: false, dismissOnOutside: true, alwaysOpen: false };
+  if (full) return { placement: "full", width: viewport, ...base, dismissOnOutside: false };
+  if (mode === "phone") return { placement: "overlay", width: viewport, ...base };
+  if (mode === "tablet") return { placement: "overlay", width: wide ? viewport - sidebar : Math.min(640, viewport - sidebar), ...base, veil: true };
+  if (mode === "laptop" && wide) return { placement: "overlay", width: viewport - sidebar, ...base, veil: true };
+  const r = PANEL[mode] ?? PANEL.laptop;
+  const want = Number.isFinite(stored) ? stored : r.def;
+  let width = Math.max(r.min, Math.min(r.max, want, viewport - sidebar - r.room));
+  if (wide) width = Math.max(width, Math.min(WIDE_MONITOR, viewport - sidebar - r.room));
+  return { placement: mode === "monitor" ? "fixed" : "push", width, min: r.min, max: r.max, resizable: !wide, veil: false, dismissOnOutside: false, alwaysOpen: mode === "monitor" };
+}
+/** La vista que marca la barra: Lista es otra forma de ver las Sesiones. */
+export function navKey(view) { return view === "list" ? "board" : view; }
+/** Los conteos de la barra: en la Bandeja, lo que hay para decidir y revisar (y si hay una cuenta que preguntar). */
+export function navCounts(cards, drafts, ask) {
+  const yours = cards.filter((c) => c.col === "yours");
+  return {
+    decide: yours.filter((c) => yoursKind(c) === "action").length,
+    review: yours.filter((c) => yoursKind(c) === "replied").length,
+    coord: cards.filter((c) => c.coordinator && c.col !== "done").length,
+    ideas: drafts.length,
+    ask,
+  };
 }
 
 /** Los chips de Proyecto: solo los que tienen algo abierto (trabajando, te toca o esperando), más los que ya están elegidos. */

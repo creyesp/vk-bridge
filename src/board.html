@@ -16,40 +16,44 @@
 <link rel="stylesheet" href="/web/board.css">
 </head>
 <body>
-<nav class="rail" aria-label="Vistas">
-  <button class="rail-ws" id="wsBtn" type="button" title="Cambiar de workspace"></button>
-  <div id="viewSeg" style="display:contents">
-    <button class="rbtn" data-v="home" title="Inicio"></button>
-    <button class="rbtn" data-v="board" title="Tablero"></button>
-    <button class="rbtn" data-v="list" title="Lista"></button>
-    <button class="rbtn" data-v="coord" title="Coordinadoras"></button>
-    <button class="rbtn" data-v="sched" title="Programadas"></button>
-    <button class="rbtn" data-v="history" title="Historial"></button>
-    <button class="rbtn" data-v="activity" title="Actividad"></button>
-    <button class="rbtn" data-v="roadmap" title="Roadmap"></button>
+<aside class="sidebar" id="sidebar" aria-label="Barra lateral">
+  <div class="sb-top">
+    <button class="sb-ws" id="wsBtn" type="button"></button>
+    <button class="sb-ib" id="foldBtn" type="button"></button>
   </div>
-  <div class="grow"></div>
-  <button class="rbtn rnew" id="railNew" type="button" title="Nueva sesión"></button>
-  <button class="rbtn" id="sideBtn" type="button"></button>
-  <button class="rbtn" id="mToggle" type="button"></button>
-  <button class="rbtn" id="themeBtn" type="button"></button>
-</nav>
-<div class="mpop" id="mPop" hidden><h3 id="mPopHead">Máquinas</h3><div id="machines"></div></div>
-<aside>
-  <div class="side-top"><h2 id="sideTitle">Sesiones</h2><span class="count" id="sideCount"></span><button class="fadd" id="folderBtn" type="button" title="Nueva carpeta"></button><button class="fadd" id="compactBtn" type="button"></button><button class="fadd" id="hideSideBtn" type="button" title="Ocultar el panel de sesiones (más ancho para el resto)"></button></div>
-  <button class="newsess" id="newBtn" type="button"></button>
-  <nav class="side-scroll" id="side"></nav>
+  <button class="sb-new" id="newBtn" type="button"></button>
+  <nav class="sb-views" id="viewSeg" aria-label="Vistas">
+    <button class="ni" type="button" data-v="home" data-label="Bandeja"></button>
+    <button class="ni" type="button" data-v="board" data-label="Sesiones"></button>
+    <button class="ni" type="button" data-v="coord" data-label="Coordinadoras"></button>
+    <button class="ni" type="button" data-v="ideas" data-label="Ideas"></button>
+    <div class="sb-label">Registro</div>
+    <button class="ni" type="button" data-v="history" data-label="Historial"></button>
+    <button class="ni" type="button" data-v="activity" data-label="Actividad"></button>
+    <button class="ni" type="button" data-v="sched" data-label="Programadas"></button>
+    <button class="ni" type="button" data-v="roadmap" data-label="Roadmap"></button>
+  </nav>
+  <div class="sb-label sb-proj">Proyectos<button class="sb-ib" id="folderBtn" type="button" title="Nueva carpeta"></button><button class="sb-ib" id="compactBtn" type="button"></button></div>
+  <nav class="side-scroll" id="side" aria-label="Proyectos y sesiones"></nav>
+  <div class="sb-foot">
+    <button class="sb-machines" id="mToggle" type="button"></button>
+    <button class="sb-ib" id="themeBtn" type="button"></button>
+  </div>
 </aside>
+<div class="mpop" id="mPop" hidden><h3 id="mPopHead">Máquinas</h3><div id="machines"></div></div>
 <main>
   <div class="top">
-    <h1 id="viewTitle">Tablero</h1>
+    <h1 id="viewTitle">Sesiones</h1>
+    <div class="seg" id="sessSeg" role="group" aria-label="Ver las sesiones como"><button type="button" data-v="board">Tablero</button><button type="button" data-v="list">Lista</button></div>
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" placeholder="Buscar sesiones" autocomplete="off"></label>
     <span id="status">…</span>
   </div>
   <div class="filters" id="filters"></div>
   <div class="content" id="content"></div>
 </main>
+<div class="veil" id="veil"></div>
 <section class="drawer" id="drawer" aria-label="Sesión"></section>
+<div class="pgrip" id="pgrip" role="separator" aria-orientation="vertical" aria-label="Ancho del panel de la sesión" tabindex="0" title="Arrastrá para cambiar el ancho"></div>
 <dialog id="newDlg" aria-label="Nueva sesión">
   <form method="dialog" id="newForm">
     <h2>Nueva sesión de Claude</h2>
@@ -75,13 +79,16 @@ import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const ICON = {
-  vhome: '<path d="M2.5 7.2 8 2.8l5.5 4.4V13a.6.6 0 0 1-.6.6H9.6V10H6.4v3.6H3.1a.6.6 0 0 1-.6-.6z"/>',
+  vhome: '<path d="M2.5 9.5 4.2 3.6a1 1 0 0 1 1-.7h5.6a1 1 0 0 1 1 .7l1.7 5.9V12a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1z"/><path d="M2.5 9.5h3.2l.8 1.5h3l.8-1.5h3.2"/>',
+  videas: '<path d="M6 12.5h4M6.6 14.2h2.8"/><path d="M8 1.8a4.2 4.2 0 0 0-2.4 7.6c.4.3.6.7.6 1.2v.4h3.6v-.4c0-.5.2-.9.6-1.2A4.2 4.2 0 0 0 8 1.8z"/>',
+  fold: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6.2 2.5v11"/><path d="M10.6 6.3 8.9 8l1.7 1.7"/>',
+  unfold: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6.2 2.5v11"/><path d="M9.1 6.3 10.8 8 9.1 9.7"/>',
   rows1: '<path d="M3 4.5h10M3 8h10M3 11.5h10"/>',
   rows2: '<path d="M3 3.5h10M3 6h6M3 10h10M3 12.5h6"/>',
   loop: '<path d="M13 6.5A5 5 0 0 0 4 4.5L3 5.5"/><path d="M3 2.5v3h3"/><path d="M3 9.5a5 5 0 0 0 9 2l1-1"/><path d="M13 13.5v-3h-3"/>',
@@ -203,7 +210,9 @@ function wsName(id) { return data?.workspaces?.find((w) => w.id === id)?.name ??
 function renderWorkspace() {
   if (data && !data.workspaces?.some((w) => w.id === state.ws)) { state.ws = "main"; localStorage.setItem("vkb:ws", "main"); }
   const b = $("#wsBtn"); const name = wsName(state.ws);
-  b.textContent = name.slice(0, 1).toUpperCase(); b.title = `Workspace: ${name} (cambiar; ${IS_MAC ? "⌥⌘" : "Alt+Ctrl+"}1…9 salta a cada uno)`;
+  const chev = svg("chev"); chev.classList.add("chev");
+  b.replaceChildren(el("span", "wsq", name.slice(0, 1).toUpperCase()), el("span", "lbl", name), chev);
+  b.title = `Workspace: ${name} (cambiar; ${IS_MAC ? "⌥⌘" : "Alt+Ctrl+"}1…9 salta a cada uno)`;
   // Punto si otro workspace tiene algo que te toca.
   const others = [...workspacesNeedingYou(everyCard())].filter((w) => w !== state.ws);
   if (others.length) { b.append(el("span", "badge you")); b.title += ` · te toca algo en ${others.map(wsName).join(", ")}`; }
@@ -246,7 +255,14 @@ function openWsMenu(anchor) {
     }));
   }));
   ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
-  { const r = anchor.getBoundingClientRect(); m.style.left = `${r.right + 8}px`; m.style.top = `${r.top}px`; m.classList.remove("flip"); }
+  placeBelowWs(m, anchor);
+}
+/** El menú del workspace: al costado del cuadradito con la barra plegada; debajo del selector con la barra entera. */
+function placeBelowWs(m, anchor) {
+  const r = anchor.getBoundingClientRect();
+  if (shell.side.folded) { m.style.left = `${r.right + 8}px`; m.style.top = `${r.top}px`; }
+  else { m.style.left = `${r.left}px`; m.style.top = `${r.bottom + 4}px`; }
+  m.classList.remove("flip");
 }
 function wsForm(anchor, kind) {
   closeCtx(); ctxFor = "ws";
@@ -265,7 +281,7 @@ function wsForm(anchor, kind) {
     if (kind === "new") { await refresh(true); switchWs(r.data.workspace.id); } else refresh(true);
   };
   m.append(f); ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
-  { const r = anchor.getBoundingClientRect(); m.style.left = `${r.right + 8}px`; m.style.top = `${r.top}px`; m.classList.remove("flip"); }
+  placeBelowWs(m, anchor);
   typing = true; input.onblur = () => (typing = false);
   setTimeout(() => { input.focus(); input.select(); }, 0);
 }
@@ -329,6 +345,7 @@ function select(sid) {
   const c = anyCard(sid);
   if (c?.unread) { c.unread = false; void post(`/api/sessions/${sid}/meta`, { unread: false }); }
   state.sel = sid;
+  shell.peek = false; // elegida desde la barra asomada (celular, tablet): la barra no queda encima de la sesión
   history.replaceState(null, "", sid ? `#${sid}` : location.pathname);
   typing = false;
   render(true);
@@ -379,7 +396,6 @@ function dropOn(sum, patch) {
 }
 function renderSide() {
   const cards = allCards();
-  $("#sideCount").textContent = String(cards.length);
   const order = { yours: 0, working: 1, waiting: 2, done: 3 };
   const cmp = (a, b) => Number(!!b.pinned) - Number(!!a.pinned) || order[a.col] - order[b.col] || b.updatedAt.localeCompare(a.updatedAt);
   const { folders, projects } = sideGroups(cards, data?.folders ?? [], state.ws, cmp);
@@ -388,9 +404,8 @@ function renderSide() {
     g.open = localStorage.getItem(`vkb:closedf:${f.id}`) !== "1";
     g.addEventListener("toggle", () => localStorage.setItem(`vkb:closedf:${f.id}`, g.open ? "0" : "1"));
     const sum = el("summary");
-    const caret = svg("caret"); caret.classList.add("caret");
     const fi = svg("folder"); fi.classList.add("ficon");
-    sum.append(caret, fi, el("span", null, f.name), el("span", "count", String(items.length)), folderMoreBtn(f));
+    sum.append(fi, el("span", null, f.name), el("span", "count", String(items.length)), folderMoreBtn(f));
     dropOn(sum, { folder: f.id });
     g.append(sum, ...(items.length ? items.map(({ card, depth }) => sideItem(card, depth)) : [el("div", "sempty", "Arrastrá sesiones acá")]));
     return g;
@@ -400,12 +415,11 @@ function renderSide() {
     g.open = localStorage.getItem(`vkb:closed:${proj}`) !== "1";
     g.addEventListener("toggle", () => localStorage.setItem(`vkb:closed:${proj}`, g.open ? "0" : "1"));
     const sum = el("summary");
-    const caret = svg("caret"); caret.classList.add("caret");
     const sw = el("button", `swatch pc-${colorOf(proj)}`); sw.title = "Color del proyecto";
     sw.onclick = (e) => { e.preventDefault(); e.stopPropagation(); paletteFor = paletteFor === proj ? "" : proj; renderSide(); };
     const add = el("button", "addp", "+"); add.title = `Nueva sesión en ${proj}`;
     add.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openNew(newSessionDefaults(allCards(), proj)); };
-    sum.append(caret, sw, el("span", null, proj), el("span", "count", String(items.length)), projectMoreBtn(proj), add);
+    sum.append(sw, el("span", null, proj), el("span", "count", String(items.length)), projectMoreBtn(proj), add);
     dropOn(sum, { folder: null });
     g.append(sum);
     if (paletteFor === proj) {
@@ -463,8 +477,11 @@ function renderMachines() {
   // En el riel: un ícono con un punto (rojo si alguna máquina está sin conexión); el panel se abre con un click.
   const on = data.machines.filter((m) => m.connected).length, off = data.machines.length - on;
   const sum = `${on} conectada${on === 1 ? "" : "s"}${off ? ` · ${off} sin conexión` : ""}`;
+  // Al pie de la barra: un punto (rojo si alguna está sin conexión) y el resumen; plegada, el ícono con el punto.
   const t = $("#mToggle");
-  t.replaceChildren(svg("server"), el("span", `badge${off ? " warn" : ""}`));
+  const offNames = data.machines.filter((m) => !m.connected).map((m) => m.name);
+  const short = `${data.machines.length} máquina${data.machines.length === 1 ? "" : "s"}${offNames.length === 1 ? ` · ${offNames[0]} fuera` : offNames.length ? ` · ${offNames.length} fuera` : ""}`;
+  t.replaceChildren(svg("server"), el("span", `badge${off ? " warn" : ""}`), el("span", "lbl", short));
   t.title = `Máquinas: ${sum}`;
   $("#mPopHead").textContent = `Máquinas · ${sum}`;
   $("#machines").replaceChildren(...data.machines.map((m) => {
@@ -691,6 +708,8 @@ function renderHome(cards) {
   bar.append(left, right);
   comp.append(ta, bar);
   box.append(comp);
+  // La cuenta de Claude nueva se pregunta acá, en la Bandeja (la barra la marca), no arriba de todas las vistas.
+  box.prepend(...askAccountsEl());
   setTimeout(() => { if (state.view === "home" && !state.sel && document.activeElement === document.body) ta.focus(); }, 0);
   return box;
 }
@@ -1533,6 +1552,9 @@ const kb = (n) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${M
 
 function renderDrawer(keepComposer) {
   const d = $("#drawer");
+  try { drawDrawer(d, keepComposer); } finally { applyShell(); }
+}
+function drawDrawer(d, keepComposer) {
   const c = anyCard(state.sel);
   if (!c && pendingNew && pendingNew.sid === state.sel && Date.now() - pendingNew.at < 120_000) {
     // Recién creada: todavía no hizo su primer prompt.
@@ -1540,7 +1562,13 @@ function renderDrawer(keepComposer) {
     w.append(el("h2", null, "Arrancando la sesión…"), el("p", "note", "Aparece acá apenas Claude procese el primer mensaje. Si no aparece, tomala en la máquina con tmux attach."));
     d.replaceChildren(w); d.classList.add("open"); conv = null; return;
   }
-  if (!c) { d.classList.remove("open", "wide"); d.replaceChildren(); conv = null; return; }
+  if (!c) {
+    d.classList.remove("wide", "full"); conv = null;
+    // En monitor el panel queda siempre: sin sesión elegida dice cómo llenarlo.
+    if (sessionPanel(shellArgs()).alwaysOpen) { const w = el("div", "dempty"); w.append(svg("vboard"), el("p", null, "Elegí una sesión para verla acá."), el("p", "note", "Tocá una tarjeta, una fila o una sesión de la barra.")); d.replaceChildren(w); d.classList.add("open"); }
+    else { d.classList.remove("open"); d.replaceChildren(); }
+    return;
+  }
   const sid = sidOf(c);
   const st = statusOf(c);
   const v = convFor(c);
@@ -1691,6 +1719,57 @@ function renderDrawer(keepComposer) {
   d.classList.toggle("full", state.full);
 }
 
+/* ---------- El shell: modo, barra y panel ---------- */
+const shell = { mode: "laptop", peek: false, side: { width: 240, folded: false, overlay: false }, panel: { placement: "push", dismissOnOutside: false } };
+function shellArgs() {
+  const mode = shellMode(innerWidth);
+  const side = sidebarLayout(mode, localStorage.getItem("vkb:fold") === "1", shell.peek);
+  const stored = parseFloat(localStorage.getItem(`vkb:panelw:${mode}`) ?? "");
+  return { mode, side, viewport: innerWidth, sidebar: side.width, stored, wide: $("#drawer").classList.contains("wide"), full: !!state.sel && state.full };
+}
+/** Escribe el modo en <body> y deja que el CSS acomode: la barra, la vista y el panel. Nunca redibuja la vista. */
+function applyShell() {
+  const b = document.body;
+  // Al cambiar de modo el panel puede pasar a tener (o dejar de tener) el lugar vacío del monitor: se dibuja antes de medir.
+  if (b.dataset.shell !== shellMode(innerWidth)) { shell.peek = false; if (data && !state.sel && !typing) drawDrawer($("#drawer"), true); }
+  const a = shellArgs();
+  shell.mode = a.mode; shell.side = sidebarLayout(a.mode, localStorage.getItem("vkb:fold") === "1", shell.peek);
+  shell.panel = sessionPanel({ ...a, sidebar: shell.side.width });
+  const open = $("#drawer").classList.contains("open");
+  document.body.dataset.shell = a.mode;
+  document.body.dataset.panel = open ? shell.panel.placement : "none";
+  b.classList.toggle("sbfold", shell.side.folded);
+  b.classList.toggle("sbpeek", shell.side.overlay);
+  b.classList.toggle("veiled", shell.side.overlay || (open && shell.panel.veil && !!state.sel));
+  b.style.setProperty("--pw", `${shell.panel.width}px`);
+  $("#pgrip").hidden = !(open && shell.panel.resizable);
+  $("#pgrip").setAttribute("aria-valuenow", String(shell.panel.width));
+  const fb = $("#foldBtn"); const out = shell.side.folded;
+  fb.replaceChildren(svg(out ? "unfold" : "fold")); fb.title = `${out ? "Mostrar" : "Plegar"} la barra (${IS_MAC ? "⌘" : "Ctrl+"}\\)`; fb.setAttribute("aria-label", fb.title);
+  fb.setAttribute("aria-expanded", String(!out));
+}
+$("#veil").onclick = () => { if (shell.peek) { shell.peek = false; applyShell(); } };
+/** Arrastrar el borde del panel (o las flechas con el foco en él) cambia su ancho; se guarda por modo. */
+{
+  const grip = $("#pgrip");
+  const setW = (w) => {
+    const p = sessionPanel({ ...shellArgs(), sidebar: shell.side.width, stored: w });
+    localStorage.setItem(`vkb:panelw:${shell.mode}`, String(Math.round(p.width)));
+    applyShell();
+  };
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = shell.panel.width;
+    document.body.classList.add("resizing");
+    grip.onpointermove = (m) => setW(w0 + (x0 - m.clientX));
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; document.body.classList.remove("resizing"); };
+  };
+  grip.onkeydown = (e) => {
+    const d = e.key === "ArrowLeft" ? 16 : e.key === "ArrowRight" ? -16 : 0;
+    if (d) { e.preventDefault(); setW(shell.panel.width + d); }
+  };
+}
 function toggleFull() {
   state.full = !state.full; localStorage.setItem("vkb:full", state.full ? "1" : "0");
   renderDrawer(true);
@@ -1699,20 +1778,51 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "F" && e.shiftKey && !e.metaKey && !e.ctrlKey && state.sel && !typing && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) { e.preventDefault(); toggleFull(); }
 });
 
+/* ---------- Barra lateral: las vistas ---------- */
+/** Marca la vista elegida y pone los conteos: en la Bandeja lo que hay para decidir · revisar. */
+function renderNav() {
+  const k = navKey(state.view);
+  const n = navCounts(allCards(), wsDrafts(), accountsToAsk(data?.accounts ?? [], data?.workspaces ?? []).length);
+  const needs = scheduledAttention(boardCards());
+  for (const b of $("#viewSeg").querySelectorAll("[data-v]")) {
+    const on = b.dataset.v === k;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    const c = b.querySelector(".c"); c.className = "c"; c.textContent = "";
+    b.querySelector(".badge")?.remove();
+    let tip = b.dataset.label, dot = "";
+    if (b.dataset.v === "home") {
+      if (n.decide || n.review) { c.textContent = n.decide ? `${n.decide} · ${n.review}` : String(n.review); tip += ` · ${n.decide} para decidir, ${n.review} para revisar`; }
+      if (n.decide) c.classList.add("hot");
+      if (n.ask) { tip += " · hay una cuenta de Claude nueva para ubicar"; dot = "you"; }
+      else if (n.decide) dot = "you";
+    }
+    if (b.dataset.v === "coord" && n.coord) c.textContent = String(n.coord);
+    if (b.dataset.v === "ideas" && n.ideas) c.textContent = String(n.ideas);
+    if (b.dataset.v === "sched" && needs.size) { dot = "you"; tip += " · una ejecución te pide algo"; }
+    if (dot) b.append(el("span", `badge ${dot}`));
+    b.title = tip;
+  }
+}
+/** Ideas: los borradores del workspace, con los filtros del tablero, para arrancarlos cuando estén listos. */
+function renderIdeas() {
+  const box = el("div", "ideas");
+  const ds = draftsNow();
+  const nb = el("button", "btn", "+ Anotar una idea");
+  nb.onclick = () => openNew({ asDraft: true, ...(onlyValue(state.f, "project") ? newSessionDefaults(allCards(), onlyValue(state.f, "project")) : {}) });
+  const head = el("div", "ideas-head"); head.append(el("p", "note", "Lo que querés hacer, sin arrancar todavía la sesión."), nb);
+  const grid = el("div", "ideas-grid"); grid.append(...ds.map(draftCard));
+  box.append(head, ds.length ? grid : el("div", "empty", "No hay ideas anotadas."));
+  return box;
+}
+
 /* ---------- Ciclo ---------- */
 function render(force) {
   if (!data) return;
-  for (const b of $("#viewSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
-  const needs = scheduledAttention(boardCards());
-  const sb = $('#viewSeg [data-v="sched"]');
-  sb.querySelector(".badge")?.remove();
-  if (needs.size) sb.append(el("span", "badge you"));
-  sb.title = needs.size ? "Programadas · una ejecución te pide algo" : "Programadas";
-  $("#viewTitle").textContent = VIEW_TITLES[state.view] ?? "Tablero";
-  const side = sideVisible(state.view, JSON.parse(localStorage.getItem("vkb:side") || "{}"));
-  document.body.classList.toggle("noside", !side);
-  $("#sideBtn").classList.toggle("on", side); $("#sideBtn").title = side ? "Ocultar el panel de sesiones" : "Mostrar el panel de sesiones";
-  $("#sideTitle").textContent = wsName(state.ws);
+  renderNav();
+  $("#viewTitle").textContent = VIEW_TITLES[state.view] ?? "Sesiones";
+  $("#sessSeg").hidden = navKey(state.view) !== "board";
+  for (const b of $("#sessSeg").children) b.classList.toggle("on", b.dataset.v === state.view);
   renderWorkspace();
   renderSide();
   renderMachines();
@@ -1722,9 +1832,9 @@ function render(force) {
   // Mientras se escribe en el cuadro de la Home, el refresco no lo redibuja (perdería el foco).
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
   if (state.view === "roadmap" && holdRedraw({ force, editing: !!roadmap.ui.edit, dragging: document.body.classList.contains("rm-dragging"), focusInForm: !!document.activeElement?.closest?.(".rm-form") })) { renderDrawer(true); return; }
-  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : renderBoard(cards);
+  const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : state.view === "ideas" ? renderIdeas() : renderBoard(cards);
   const scrollSnap = boardScroll($("#content .board")); // el redibujo crea columnas nuevas: sin esto vuelven al principio
-  $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
+  $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);
   $("#content").classList.toggle("boardview", view.classList?.contains("board") ?? false);
   if (view.classList?.contains("board")) restoreBoardScroll(view, scrollSnap);
@@ -1871,37 +1981,50 @@ $("#newForm").onsubmit = async (e) => {
   go.disabled = false; go.textContent = dlg.draft || dlg.parent ? "Crear sesión" : "Crear";
 };
 
-$("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) { state.view = v; localStorage.setItem("vkb:view", v); render(false); } };
-// El riel: un ícono por vista, «+ Nueva sesión» en el panel y el botón de tema.
-for (const b of $("#viewSeg").children) b.append(svg(`v${b.dataset.v}`));
-$("#newBtn").append(svg("plus"), el("span", null, "Nueva sesión"));
+/** Cambia de vista. «Sesiones» en la barra vuelve a la forma elegida (Tablero o Lista); el segmentado elige una. */
+function goView(v, exact = false) {
+  if (v === "board" && !exact) v = localStorage.getItem("vkb:sessView") === "list" ? "list" : "board";
+  if (navKey(v) === "board") localStorage.setItem("vkb:sessView", v);
+  state.view = v; localStorage.setItem("vkb:view", v);
+  if (shell.peek) { shell.peek = false; applyShell(); }
+  render(false);
+}
+$("#viewSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) goView(v); };
+$("#sessSeg").onclick = (e) => { const v = e.target.closest?.("[data-v]")?.dataset.v; if (v) goView(v, true); };
+// La barra: un ícono y un nombre por vista (plegada, solo el ícono, con el nombre de tooltip).
+for (const b of $("#viewSeg").querySelectorAll("[data-v]")) {
+  b.append(svg(`v${b.dataset.v === "board" ? "board" : b.dataset.v}`), el("span", "lbl", b.dataset.label), el("span", "c"));
+  b.title = b.dataset.label; b.setAttribute("aria-label", b.dataset.label);
+}
+$("#newBtn").append(svg("plus"), el("span", "lbl", "Nueva sesión")); $("#newBtn").title = "Nueva sesión";
 $("#folderBtn").append(svg("folderadd"));
-// Compacto: una línea por sesión (solo el título); se recuerda.
+// Compacto: una línea por sesión en la barra (solo el título); se recuerda.
 function applyCompact() {
   const on = localStorage.getItem("vkb:compact") === "1";
-  document.querySelector("aside").classList.toggle("compact", on);
+  $("#sidebar").classList.toggle("compact", on);
   $("#compactBtn").replaceChildren(svg(on ? "rows2" : "rows1")); $("#compactBtn").title = on ? "Ver el estado de cada sesión" : "Compactar: una línea por sesión";
 }
 $("#compactBtn").onclick = () => { localStorage.setItem("vkb:compact", localStorage.getItem("vkb:compact") === "1" ? "0" : "1"); applyCompact(); };
 applyCompact();
-// El panel de sesiones: según la vista (sideVisible), con un botón en el riel que lo muestra u oculta en esta vista.
-$("#sideBtn").append(svg("panel"));
-$("#railNew").append(svg("plus"));
-$("#railNew").onclick = () => openNew();
-const flipSide = () => {
-  localStorage.setItem("vkb:side", JSON.stringify(toggleSide(state.view, JSON.parse(localStorage.getItem("vkb:side") || "{}"))));
-  render(false);
-};
-$("#sideBtn").onclick = flipSide;
-$("#hideSideBtn").append(svg("panel")); $("#hideSideBtn").onclick = flipSide;
+// Plegar la barra (laptop y monitor, se recuerda) o asomarla encima (tablet y celular). También con ⌘\.
+function flipSide() {
+  if (shell.mode === "phone" || shell.mode === "tablet") shell.peek = !shell.peek;
+  else localStorage.setItem("vkb:fold", localStorage.getItem("vkb:fold") === "1" ? "0" : "1");
+  closeCtx(); $("#mPop").hidden = true;
+  applyShell();
+}
+$("#foldBtn").onclick = flipSide;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "\\" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); flipSide(); }
+});
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
-const VIEW_TITLES = { home: "Inicio", board: "Tablero", list: "Lista", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas", roadmap: "Roadmap" };
+const VIEW_TITLES = { home: "Bandeja", board: "Sesiones", list: "Sesiones", ideas: "Ideas", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas", roadmap: "Roadmap" };
 /** Claro u oscuro: arranca con el del sistema y recuerda lo que se elige. */
 function applyTheme() {
   const t = localStorage.getItem("vkb:theme");
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  const b = $("#themeBtn"); b.replaceChildren(svg(dark ? "sun" : "moon")); b.title = dark ? "Modo claro" : "Modo oscuro";
+  const b = $("#themeBtn"); b.replaceChildren(svg(dark ? "sun" : "moon")); b.title = dark ? "Modo claro" : "Modo oscuro"; b.setAttribute("aria-label", b.title);
   const bar = themeBarColors(t);
   for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = m.media.includes("dark") ? bar.dark : bar.light;
 }
@@ -1911,20 +2034,34 @@ $("#themeBtn").onclick = () => {
 };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
-// Las máquinas: un panel flotante que se abre desde el riel.
-$("#mToggle").onclick = (e) => { e.stopPropagation(); $("#mPop").hidden = !$("#mPop").hidden; };
+// Las máquinas: un panel flotante que se abre desde el pie de la barra.
+$("#mToggle").onclick = (e) => {
+  e.stopPropagation();
+  const pop = $("#mPop"); pop.hidden = !pop.hidden;
+  // Arriba del pie de la barra, del lado de la vista: sirve con la barra entera y con la plegada.
+  const r = $("#mToggle").getBoundingClientRect();
+  pop.style.left = `${shell.side.folded ? r.right + 8 : r.left}px`; pop.style.bottom = `${shell.side.folded ? innerHeight - r.bottom : innerHeight - r.top + 6}px`;
+};
 document.addEventListener("pointerdown", (e) => { if (!$("#mPop").hidden && !e.target.closest?.("#mPop, #mToggle")) $("#mPop").hidden = true; });
 $("#q").oninput = (e) => { state.q = e.target.value; render(false); };
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.sel && !typing) select(""); });
-// Un click afuera del panel lo cierra, para ver lo que tapaba. Lo que abre otra sesión (tarjeta, fila, barra
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || typing) return;
+  if (shell.peek) { shell.peek = false; applyShell(); return; }
+  if (state.sel) select("");
+});
+// Un click afuera del panel lo cierra cuando tapa algo (celular, tablet, coordinadora ancha en laptop), para ver lo que tapaba. Lo que abre otra sesión (tarjeta, fila, barra
 // lateral) la abre en su lugar, y los diálogos y el tooltip no cuentan. El borrador del mensaje queda guardado.
 document.addEventListener("pointerdown", (e) => {
-  if (!state.sel || e.button !== 0) return;
+  if (!state.sel || e.button !== 0 || !shell.panel.dismissOnOutside) return; // empujando o fijo no tapa nada: no se cierra solo
   const t = e.target;
   if (!(t instanceof Element) || !t.isConnected) return;
-  if (t.closest("#drawer, dialog, .card, table.list tr, .sitem, .tip, .menu, .ctx")) return;
+  if (t.closest("#drawer, #pgrip, dialog, .card, table.list tr, .sitem, .tip, .menu, .ctx")) return;
   select("");
 });
+applyShell();
+addEventListener("resize", applyShell);
+// El evento resize puede llegar con un ancho intermedio (rotar el celular, emular un tamaño): el observador ve el final.
+new ResizeObserver(() => applyShell()).observe(document.documentElement);
 refresh(true);
 setInterval(refresh, 2000);
 </script>
