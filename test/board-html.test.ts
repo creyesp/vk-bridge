@@ -35,7 +35,12 @@ test("board.html: enlaza el manifiesto y los íconos para instalarse", () => {
 
 // UX etapa 1: lo roto, arreglado sin cambiar el diseño.
 const BOARD_HTML = () => readFileSync(new URL("../src/board.html", import.meta.url), "utf8");
-const CSS = () => /<style>([\s\S]*?)<\/style>/.exec(BOARD_HTML())![1].replace(/\/\*[\s\S]*?\*\//g, "");
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+const TOKENS_CSS = () => noComments(read("../src/web/tokens.css"));
+const BOARD_CSS = () => noComments(read("../src/web/board.css"));
+/** Todo el CSS del tablero, en el orden en que lo carga board.html. */
+const CSS = () => TOKENS_CSS() + "\n" + BOARD_CSS();
 /** Las reglas cuyo selector es exactamente `sel`, también las de adentro de media queries. */
 const rulesFor = (css: string, sel: string) => [...css.matchAll(/(?:^|[}\n])\s*([^{}@]+?)\s*\{([^{}]*)\}/g)].filter((m) => m[1].trim() === sel).map((m) => m[2]);
 const mediaBlocks = (css: string, q: RegExp) => { const out: string[] = []; for (const m of css.matchAll(/@media\s*([^{]+)\{/g)) { if (!q.test(m[1])) continue; let i = m.index! + m[0].length, depth = 1; const s = i; while (depth && i < css.length) { if (css[i] === "{") depth++; else if (css[i] === "}") depth--; i++; } out.push(css.slice(s, i - 1)); } return out; };
@@ -89,4 +94,22 @@ test("celular: los 16 px son solo en pantallas táctiles y hay safe-area a los c
   assert.ok(mediaBlocks(css, /max-width:\s*768px\)\s*and\s*\(pointer:\s*coarse/).some((b) => /font-size:\s*16px/.test(b)));
   assert.equal(mediaBlocks(css, /^\s*\(max-width:\s*768px\)\s*$/).length, 0);
   for (const side of ["left", "right", "bottom"]) assert.match(css, new RegExp(`env\\(safe-area-inset-${side}\\)`));
+});
+
+// UX etapa 2: el CSS vive aparte, en dos hojas.
+test("board.html: enlaza tokens.css y board.css, en ese orden, y no tiene CSS adentro", () => {
+  const html = BOARD_HTML(), head = html.slice(0, html.indexOf("</head>"));
+  const t = head.indexOf('<link rel="stylesheet" href="/web/tokens.css">'), b = head.indexOf('<link rel="stylesheet" href="/web/board.css">');
+  assert.ok(t > 0 && b > t, "faltan los <link> o están al revés");
+  assert.doesNotMatch(html, /<style[\s>]/);
+  assert.doesNotMatch(read("../src/web/roadmap-ui.js"), /createElement\("style"\)/, "el CSS del roadmap también va en board.css");
+});
+
+test("tokens.css: solo variables; board.css: solo componentes", () => {
+  const tokens = TOKENS_CSS();
+  for (const m of tokens.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const decl of m[2].split(";").map((d) => d.trim()).filter(Boolean)) assert.match(decl, /^(--[a-z0-9-]+|color-scheme)\s*:/, `tokens.css tiene algo que no es variable: ${decl}`);
+  }
+  const defs = [...BOARD_CSS().matchAll(/(?:^|[;{\s])(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(defs)].filter((d) => d !== "--pc"), [], "board.css define variables que van en tokens.css (salvo el color de proyecto)");
 });
