@@ -47,3 +47,64 @@ export function axisLabels(dates) {
   const last = dates.length - 1;
   return dates.map((d, i) => (i === 0 || i === last || (i % 7 === 0 && last - i >= 3) ? fmt(d) : ""));
 }
+
+/* ---------- Colores de Actividad (UX etapa 8) ----------
+   Ocho colores categóricos en orden fijo (--cat-1 … --cat-8 en tokens.css); lo que no entra va a «Otros», en gris.
+   El color sigue al proyecto, no a su puesto: quien ya tenía uno lo conserva cuando cambia el período o el filtro. */
+export const ACT_SLOTS = 8;
+/** La clave de «Otros» en segmentos y leyenda (no choca con un nombre de proyecto: los proyectos no empiezan con «_»). */
+export const OTHERS = "__others";
+
+/** Los proyectos con color propio: los de más horas del período; si son menos de `max`, completan los de más costo. */
+export function shownProjects(days, max = ACT_SLOTS) {
+  const out = projectTotals(days).map((x) => x.project).slice(0, max);
+  for (const { project } of projectTotals(days, "costByProject")) { if (out.length >= max) break; if (!out.includes(project)) out.push(project); }
+  return out;
+}
+
+/**
+ * El slot (1 a 8) de cada proyecto que se muestra. `prev` es lo asignado antes (se recuerda entre vistas):
+ * quien ya tenía un slot libre lo conserva; los nuevos toman el primero libre, en secuencia. Si dos traen
+ * el mismo, lo conserva el que va primero en `shown` (el de más horas).
+ */
+export function assignSlots(shown, prev = {}) {
+  const out = {}, used = new Set();
+  for (const p of shown) {
+    const s = prev[p];
+    if (Number.isInteger(s) && s >= 1 && s <= ACT_SLOTS && !used.has(s)) { out[p] = s; used.add(s); }
+  }
+  for (const p of shown) {
+    if (out[p]) continue;
+    let s = 1; while (used.has(s)) s++;
+    if (s > ACT_SLOTS) break;
+    out[p] = s; used.add(s);
+  }
+  return out;
+}
+
+/** Lo que se recuerda después de asignar: lo nuevo, más lo viejo cuyo slot nadie tomó (el dueño viejo de un slot reasignado se olvida). */
+export function rememberSlots(prev, slots) {
+  const taken = new Set(Object.values(slots));
+  return { ...Object.fromEntries(Object.entries(prev).filter(([p, s]) => !(p in slots) && !taken.has(s))), ...slots };
+}
+
+/**
+ * Barras apiladas con «Otros»: por día, un segmento por proyecto con color (en el orden de los colores, así la pila
+ * es la misma todos los días) y arriba «Otros» (slot 0) con la suma del resto. La leyenda va por total, de mayor a
+ * menor, con «Otros» al final y los proyectos que junta.
+ */
+export function foldOthers(days, slots, key = "byProject", totalKey = "activeMs") {
+  const order = Object.keys(slots).sort((a, b) => slots[a] - slots[b]);
+  const othersOf = (rec) => Object.entries(rec ?? {}).filter(([p, v]) => !slots[p] && v);
+  const out = days.map((d) => {
+    const segments = order.filter((p) => d[key]?.[p]).map((p) => ({ project: p, ms: d[key][p], slot: slots[p] }));
+    const rest = othersOf(d[key]);
+    if (rest.length) segments.push({ project: OTHERS, ms: rest.reduce((n, [, v]) => n + v, 0), slot: 0 });
+    return { date: d.date, total: d[totalKey] ?? 0, segments, others: rest.map(([project, ms]) => ({ project, ms })).sort((a, b) => b.ms - a.ms) };
+  });
+  const totals = projectTotals(days, key);
+  const legend = totals.filter((t) => slots[t.project]).map((t) => ({ ...t, slot: slots[t.project] }));
+  const members = totals.filter((t) => !slots[t.project]);
+  if (members.length) legend.push({ project: OTHERS, slot: 0, ms: members.reduce((n, t) => n + t.ms, 0), members });
+  return { max: Math.max(0, ...days.map((d) => d[totalKey] ?? 0)), days: out, legend };
+}

@@ -22,6 +22,12 @@
   --waiting: #6a3fc4; /* esperando a otros */
   --done: #17793f;    /* terminada */
   --error: #c42b2b;   /* falló */
+  /* Actividad: ocho colores categóricos en orden fijo y el gris de «Otros». Validados con el validador de dataviz
+     entre slots vecinos (CVD ΔE ≥ 10 en los dos modos). Con slots salteados en la pila quedan juntos pares sin validar
+     (naranja y amarillo, el 2 y el 4, no pasan todos-contra-todos); en claro cuatro quedan bajo 3:1; el gris es gris a
+     propósito. Por eso la identidad va también en la leyenda, el tooltip y la tabla. */
+  --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
+  --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #ec4647; --cat-other: #a1a1aa;
   /* Sombras y velo */
   --sh1: 0 1px 2px rgba(16,16,20,.05), 0 0 0 1px var(--line);  /* tarjetas y controles */
   --sh2: 0 16px 48px rgba(16,16,20,.16), 0 0 0 1px var(--line); /* menús, panel y diálogos */
@@ -41,6 +47,8 @@
   --r-lg: 12px;    /* paneles */
   --r-pill: 999px; /* píldoras, puntos y círculos */
   /* Medidas fijas */
+  --page-max: 1200px;       /* ancho máximo de las vistas secundarias (UX etapa 8) */
+  --page-max-wide: 1600px;  /* el mismo, en monitor (≥ 1920) */
   --tabbar: 49px;  /* la barra inferior del celular, sin la safe-area (Sistema: 49 pt) */
 }
 /* Modo oscuro: el del sistema, salvo que se elija otro con el botón del riel (data-theme en <html>).
@@ -51,6 +59,7 @@
     --line: #28282e; --line2: #36363e;
     --ink: #ededf0; --ink2: #a8a8b2; --ink3: #8c8c97;
     --working: #7da3ff; --decide: #ff9452; --waiting: #b9a0ff; --done: #5ccb8b; --error: #ff7b7b;
+    --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05; --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #eb6263; --cat-other: #5f5f6a;
     --sh1: 0 0 0 1px var(--line); --sh2: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px var(--line2); --scrim: rgba(0,0,0,.55);
   }
 }
@@ -60,6 +69,7 @@
   --line: #28282e; --line2: #36363e;
   --ink: #ededf0; --ink2: #a8a8b2; --ink3: #8c8c97;
   --working: #7da3ff; --decide: #ff9452; --waiting: #b9a0ff; --done: #5ccb8b; --error: #ff7b7b;
+  --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05; --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #eb6263; --cat-other: #5f5f6a;
   --sh1: 0 0 0 1px var(--line); --sh2: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px var(--line2); --scrim: rgba(0,0,0,.55);
 }
 :root[data-theme="light"] { color-scheme: light; }

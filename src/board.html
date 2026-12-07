@@ -101,8 +101,8 @@ import { navOpen, navPop, navBoot, pagerIndex, PAGER_LABELS, swipeStart, swipeOf
 import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
-import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
+import { fmtDuration, projectTotals, axisLabels, fmtTokens, fmtUsd, shownProjects, assignSlots, rememberSlots, foldOthers, OTHERS } from "/web/activity-view.js";
+import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, pickCoordinator, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
 import { resolveKey, moveCursor, keyLabels, helpGroups, paletteItems, paletteFilter } from "/web/keys.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
@@ -168,10 +168,6 @@ const STATE_NAME = { working: "Trabajando", decide: "Decidir", review: "Revisar"
 // Los íconos son constantes nuestras: nunca llevan texto de una sesión.
 const stateIcon = (st) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 14 14"); s.setAttribute("class", `sti sti-${st}`); s.setAttribute("role", "img"); s.setAttribute("aria-label", STATE_NAME[st] ?? st); s.innerHTML = STATE_ICON[st] ?? STATE_ICON.idea; return s; };
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
-const LABEL = { working: "Trabajando", yours: "Te toca", decide: "Decidir", review: "Revisar", waiting: "Esperando a otros", done: "Terminadas" };
-// «Te toca» se dibuja en dos columnas: Decidir (pide algo tuyo) y Revisar (terminó y no pide nada).
-const BOARD_COLS = [["working", "working"], ["decide", "yours", "action"], ["review", "yours", "replied"], ["waiting", "waiting"], ["done", "done"]];
-const inCol = (c, col, kind) => c.col === col && (!kind || yoursKind(c) === kind);
 
 const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", density: localStorage.getItem("vkb:density") === "compact" ? "compact" : "comfy", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "", cursor: "" };
 const drafts = new Map();
@@ -200,6 +196,12 @@ const rmCtx = { el, post, ago, ws: () => state.ws, active: () => state.view === 
   loaded: () => { if (state.sel) renderDrawer(true); },
   sessionTitle: (machine, sessionId) => { const c = everyCard().find((x) => x.machine === machine && x.sessionId === sessionId); return c ? cleanTitle(c.title) : null; } };
 const roadmap = mountRoadmap(rmCtx);
+// El roadmap elige de una lista con el menú del tablero (en el celular, una hoja), nunca con un <select> nativo.
+rmCtx.svg = svg;
+rmCtx.menu = (anchor, options, cur, onPick, label = "") => headerPop(`rmpick:${label}`, anchor, (m) => {
+  m.setAttribute("aria-label", label || "Elegir");
+  for (const [v, l] of options) { const it = mi(l, "", () => onPick(v), v === cur ? "on" : ""); it.setAttribute("aria-current", String(v === cur)); m.append(it); }
+});
 rmCtx.editor = makeEditor(roadmap, rmCtx);
 /** «Iniciativa» en el ⋯ del panel: las iniciativas del producto de su proyecto, como submenú (sin select nativo). */
 function roadmapPick(c) {
@@ -878,11 +880,14 @@ function renderSchedules() {
   loadSchedules();
   const list = sched.data?.schedules ?? [];
   const needs = scheduledAttention(boardCards());
-  const box = el("div", "sched");
+  const box = el("div", "page sched");
   if (!sched.data) { box.append(el("div", "empty", sched.loading ? "Buscando las tareas programadas…" : "No se pudieron traer las tareas programadas.")); return box; }
   const t = sched.open && list.find((x) => schedKey(x) === sched.open);
   if (!t) {
-    if (!list.length) box.append(el("div", "empty", "No hay tareas programadas en este workspace. Se crean desde la app de Claude (Tareas programadas) y aparecen acá solas."));
+    const on = list.filter((x) => x.enabled).length;
+    box.append(viewBar(el("span", "vlabel", list.length ? `${list.length} ${list.length === 1 ? "tarea" : "tareas"} · ${on} ${on === 1 ? "activa" : "activas"}` : "Sin tareas"),
+      el("span", "vnote", "Se crean desde la app de Claude (Tareas programadas) y aparecen acá solas.")));
+    if (!list.length) box.append(el("div", "empty", "No hay tareas programadas en este workspace."));
     const grid = el("div", "sgrid");
     for (const x of list) {
       const card = el("button", `scard${x.enabled ? "" : " off"}`);
@@ -899,10 +904,11 @@ function renderSchedules() {
     box.append(grid);
     return box;
   }
-  const back = el("button", "sback", "← Programadas"); back.onclick = () => { sched.open = null; render(false); };
+  const back = el("button", "btn ghost", "← Programadas"); back.type = "button"; back.onclick = () => { sched.open = null; render(false); };
+  box.append(viewBar(back));
   const head = el("div", "shead");
   const h2 = el("h2", null, t.name); h2.append(schedMoreBtn(t));
-  head.append(back, h2);
+  head.append(h2);
   if (t.description) head.append(el("p", "sd", t.description));
   const meta = el("div", "sm");
   meta.append(...schedState(t), el("span", null, ` · solo en ${t.machine}${t.profile && t.profile !== "Claude" ? ` (${t.profile})` : ""}`));
@@ -917,6 +923,7 @@ function renderSchedules() {
     const row = el("button", `hrow pc-${colorOf(c.project)}${sidOf(c) === state.sel ? " sel" : ""}`);
     const when = new Date(c.createdAt ?? c.updatedAt);
     row.append(el("span", "pdot"), el("span", "t", `${when.toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" })} ${hhmmOf(c.createdAt ?? c.updatedAt)} · ${cleanTitle(c.title)}`), el("span", `stpill ${st.cls}`, st.text));
+    row.dataset.sid = sidOf(c); row.classList.toggle("cur", sidOf(c) === state.cursor); // J/K la recorre como a una tarjeta
     row.onclick = () => select(sidOf(c));
     runs.append(row);
   }
@@ -926,6 +933,9 @@ function renderSchedules() {
 const hhmmOf = (iso) => new Date(iso).toLocaleTimeString("es-UY", { hour: "2-digit", minute: "2-digit" });
 function renderHistory(cards) {
   loadHistory();
+  const page = el("div", "page histv");
+  page.append(viewBar(daysSeg(hist.days, (n) => { hist.days = n; localStorage.setItem("vkb:histDays", String(n)); render(false); }),
+    el("span", "vnote", "El período es el de «Hecho». «Pendiente» es lo de ahora.")));
   const box = el("div", "hist");
   // Pendiente: lo que todavía pide algo, de lo más urgente a las ideas sin arrancar.
   const left = el("section");
@@ -941,6 +951,7 @@ function renderHistory(cards) {
       row.append(el("span", "pdot"), el("span", "t", isDraft ? draftTitle(x) : cleanTitle(x.title)));
       if (x.priority) row.append(prioEl(x.priority));
       row.append(el("span", "meta", `${x.project} · ${ago(x.updatedAt)}`));
+      if (!isDraft) { row.dataset.sid = sidOf(x); row.classList.toggle("cur", sidOf(x) === state.cursor); } // J/K la recorre como a una tarjeta
       row.onclick = () => (isDraft ? openNew({ draft: x }) : select(sidOf(x)));
       sec.append(row);
     }
@@ -948,10 +959,7 @@ function renderHistory(cards) {
   }
   // Hecho: lo que cada sesión dejó dicho al cerrar, las terminadas y las ideas que se mandaron.
   const right = el("section");
-  const hh = el("h2"); hh.append(el("span", null, "Hecho"));
-  const seg = el("div", "seg"); seg.style.marginLeft = "auto";
-  for (const n of [7, 30, 90]) { const b = el("button", n === hist.days ? "on" : "", `${n} días`); b.onclick = () => { hist.days = n; localStorage.setItem("vkb:histDays", String(n)); render(false); }; seg.append(b); }
-  hh.append(seg); right.append(hh);
+  const hh = el("h2"); hh.append(el("span", null, "Hecho"), el("span", "n", `${hist.days} días`)); right.append(hh);
   const d = hist.data;
   if (!d) right.append(el("div", "empty", hist.loading ? "Armando el historial…" : "No se pudo traer el historial."));
   else if (!d.days.length) right.append(el("div", "empty", "Sin cierres en el período. Aparecen cuando una sesión de la app termina una tarea, cuando marcás una terminada o cuando mandás un borrador."));
@@ -975,7 +983,8 @@ function renderHistory(cards) {
     right.append(sec);
   }
   box.append(left, right);
-  return box;
+  page.append(box);
+  return page;
 }
 let tipEl = null;
 function showTip(e, rows, title) {
@@ -985,7 +994,7 @@ function showTip(e, rows, title) {
   tipEl.style.left = `${x}px`; tipEl.style.top = `${y}px`; tipEl.style.display = "block";
 }
 const hideTip = () => { if (tipEl) tipEl.style.display = "none"; };
-const tipRow = (label, value, color) => { const r = el("div", "r"); const a = el("span"); if (color) a.append(el("span", `sw pc-${color}`)); a.append(el("span", null, label)); r.append(a, el("span", null, value)); return r; };
+const tipRow = (label, value, slot) => { const r = el("div", "r"); const a = el("span"); if (slot != null) a.append(el("span", `sw ct-${slot}`)); a.append(el("span", null, label)); r.append(a, el("span", null, value)); return r; };
 const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" });
 /** Escala con un máximo «redondo» y dos líneas guía. */
 function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v); }
@@ -994,7 +1003,7 @@ function plotEl(days, height, max, segsOf, tipOf, fmtTick) {
   for (const f of [0.5, 1]) { const g = el("div", "grid"); g.style.bottom = `${f * 100}%`; g.append(el("span", null, fmtTick(max * f))); plot.append(g); }
   for (const d of days) {
     const col = el("div", "daycol");
-    for (const sg of segsOf(d)) { const b = el("div", `seg-b${sg.color ? ` pc-${sg.color}` : ""}`); b.style.height = `${(sg.v / max) * 100}%`; col.append(b); }
+    for (const sg of segsOf(d)) { const b = el("div", `seg-b${sg.color != null ? ` ct-${sg.color}` : ""}`); b.style.height = `${(sg.v / max) * 100}%`; col.append(b); }
     col.onmousemove = (e) => showTip(e, tipOf(d), longDate(d.date)); col.onmouseleave = hideTip;
     plot.append(col);
   }
@@ -1019,15 +1028,43 @@ function modelTable(d) {
   if (d.totals.unpricedTokens) c.append(el("div", "sub", `${fmtTokens(d.totals.unpricedTokens)} tokens de modelos sin precio conocido no suman al costo.`));
   return c;
 }
+/** Los slots de color de Actividad que ya tenía cada proyecto (por workspace): así un filtro o el período no los repinta. */
+function actSlots(shown) {
+  const k = `vkb:actSlots:${state.ws}`;
+  let prev = {}; try { prev = JSON.parse(localStorage.getItem(k) || "{}"); } catch { /* roto: arranca de cero */ }
+  const slots = assignSlots(shown, prev);
+  localStorage.setItem(k, JSON.stringify(rememberSlots(prev, slots)));
+  return slots;
+}
+/** La fila de controles de una vista secundaria (período, tabla, acciones): misma altura y separación en todas. */
+function viewBar(...kids) { const b = el("div", "vbar"); b.append(...kids.filter(Boolean)); return b; }
+function daysSeg(cur, onPick) {
+  const seg = el("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Período");
+  for (const n of [7, 30, 90]) { const b = el("button", n === cur ? "on" : "", `${n} días`); b.type = "button"; b.setAttribute("aria-pressed", String(n === cur)); b.onclick = () => onPick(n); seg.append(b); }
+  return seg;
+}
+const actName = (p, n) => (p === OTHERS ? `Otros (${n})` : p);
+/** La leyenda de un gráfico de Actividad: cuadradito, nombre y valor. «Otros» dice qué proyectos junta. */
+function actLegend(f, fmt, empty) {
+  const lg = el("div", "legend");
+  for (const x of f.legend) {
+    const it = el("span", `it ct-${x.slot}`);
+    it.append(el("span", "sw"), el("span", null, actName(x.project, x.members?.length)), el("b", null, fmt(x.ms)));
+    if (x.members) it.title = x.members.map((m) => `${m.project}: ${fmt(m.ms)}`).join("\n");
+    lg.append(it);
+  }
+  if (!f.legend.length) lg.append(el("span", null, empty));
+  return lg;
+}
+function actTip(x, fmt) {
+  return x.segments.map((s) => tipRow(s.project === OTHERS ? `Otros (${x.others.length})` : s.project, fmt(s.ms), s.slot));
+}
 function renderActivity() {
   loadActivity();
-  const box = el("div", "act");
-  const bar = el("div", "act-bar");
-  const seg = el("div", "seg");
-  for (const n of [7, 30, 90]) { const b = el("button", n === act.days ? "on" : "", `${n} días`); b.onclick = () => { act.days = n; localStorage.setItem("vkb:actDays", String(n)); render(false); }; seg.append(b); }
-  const tbl = el("button", "btn ghost", act.table ? "Ver gráficos" : "Ver tabla"); tbl.onclick = () => { act.table = !act.table; render(false); };
-  bar.append(seg, tbl, el("span", "note", "Horas activas: tiempo del agente trabajando, sin las esperas de más de 10 min."));
-  box.append(bar);
+  const box = el("div", "page act");
+  const tbl = el("button", "btn ghost", act.table ? "Ver gráficos" : "Ver tabla"); tbl.type = "button"; tbl.onclick = () => { act.table = !act.table; render(false); };
+  box.append(viewBar(daysSeg(act.days, (n) => { act.days = n; localStorage.setItem("vkb:actDays", String(n)); render(false); }), tbl,
+    el("span", "vnote", "Horas activas: tiempo del agente trabajando, sin las esperas de más de 10 min.")));
   const d = act.data;
   if (!d) { box.append(el("div", "empty", act.loading ? "Calculando…" : "No se pudo traer la actividad.")); return box; }
   const tiles = el("div", "tiles");
@@ -1043,33 +1080,35 @@ function renderActivity() {
     for (const h of ["Día", "Arrancadas", "Trabajadas", "Terminadas", "Horas activas", "Tokens", "Costo estimado"]) hr.append(el("th", null, h));
     t.append(hr);
     for (const x of [...d.days].reverse()) { const tr = el("tr"); tr.append(el("td", null, longDate(x.date)), el("td", null, String(x.started)), el("td", null, String(x.worked)), el("td", null, String(x.finished)), el("td", null, fmtDuration(x.activeMs)), el("td", null, fmtTokens(x.tokens ?? 0)), el("td", null, fmtUsd(x.cost ?? 0))); t.append(tr); }
-    const c = el("div", "chart"); c.append(t); box.append(c, modelTable(d)); return box;
+    // Por proyecto, todos y por nombre: la identidad sin depender del color (y lo que «Otros» junta en el gráfico).
+    const cost = new Map(projectTotals(d.days, "costByProject").map((x) => [x.project, x.ms]));
+    const pt = el("table", "act-table"); const ph = el("tr");
+    for (const h of ["Proyecto", "Horas activas", "Costo estimado"]) ph.append(el("th", null, h));
+    pt.append(ph);
+    const hours = projectTotals(d.days);
+    for (const x of [...hours, ...[...cost.keys()].filter((p) => !hours.some((h) => h.project === p)).map((project) => ({ project, ms: 0 }))]) {
+      const tr = el("tr"); tr.append(el("td", null, x.project), el("td", null, fmtDuration(x.ms)), el("td", null, fmtUsd(cost.get(x.project) ?? 0))); pt.append(tr);
+    }
+    const c = el("div", "chart"); c.append(el("h3", null, "Por día"), t);
+    const c2 = el("div", "chart"); c2.append(el("h3", null, "Por proyecto"), pt);
+    box.append(c, c2, modelTable(d)); return box;
   }
-  const st = stacks(d.days), totals = projectTotals(d.days), max = niceMax(st.max / 3600e3) * 3600e3; // horas redondas
-  const colorOf = (p) => d.colors?.[p] ?? "slate";
-  const hours = el("div", "chart");
-  hours.append(el("h3", null, "Horas activas por día"), el("div", "sub", "Por proyecto, con su color."));
-  hours.append(plotEl(st.days.map((x) => ({ ...x, date: x.date })), 180, max,
-    (x) => x.segments.map((s) => ({ v: s.ms, color: colorOf(s.project) })),
-    (x) => [...x.segments.map((s) => tipRow(s.project, fmtDuration(s.ms), colorOf(s.project))), tipRow("Total", fmtDuration(x.total))],
-    (v) => `${Math.round((v / 3600e3) * 10) / 10} h`));
-  const lg = el("div", "legend");
-  for (const p of totals) { const it = el("span", `it pc-${colorOf(p.project)}`); it.append(el("span", "sw"), el("span", null, p.project), el("b", null, fmtDuration(p.ms))); lg.append(it); }
-  if (!totals.length) lg.append(el("span", null, "Sin horas activas en el período."));
-  hours.append(lg);
-  box.append(hours);
-  // Costo estimado por día, por proyecto: precio de lista de la API para los tokens que usó cada sesión.
-  const cs = stacks(d.days, "costByProject", "cost"), cmax = niceMax(cs.max);
+  // Ocho colores en orden fijo, uno por proyecto (los de más horas); el resto va junto en «Otros». Una sola asignación para los dos gráficos.
+  const slots = actSlots(shownProjects(d.days));
+  const fh = foldOthers(d.days, slots), max = niceMax(fh.max / 3600e3) * 3600e3; // horas redondas
+  const hoursC = el("div", "chart");
+  hoursC.append(el("h3", null, "Horas activas por día"), el("div", "sub", "Por proyecto: los ocho con más horas tienen su color y el resto va en «Otros». En «Ver tabla», todos por nombre."));
+  hoursC.append(plotEl(fh.days, 180, max, (x) => x.segments.map((s) => ({ v: s.ms, color: s.slot })),
+    (x) => [...actTip(x, fmtDuration), tipRow("Total", fmtDuration(x.total))], (v) => `${Math.round((v / 3600e3) * 10) / 10} h`));
+  hoursC.append(actLegend(fh, fmtDuration, "Sin horas activas en el período."));
+  box.append(hoursC);
+  // Costo estimado por día, por proyecto: precio de lista de la API para los tokens que usó cada sesión. Mismos colores que las horas.
+  const fc = foldOthers(d.days, slots, "costByProject", "cost"), cmax = niceMax(fc.max);
   const cost = el("div", "chart");
   cost.append(el("h3", null, "Costo estimado por día"), el("div", "sub", "A precio de lista de la API de Anthropic, por proyecto, con la caché a su precio. Con la suscripción no se paga esto: es lo que costaría el mismo uso por la API."));
-  cost.append(plotEl(cs.days, 160, cmax,
-    (x) => x.segments.map((s) => ({ v: s.ms, color: colorOf(s.project) })),
-    (x) => [...x.segments.map((s) => tipRow(s.project, fmtUsd(s.ms), colorOf(s.project))), tipRow("Total", fmtUsd(x.total)), tipRow("Tokens", fmtTokens(d.days.find((y) => y.date === x.date)?.tokens ?? 0))],
-    (v) => fmtUsd(v)));
-  const clg = el("div", "legend");
-  for (const p of projectTotals(d.days, "costByProject")) { const it = el("span", `it pc-${colorOf(p.project)}`); it.append(el("span", "sw"), el("span", null, p.project), el("b", null, fmtUsd(p.ms))); clg.append(it); }
-  if (!cs.max) clg.append(el("span", null, "Sin tokens registrados en el período."));
-  cost.append(clg);
+  cost.append(plotEl(fc.days, 160, cmax, (x) => x.segments.map((s) => ({ v: s.ms, color: s.slot })),
+    (x) => [...actTip(x, fmtUsd), tipRow("Total", fmtUsd(x.total)), tipRow("Tokens", fmtTokens(d.days.find((y) => y.date === x.date)?.tokens ?? 0))], (v) => fmtUsd(v)));
+  cost.append(actLegend(fc, fmtUsd, "Sin tokens registrados en el período."));
   box.append(cost, modelTable(d));
   const mult = el("div", "multiples");
   for (const [k, title, sub] of [["started", "Arrancadas", "sesiones nuevas"], ["worked", "Trabajadas", "sesiones con actividad ese día"], ["finished", "Terminadas", "marcadas «Terminada por mí»"]]) {
@@ -1295,49 +1334,49 @@ function draftCard(d) {
   return card;
 }
 let coordNav = null, coordNavNext = null;
+/** El menú para elegir otra coordinadora (en el celular, una hoja): cada una con cuántas hijas tiene. */
+function openCoordPick(anchor, groups, cur, go) {
+  headerPop("cpick", anchor, (m) => {
+    m.setAttribute("aria-label", "Elegir coordinadora");
+    for (const g of groups) {
+      const sid = sidOf(g.coord);
+      const it = mi(cleanTitle(g.coord.title), "", () => go(sid), sid === cur ? "on" : "");
+      it.setAttribute("aria-current", String(sid === cur));
+      it.append(el("span", "k", g.total ? `${g.total} ${g.total === 1 ? "hija" : "hijas"}` : "sin hijas"));
+      m.append(it);
+    }
+  });
+}
 function renderCoordinators(cards) {
   const shown = new Set(cards.map(sidOf));
   const groups = coordinatorGroups(allCards(), state.sort).filter((g) => shown.has(sidOf(g.coord)));
-  const box = el("div", "cgroups");
-  if (!groups.length) { box.append(el("div", "empty", "No hay coordinadoras con estos filtros. Marcá una sesión como coordinadora desde su panel con «Es coordinadora».")); return box; }
-  // Carrusel: una coordinadora por vez, con flechas (o ← →) y un chip por cada una para saltar.
-  let i = groups.findIndex((g) => sidOf(g.coord) === state.coordSel);
-  if (i < 0) i = 0;
-  state.coordSel = sidOf(groups[i].coord);
-  const go = (j) => { state.coordSel = sidOf(groups[(j + groups.length) % groups.length].coord); localStorage.setItem("vkb:coordSel", state.coordSel); render(false); };
-  coordNav = groups.length > 1 ? go.bind(null, i - 1) : null; coordNavNext = groups.length > 1 ? go.bind(null, i + 1) : null;
-  const car = el("div", "carousel");
-  const prev = el("button", "nav", "‹"); prev.title = "Anterior (←)"; prev.disabled = groups.length < 2; prev.onclick = () => go(i - 1);
-  const next = el("button", "nav", "›"); next.title = "Siguiente (→)"; next.disabled = groups.length < 2; next.onclick = () => go(i + 1);
-  // Una fila con la tarjeta de cada coordinadora: un click la elige (y su ⋯ o un segundo click abre el panel).
-  const chips = el("div", "ccards");
-  groups.forEach((g, j) => {
-    const card = cardEl(g.coord);
-    card.classList.toggle("cpick", j === i);
-    card.onclick = () => (j === i ? select(sidOf(g.coord)) : go(j));
-    card.title = j === i ? "Abrir la coordinadora" : "Ver esta coordinadora";
-    chips.append(card);
-  });
-  car.append(prev, chips, el("span", "pos", `${i + 1} de ${groups.length}`), next);
-  box.append(car);
-  setTimeout(() => chips.querySelector(".cpick")?.scrollIntoView({ block: "nearest", inline: "nearest" }), 0);
-  for (const g of [groups[i]]) {
-    const row = el("section", "cgroup");
-    const lead = el("div", "lead"); lead.append(el("div", "sub", g.total ? `${cleanTitle(g.coord.title)} · ${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : `${cleanTitle(g.coord.title)} · todavía no lanzó sesiones.`));
-    const kc = el("div", "kcols");
-    const dcol = el("div", "kcol"); const dh = el("h4"); const kds = draftsOf(visibleDrafts(wsDrafts(), {}, ""), g.coord);
-    dh.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(kds.length)));
-    const nb = el("button", "btn ghost newdraft", "+ Idea"); nb.onclick = () => openNew({ parent: { machine: g.coord.machine, sessionId: g.coord.sessionId }, machine: g.coord.machine, cwd: g.coord.cwd });
-    dcol.append(dh, nb, ...kds.map(draftCard));
-    kc.append(dcol);
-    for (const [key, ck, kind] of BOARD_COLS) {
-      const list = g.byCol[ck].filter((c) => inCol(c, ck, kind));
-      const col = el("div", "kcol"); const h = el("h4"); h.append(svg(ck), el("span", null, LABEL[key]), el("span", "n", String(list.length)));
-      col.append(h, ...(list.length ? list.map(cardEl) : [el("div", "none", "—")]));
-      kc.append(col);
-    }
-    row.append(lead, kc); box.append(row);
+  const box = el("div", "page coview");
+  const pick = pickCoordinator(groups.map((g) => sidOf(g.coord)), state.coordSel);
+  if (!pick) {
+    coordNav = coordNavNext = null;
+    box.append(viewBar(el("span", "vlabel", "Sin coordinadoras")), el("div", "empty", "No hay coordinadoras con estos filtros. Marcá una sesión como coordinadora desde su panel con «Es coordinadora»."));
+    return box;
   }
+  // La elegida arriba y sus hijas (contando nietas) como un tablero de siempre. Se cambia con el menú, con ‹ › o con ← →.
+  state.coordSel = pick.sel;
+  const go = (sid) => { state.coordSel = sid; localStorage.setItem("vkb:coordSel", sid); render(false); };
+  coordNav = pick.prev ? () => go(pick.prev) : null; coordNavNext = pick.next ? () => go(pick.next) : null;
+  const g = groups[pick.i];
+  const pk = el("button", "btn ghost cpickbtn"); pk.type = "button"; pk.setAttribute("aria-haspopup", "true"); pk.title = "Elegir otra coordinadora";
+  pk.append(svg("vcoord"), el("span", "lbl", `Coordinadora ${pick.i + 1} de ${groups.length}`), svg("chev"));
+  pk.onclick = (e) => { e.stopPropagation(); openCoordPick(pk, groups, pick.sel, go); };
+  const nav = (dir, to) => { const b = el("button", `ib cnav ${dir}`); b.type = "button"; b.append(svg(dir === "prev" ? "back" : "caret")); b.disabled = !to; b.title = dir === "prev" ? "Anterior (←)" : "Siguiente (→)"; b.setAttribute("aria-label", b.title); b.onclick = () => to && go(to); return b; };
+  const idea = el("button", "btn ghost", "+ Idea"); idea.type = "button"; idea.title = "Anotar una idea para esta coordinadora";
+  idea.onclick = () => openNew({ parent: { machine: g.coord.machine, sessionId: g.coord.sessionId }, machine: g.coord.machine, cwd: g.coord.cwd });
+  box.append(viewBar(pk, nav("prev", pick.prev), nav("next", pick.next), el("span", "vgrow"), idea));
+  const head = el("div", "cohead");
+  const card = cardEl(g.coord); card.title = "Abrir la coordinadora";
+  head.append(card, el("p", "cosub", g.total ? `${g.total} ${g.total === 1 ? "sesión hija" : "sesiones hijas"}, contando nietas.` : "Todavía no lanzó sesiones."));
+  const kds = draftsOf(visibleDrafts(wsDrafts(), {}, ""), g.coord);
+  if (kds.length) { const ideas = el("div", "coideas"); ideas.append(el("span", "vlabel", `Ideas ${kds.length}`), ...kds.map(draftCard)); head.append(ideas); }
+  box.append(head);
+  const kids = descendants(g.coord).map((x) => x.card);
+  box.append(kids.length ? renderBoard(kids) : el("div", "empty", "Las sesiones que lance esta coordinadora aparecen acá, en sus columnas."));
   return box;
 }
 function cardEl(c) {
@@ -2216,17 +2255,18 @@ for (const b of $("#tabbar").querySelectorAll("[data-tab]")) {
 
 /** Ideas: los borradores del workspace, con los filtros del tablero, para arrancarlos cuando estén listos. */
 function renderIdeas() {
-  const box = el("div", "ideas");
+  const box = el("div", "page ideas");
   const ds = draftsNow();
-  const nb = el("button", "btn", "+ Anotar una idea");
+  const nb = el("button", "btn", "+ Anotar una idea"); nb.type = "button";
   nb.onclick = () => openNew({ asDraft: true, ...(onlyValue(state.f, "project") ? newSessionDefaults(allCards(), onlyValue(state.f, "project")) : {}) });
-  const head = el("div", "ideas-head"); head.append(el("p", "note", "Lo que querés hacer, sin arrancar todavía la sesión."), nb);
   const grid = el("div", "ideas-grid"); grid.append(...ds.map(draftCard));
-  box.append(head, ds.length ? grid : el("div", "empty", "No hay ideas anotadas."));
+  box.append(viewBar(el("span", "vnote", "Lo que querés hacer, sin arrancar todavía la sesión."), el("span", "vgrow"), nb), ds.length ? grid : el("div", "empty", "No hay ideas anotadas."));
   return box;
 }
 
 /* ---------- Ciclo ---------- */
+/** El tablero de la vista: ella misma, o el que trae debajo de su cabecera. */
+const boardOf = (v) => (v.classList?.contains("board") ? v : v.querySelector?.(":scope > .board") ?? null);
 function render(force) {
   if (!data) return;
   renderNav();
@@ -2244,12 +2284,14 @@ function render(force) {
   if (state.view === "roadmap" && holdRedraw({ force, editing: !!roadmap.ui.edit, dragging: document.body.classList.contains("rm-dragging"), focusInForm: !!document.activeElement?.closest?.(".rm-form") })) { renderDrawer(true); return; }
   const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : state.view === "ideas" ? renderIdeas() : renderBoard(cards);
   const scrollSnap = boardScroll($("#content .board")); // el redibujo crea columnas nuevas: sin esto vuelven al principio
-  const isBoard = view.classList?.contains("board") ?? false;
-  const tabs = isBoard && shell.mode === "phone" ? pagerTabs(view) : null; // el paginador del celular, con sus pestañas arriba
+  // La vista es un tablero, o trae uno adentro debajo de su cabecera (Coordinadoras): en los dos casos ocupa el alto y pagina en el celular.
+  const board = boardOf(view), isBoard = !!board;
+  const tabs = isBoard && shell.mode === "phone" ? pagerTabs(board) : null; // el paginador del celular, con sus pestañas arriba
+  if (tabs && board !== view) board.before(tabs);
   $("#content").replaceChildren(...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
-    ...(tabs ? [tabs] : []), view);
+    ...(tabs && board === view ? [tabs] : []), view);
   $("#content").classList.toggle("boardview", isBoard);
-  if (isBoard) restoreBoardScroll(view, scrollSnap);
+  if (isBoard) restoreBoardScroll(board, scrollSnap);
   tabs?.sync();
   const menuInPanel = !!ctxEl?.anchor && $("#drawer").contains(ctxEl.anchor);
   if (force || (!typing && !menuInPanel)) renderDrawer(); else updateDock(conv);

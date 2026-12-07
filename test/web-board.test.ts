@@ -356,3 +356,11 @@ test("boardScroll: Decidir y Revisar comparten data-key y se distinguen por data
   restoreBoardScroll({ scrollLeft: 0, querySelectorAll: () => [mk("yours", "action", a), mk("yours", "review", r)] }, snap);
   assert.deepEqual([a.scrollTop, r.scrollTop], [40, 90]);
 });
+
+test("pickCoordinator: la elegida si está a la vista (si no, la primera), con la anterior y la siguiente en ronda", async () => {
+  const { pickCoordinator } = await import("../src/web/board.js");
+  assert.deepEqual(pickCoordinator(["a", "b", "c"], "b"), { i: 1, sel: "b", prev: "a", next: "c" });
+  assert.deepEqual(pickCoordinator(["a", "b", "c"], "zz"), { i: 0, sel: "a", prev: "c", next: "b" });
+  assert.deepEqual(pickCoordinator(["a"], "a"), { i: 0, sel: "a", prev: null, next: null });
+  assert.equal(pickCoordinator([], "a"), null);
+});

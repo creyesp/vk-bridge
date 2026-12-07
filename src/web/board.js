@@ -454,3 +454,13 @@ export function listGroups(cards, by) {
     .map((column) => ({ id: column.id, label: column.label, items: sortCards(cards.filter((c) => inBoardColumn(c, column)), by) }))
     .filter((g) => g.items.length);
 }
+
+/**
+ * Vista Coordinadoras (UX etapa 8): cuál se muestra (la elegida si sigue a la vista; si no, la primera)
+ * y a cuáles llevan «anterior» y «siguiente» (en ronda; con una sola, a ninguna).
+ */
+export function pickCoordinator(ids, sel) {
+  if (!ids.length) return null;
+  const i = Math.max(0, ids.indexOf(sel)), n = ids.length;
+  return { i, sel: ids[i], prev: n > 1 ? ids[(i - 1 + n) % n] : null, next: n > 1 ? ids[(i + 1) % n] : null };
+}

@@ -43,7 +43,7 @@ export function mountRoadmap(ctx) {
 
   function render() {
     load();
-    const box = el("div", "rm");
+    const box = el("div", "page rm");
     if (ui.err) box.append(el("div", "rm-err", ui.err));
     if (!ui.data) { box.append(el("div", "rm-empty", loader.state.failed && !loader.state.loading ? "No se pudo traer el roadmap." : "Buscando el roadmap…")); return box; }
     const D = ui.data, products = D.products.filter((p) => !p.archived);
@@ -168,7 +168,7 @@ export function mountRoadmap(ctx) {
     const zm = el("div", "rm-zm");
     for (const [l, v] of ZOOM) zm.append(btn(l, Math.abs(PX - v) < 0.01 ? "on" : "", () => zoom(v, null)));
     zm.append(btn("Hoy", "", () => { const gw = document.querySelector(".rm-gw"); gw?.scrollTo({ left: X(view.today) - gw.clientWidth / 2, behavior: "smooth" }); }));
-    head.append(zm, h("span", null, "Por objetivo · zoom con ⌘ + rueda ", ctx.editor?.milestoneCreate?.(view, null) ?? ""));
+    head.append(zm, h("span", null, el("span", "rm-hint", "Por objetivo · zoom con ⌘ + rueda "), ctx.editor?.milestoneCreate?.(view, null) ?? ""));
     labs.append(head);
     // Meses, semanas, hitos y hoy.
     for (let d = START; d < END; d = addDays(d.slice(0, 7) + "-28", 7).slice(0, 7) + "-01") {
