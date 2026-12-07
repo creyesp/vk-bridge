@@ -525,3 +525,51 @@ test("etapa 7: la elegida con J/K se marca en la tarjeta y en la fila", () => {
   assert.ok(rulesFor(css, "body.kbdnav .card.cur").length, "falta el estilo de la tarjeta elegida");
   assert.ok(rulesFor(css, "body.kbdnav .lrow.cur").length, "falta el estilo de la fila elegida");
 });
+
+// UX etapa 8: las vistas secundarias con el mismo sistema.
+const SECONDARY = ["renderActivity", "renderHistory", "renderSchedules", "renderCoordinators", "renderIdeas"];
+test("etapa 8: las vistas secundarias van en .page (un solo ancho máximo, centrado) y con la misma barra de vista", () => {
+  const html = BOARD_HTML(), css = CSS();
+  for (const f of SECONDARY) assert.match(fnBody(html, f), /"page[ "]/, `${f} sin .page`);
+  assert.match(read("../src/web/roadmap-ui.js"), /el\("div", "page rm"\)/, "el roadmap sin .page");
+  const page = rulesFor(css, ".page").join(";");
+  assert.match(page, /max-width:\s*var\(--page-max\)/);
+  assert.match(page, /margin-inline:\s*auto/);
+  // Ninguna vista trae su propio ancho máximo: lo decide .page.
+  for (const sel of [".act", ".hist", ".sched", ".ideas", ".rm", ".home"]) assert.doesNotMatch(rulesFor(css, sel).join(";"), /max-width/, `${sel} con max-width propio`);
+  // La fila de controles de la vista (período, tabla, ideas) es la misma en todas.
+  for (const f of ["renderActivity", "renderHistory", "renderSchedules", "renderCoordinators", "renderIdeas"]) assert.match(fnBody(html, f), /viewBar\(/, `${f} sin viewBar`);
+  assert.doesNotMatch(fnBody(html, "renderHistory"), /\.style\./, "estilos en línea en el historial");
+});
+
+test("etapa 8: Actividad pinta con ocho colores categóricos y «Otros», no con el color del proyecto", () => {
+  const html = BOARD_HTML(), act = fnBody(html, "renderActivity"), css = CSS();
+  assert.match(act, /foldOthers\(/);
+  assert.match(act, /assignSlots\(/);
+  assert.doesNotMatch(act, /d\.colors|pc-\$\{/, "Actividad sigue usando el color del proyecto");
+  for (let i = 1; i <= 8; i++) assert.match(rulesFor(css, `.ct-${i}`).join(";"), new RegExp(`--pc:\\s*var\\(--cat-${i}\\)`));
+  assert.match(rulesFor(css, ".ct-0").join(";"), /--pc:\s*var\(--cat-other\)/);
+  // La identidad no depende solo del color: leyenda con nombre y valor, y la tabla por proyecto.
+  assert.match(act, /"legend"/);
+  assert.match(act, /Por proyecto/);
+});
+
+test("etapa 8: Coordinadoras es la elegida arriba y sus hijas en el tablero de siempre, sin carrusel", () => {
+  const html = BOARD_HTML(), co = fnBody(html, "renderCoordinators");
+  assert.match(co, /renderBoard\(/);
+  assert.doesNotMatch(co, /carousel|ccards|kcols/);
+  assert.doesNotMatch(CSS(), /\.carousel|\.kcols/);
+  // render() trata como tablero también a una vista que trae el tablero adentro (cabecera + tablero).
+  assert.match(fnBody(html, "render"), /boardOf\(view\)/);
+});
+
+test("etapa 8: J/K recorre también las filas del historial y de las ejecuciones", () => {
+  const html = BOARD_HTML();
+  assert.match(fnBody(html, "renderHistory"), /dataset\.sid/);
+  assert.match(fnBody(html, "renderSchedules"), /dataset\.sid/);
+  assert.match(CSS(), /\.hrow\.cur/);
+});
+
+test("etapa 8: el roadmap no usa <select> nativo", () => {
+  for (const f of ["roadmap-edit.js", "roadmap-ui.js"]) assert.doesNotMatch(read(`../src/web/${f}`), /el\("select"\)/, f);
+});
