@@ -367,3 +367,15 @@ test("actividad: una tabla ancha se desplaza adentro de su tarjeta, no la vista 
   assert.match(chart, /overflow-x:\s*auto/);
   assert.match(chart, /min-width:\s*0/);
 });
+
+test("etapa 4: la coordinadora recibe el total de hijas, el botón abierto se apaga al cerrar y el punto de sin leer no se recorta", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(fnBody(html, "kidsOf"), /total:\s*ds\.length/);
+  assert.match(fnBody(html, "cardEl"), /kidsOf\(c\)/);
+  assert.match(fnBody(html, "renderList"), /kidsOf\(c\)/);
+  assert.match(fnBody(html, "closeCtx"), /anchor\?\.classList\?\.remove\("open"\)/);
+  assert.match(html, /el\("span", "udot"\)/);
+  assert.doesNotMatch(css, /\.ct\.u::after|\.lt\.u::after/);
+  // Esc cierra el popover desde cualquier foco, antes de mirar si hay un formulario.
+  assert.match(html, /if \(e\.key === "Escape"\) \{[^\n]*closeCtx\(\);[^\n]*\n\s*if \(ctxEl\.querySelector\("form"\)\) return;/);
+});

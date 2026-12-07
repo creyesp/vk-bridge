@@ -612,8 +612,7 @@ function openFilter(anchor) {
     input.oninput = () => { hl = 0; draw(); };
     input.onkeydown = (e) => {
       const n = rows().length;
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeCtx(); anchor.focus(); }
-      else if (e.key === "ArrowDown" && n) { e.preventDefault(); hl = (hl + 1) % n; paint(); rows()[hl].scrollIntoView({ block: "nearest" }); }
+      if (e.key === "ArrowDown" && n) { e.preventDefault(); hl = (hl + 1) % n; paint(); rows()[hl].scrollIntoView({ block: "nearest" }); }
       else if (e.key === "ArrowUp" && n) { e.preventDefault(); hl = (hl - 1 + n) % n; paint(); rows()[hl].scrollIntoView({ block: "nearest" }); }
       else if (e.key === "Enter" && n) { e.preventDefault(); rows()[hl].click(); }
     };
@@ -1041,7 +1040,12 @@ function renderActivity() {
 
 /* ---------- Menú «⋯» de la sesión ---------- */
 let ctxEl = null, ctxFor = "";
-function closeCtx() { ctxEl?.remove(); ctxEl = null; ctxFor = ""; document.querySelectorAll(".more.open").forEach((x) => x.classList.remove("open")); }
+function closeCtx() {
+  // Un formulario del menú pone typing: si se cierra sin blur (el nodo se va), el refresco quedaría trabado.
+  if (ctxEl?.querySelector("input, textarea")) typing = false;
+  ctxEl?.anchor?.classList?.remove("open"); ctxEl?.remove(); ctxEl = null; ctxFor = "";
+  document.querySelectorAll(".more.open, .tbtn.open").forEach((x) => x.classList.remove("open"));
+}
 function moreBtn(c) {
   const b = el("span", `more${ctxFor === sidOf(c) ? " open" : ""}`, "⋯"); b.setAttribute("role", "button"); b.title = "Más opciones";
   b.onclick = (e) => { e.stopPropagation(); e.preventDefault(); if (ctxFor === sidOf(c)) return closeCtx(); openCtx(c, b); };
@@ -1152,8 +1156,10 @@ function menuForm(c, kind, anchorArg) {
 }
 document.addEventListener("pointerdown", (e) => { if (ctxEl && !ctxEl.contains(e.target) && !e.target.closest?.(".more, .tbtn")) closeCtx(); }, true);
 document.addEventListener("keydown", (e) => {
-  if (!ctxEl || e.metaKey || e.ctrlKey || e.altKey || ctxEl.querySelector("form")) return;
-  if (e.key === "Escape") { e.stopPropagation(); closeCtx(); return; }
+  if (!ctxEl || e.metaKey || e.ctrlKey || e.altKey) return;
+  // Esc cierra el menú o el popover abierto, esté el foco donde esté, y nunca llega al panel de la sesión.
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); const a = ctxEl.anchor; closeCtx(); if (a?.classList?.contains("tbtn")) a.focus(); return; }
+  if (ctxEl.querySelector("form")) return;
   const f = ctxEl.card && menuActions(ctxEl.card)[e.key.toLowerCase()];
   if (f) { e.preventDefault(); const k = e.key.toLowerCase(); if (k !== "r" && k !== "f") closeCtx(); f(); }
 }, true);
@@ -1179,8 +1185,8 @@ function cardShell(cls, l) {
   const card = el("button", `card${cls}`); card.type = "button";
   if (state.density === "compact") card.classList.add("compact");
   const c1 = el("div", "c1"); c1.append(stateIcon(l.state));
-  const t = el("span", `ct${l.unread ? " u" : ""}`, l.title); if (l.unread) t.title = "Sin leer";
-  c1.append(t);
+  c1.append(el("span", "ct", l.title));
+  if (l.unread) { const u = el("span", "udot"); u.title = "Sin leer"; u.setAttribute("aria-label", "Sin leer"); c1.append(u); }
   if (l.pinned) { const p = svg("pin"); p.classList.add("pin"); p.setAttribute("aria-label", "Fijada"); c1.append(p); }
   card.append(c1);
   if (l.now) card.append(el("div", `c2 tone-${l.now.tone}`, l.now.text));
@@ -1255,8 +1261,7 @@ function renderCoordinators(cards) {
   return box;
 }
 function cardEl(c) {
-  const kids = c.coordinator ? kidCounts(descendants(c)) : undefined;
-  const l = cardLines(c, { now: Date.now(), kids });
+  const l = cardLines(c, { now: Date.now(), kids: kidsOf(c) });
   const card = cardShell(`${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}${c.coordinator ? " coord" : ""}`, l);
   card.dataset.sid = sidOf(c);
   card.append(moreBtn(c));
@@ -1325,6 +1330,8 @@ function kidCounts(list) {
   for (const { card } of list) { n[card.col] = (n[card.col] ?? 0) + 1; if (card.col === "yours") n[yoursKind(card) === "action" ? "decide" : "review"]++; }
   return n;
 }
+/** Los conteos de las hijas de una coordinadora para su tarjeta, con el total (contando nietas). */
+function kidsOf(c) { if (!c.coordinator) return undefined; const ds = descendants(c); return { ...kidCounts(ds), total: ds.length }; }
 function parentCard(c) {
   return c.parentSessionId ? allCards().find((x) => x.machine === c.machine && x.sessionId === c.parentSessionId) : undefined;
 }
@@ -1337,9 +1344,10 @@ function renderList(cards) {
     const h = el("h3", "lghead"); h.append(stateIcon(g.id), el("span", null, g.label), el("span", "n", String(g.items.length)));
     const rows = el("div", "lrows");
     for (const c of g.items) {
-      const l = cardLines(c, { now: Date.now(), kids: c.coordinator ? kidCounts(descendants(c)) : undefined });
+      const l = cardLines(c, { now: Date.now(), kids: kidsOf(c) });
       const r = el("button", `lrow${sidOf(c) === state.sel ? " sel" : ""}${c.machineConnected ? "" : " off"}`); r.type = "button";
-      const t = el("span", `lt${l.unread ? " u" : ""}`, l.title);
+      const t = el("span", "lt"); t.append(el("span", "ltt", l.title));
+      if (l.unread) { const u = el("span", "udot"); u.title = "Sin leer"; u.setAttribute("aria-label", "Sin leer"); t.append(u); }
       const sub = el("span", "lsub"); sub.append(el("span", `pd pc-${colorOf(c.project)}`), el("span", null, c.project));
       if (l.now) sub.append(el("span", "sep", "·"), el("span", `tone-${l.now.tone}`, l.now.text));
       const proj = el("span", "lproj"); proj.append(el("span", `pd pc-${colorOf(c.project)}`), el("span", null, c.project));
