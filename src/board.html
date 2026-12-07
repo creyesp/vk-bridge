@@ -17,7 +17,7 @@
 </head>
 <body>
 <nav class="rail" aria-label="Vistas">
-  <button class="wsbtn" id="wsBtn" type="button" title="Cambiar de workspace"></button>
+  <button class="rail-ws" id="wsBtn" type="button" title="Cambiar de workspace"></button>
   <div id="viewSeg" style="display:contents">
     <button class="rbtn" data-v="home" title="Inicio"></button>
     <button class="rbtn" data-v="board" title="Tablero"></button>
@@ -277,7 +277,7 @@ function askAccountsEl() {
     box.append(el("span", null, "Cuenta de Claude nueva: "), el("b", null, `${a.machine} · ${a.account}`), el("span", null, "¿A qué workspace va?"));
     const opts = el("div", "opts");
     for (const w of data.workspaces) {
-      const b = el("button", "fchip", w.name);
+      const b = el("button", "filter-chip", w.name);
       b.onclick = async () => { const r = await post("/api/accounts/workspace", { machine: a.machine, account: a.account, workspace: w.id }); if (!r.data.ok) alert(r.data.reason); refresh(true); };
       opts.append(b);
     }
@@ -494,7 +494,7 @@ function fgroup(key, label, options, more = []) {
   const cur = Array.isArray(state.f[key]) ? state.f[key] : [];
   for (const [v, l, cls] of options) {
     const on = cur.includes(v);
-    const b = el("button", `fchip${on ? " on" : ""}${cls ? ` ${cls}` : ""}`);
+    const b = el("button", `filter-chip${on ? " on" : ""}${cls ? ` ${cls}` : ""}`);
     b.setAttribute("aria-pressed", String(on));
     if (on) b.append(el("span", "ck", "✓"));
     b.append(el("span", null, l));
@@ -503,7 +503,7 @@ function fgroup(key, label, options, more = []) {
   }
   // Lo que no entra en la fila: un chip «+N más» con un menú para prenderlos.
   if (more.length) {
-    const m = el("button", "fchip more", `+${more.length} más`);
+    const m = el("button", "filter-chip overflow", `+${more.length} más`);
     m.onclick = (e) => {
       e.stopPropagation();
       if (ctxFor === `fm:${key}`) return closeCtx();
@@ -519,7 +519,7 @@ function fgroup(key, label, options, more = []) {
 }
 /** Ver las archivadas: el mismo tablero, solo con lo archivado y sin límite de fecha. */
 function archBtn() {
-  const b = el("button", `fchip${state.archived ? " on" : ""}`);
+  const b = el("button", `filter-chip${state.archived ? " on" : ""}`);
   if (state.archived) b.append(el("span", "ck", "✓"));
   b.append(el("span", null, "Archivadas"));
   b.title = state.archived ? "Volver a las sesiones activas" : "Ver las sesiones archivadas";
@@ -967,7 +967,7 @@ function mi(label, key, onClick, cls = "") {
 }
 function subMi(label, build) {
   const b = el("div", "mi"); b.tabIndex = 0; b.append(el("span", null, label), el("span", "arrow", "›"));
-  const sub = el("div", "ctx sub"); build(sub); b.append(sub);
+  const sub = el("div", "ctx submenu"); build(sub); b.append(sub);
   return b;
 }
 function placeMenu(m, anchor) {
@@ -1135,7 +1135,7 @@ function renderCoordinators(cards) {
 function cardEl(c) {
   const st = statusOf(c);
   const card = el("button", `card pc-${colorOf(c.project)}${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}`);
-  if (c.col === "yours") { const k = yoursKind(c); card.append(el("span", k === "action" ? "dot" : "dot hollow")); if (k === "action") card.classList.add("act"); }
+  if (c.col === "yours") { const k = yoursKind(c); card.append(el("span", k === "action" ? "dot" : "dot hollow")); if (k === "action") card.classList.add("to-decide"); }
   if (!state.archived) {
     card.draggable = true;
     card.ondragstart = (e) => { dragCard = c; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", sidOf(c)); card.classList.add("dragging"); };
@@ -1162,8 +1162,8 @@ function cardEl(c) {
   const foot = el("div", "foot");
   foot.append(el("span", `stpill ${st.cls}`, st.text), el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Arrancó antes que los hooks: se ve, pero no se le puede escribir desde acá."; foot.append(t); }
-  if (c.scheduled) { const t = el("span", "tag sched"); t.append(svg("clock"), el("span", null, c.scheduled)); t.title = `Lanzada por la tarea programada «${c.scheduled}»`; foot.append(t); }
-  if (c.loop) { const t = el("span", "tag sched"); t.append(svg("loop"), el("span", null, "loop")); t.title = "Tiene un loop o un cron prendido: se vuelve a despertar sola"; foot.append(t); }
+  if (c.scheduled) { const t = el("span", "tag auto"); t.append(svg("clock"), el("span", null, c.scheduled)); t.title = `Lanzada por la tarea programada «${c.scheduled}»`; foot.append(t); }
+  if (c.loop) { const t = el("span", "tag auto"); t.append(svg("loop"), el("span", null, "loop")); t.title = "Tiene un loop o un cron prendido: se vuelve a despertar sola"; foot.append(t); }
   if (c.col !== "done") foot.append(el("span", "sep", "·"), el("span", null, ago(c.updatedAt)));
   card.append(foot);
   card.onclick = () => select(sidOf(c));
@@ -1565,8 +1565,8 @@ function renderDrawer(keepComposer) {
   meta.append(el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
   if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
   if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Detectada corriendo en la máquina; el estado sale de su conversación."; meta.append(t); }
-  if (c.scheduled) meta.append(el("span", "tag sched", `programada: ${c.scheduled}`));
-  if (c.loop) meta.append(el("span", "tag sched", "con loop"));
+  if (c.scheduled) meta.append(el("span", "tag auto", `programada: ${c.scheduled}`));
+  if (c.loop) meta.append(el("span", "tag auto", "con loop"));
   if (c.branch) meta.append(el("span", "tag", c.branch));
   meta.append(el("span", null, ago(c.updatedAt)));
   pj.append(...meta.childNodes);

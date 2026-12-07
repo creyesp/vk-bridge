@@ -68,11 +68,11 @@ test("celular: viewport-fit=cover, campos de 16 px, cerrar de 44 px y el panel s
   assert.match(rulesFor(css, ".dbody").join(";"), /min-height:\s*0/);
 });
 
-test("chips: .fchip es solo de filtros y los adjuntos usan .file-chip", () => {
+test("chips: .filter-chip es solo de filtros y los adjuntos usan .file-chip", () => {
   const css = CSS();
-  assert.equal(rulesFor(css, ".fchip").length, 1);
+  assert.equal(rulesFor(css, ".filter-chip").length, 1);
   assert.equal(rulesFor(css, ".file-chip").length, 1);
-  assert.doesNotMatch(BOARD_HTML(), /el\("span", "fchip"/);
+  assert.doesNotMatch(BOARD_HTML(), /el\("span", "(fchip|filter-chip)"/);
 });
 
 test("panel cerrado: sin sombra ni foco; filtros con barra de scroll visible", () => {
@@ -198,4 +198,23 @@ test("board.css: todo font-size y todo radio usa la escala (sin valores sueltos)
     }
   }
   assert.deepEqual(bad, [], `fuera de la escala:\n${bad.join("\n")}`);
+});
+
+test("clases: cada una con un solo significado (etapa 2)", () => {
+  const css = CSS(), html = BOARD_HTML(), all = css + html;
+  // .wsbtn era a la vez el botón del riel y un selector de la barra que ya no existe.
+  assert.doesNotMatch(all, /wsbtn|wsic/);
+  assert.equal(rulesFor(css, ".rail .rail-ws").length, 1);
+  // .fchip pasó a .filter-chip; su «+N más» no reusa .more, que es el botón ⋯.
+  assert.doesNotMatch(all, /\bfchip\b/);
+  assert.doesNotMatch(all, /filter-chip[ .]more|"filter-chip more"/);
+  // .sub es el subtítulo; el submenú es .submenu.
+  assert.doesNotMatch(all, /\.ctx \.sub\b|"ctx sub"/);
+  assert.match(html, /el\("div", "ctx submenu"\)/);
+  // .act es la vista Actividad; la tarjeta que pide algo es .to-decide.
+  assert.doesNotMatch(all, /card\.act\b|classList\.add\("act"\)/);
+  // .sched es la vista Programadas; la etiqueta de lo que se lanza solo es .tag.auto.
+  assert.doesNotMatch(all, /tag\.sched\b|"tag sched"/);
+  // Reglas de clases que nadie usa.
+  for (const dead of [".chip", ".mtoggle", ".rsep", ".side-head", ".subhead", ".hfolders", ".hgrid", ".hsec"]) assert.doesNotMatch(css, new RegExp(`\\${dead}\\b(?!-)`), dead);
 });
