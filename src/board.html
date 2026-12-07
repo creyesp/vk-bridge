@@ -1366,7 +1366,7 @@ function renderCoordinators(cards) {
   const go = (sid) => { state.coordSel = sid; localStorage.setItem("vkb:coordSel", sid); render(false); };
   coordNav = pick.prev ? () => go(pick.prev) : null; coordNavNext = pick.next ? () => go(pick.next) : null;
   const g = groups[pick.i];
-  const pk = el("button", "tbtn cpickbtn"); pk.type = "button"; pk.setAttribute("aria-haspopup", "true"); pk.title = "Elegir otra coordinadora";
+  const pk = el("button", "btn ghost cpickbtn"); pk.type = "button"; pk.setAttribute("aria-haspopup", "true"); pk.title = "Elegir otra coordinadora";
   pk.append(svg("vcoord"), el("span", "lbl", `Coordinadora ${pick.i + 1} de ${groups.length}`), svg("chev"));
   pk.onclick = (e) => { e.stopPropagation(); openCoordPick(pk, groups, pick.sel, go); };
   const nav = (dir, to) => { const b = el("button", `ib cnav ${dir}`); b.type = "button"; b.append(svg(dir === "prev" ? "back" : "caret")); b.disabled = !to; b.title = dir === "prev" ? "Anterior (←)" : "Siguiente (→)"; b.setAttribute("aria-label", b.title); b.onclick = () => to && go(to); return b; };

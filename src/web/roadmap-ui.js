@@ -168,7 +168,7 @@ export function mountRoadmap(ctx) {
     const zm = el("div", "rm-zm");
     for (const [l, v] of ZOOM) zm.append(btn(l, Math.abs(PX - v) < 0.01 ? "on" : "", () => zoom(v, null)));
     zm.append(btn("Hoy", "", () => { const gw = document.querySelector(".rm-gw"); gw?.scrollTo({ left: X(view.today) - gw.clientWidth / 2, behavior: "smooth" }); }));
-    head.append(zm, h("span", null, "Por objetivo · zoom con ⌘ + rueda ", ctx.editor?.milestoneCreate?.(view, null) ?? ""));
+    head.append(zm, h("span", null, el("span", "rm-hint", "Por objetivo · zoom con ⌘ + rueda "), ctx.editor?.milestoneCreate?.(view, null) ?? ""));
     labs.append(head);
     // Meses, semanas, hitos y hoy.
     for (let d = START; d < END; d = addDays(d.slice(0, 7) + "-28", 7).slice(0, 7) + "-01") {
