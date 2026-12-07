@@ -316,3 +316,139 @@ export function restoreBoardScroll(board, snap) {
     if (key && body && snap.cols[key] !== undefined) body.scrollTop = snap.cols[key];
   }
 }
+
+/* ---------- Tablero, tarjeta y filtros (UX etapa 4) ---------- */
+/** Las columnas del tablero, en orden. «Te toca» se parte en Decidir y Revisar; las ideas no van acá: tienen su vista. */
+export const BOARD_COLUMNS = [
+  { id: "working", col: "working", label: "Trabajando" },
+  { id: "decide", col: "yours", kind: "action", label: "Decidir" },
+  { id: "review", col: "yours", kind: "replied", label: "Revisar" },
+  { id: "waiting", col: "waiting", label: "Esperando a otros" },
+  { id: "done", col: "done", label: "Terminadas" },
+];
+/** Si una tarjeta va en una columna del tablero. */
+export function inBoardColumn(c, column) { return c.col === column.col && (!column.kind || yoursKind(c) === column.kind); }
+
+/**
+ * Qué columnas van plegadas (44 px): las vacías y Terminadas. Lo que eligió la persona con un click
+ * (`prefs[id]`: true plegada, false abierta) gana en los dos sentidos.
+ */
+export function foldedColumns(cols, prefs) {
+  const p = prefs && typeof prefs === "object" ? prefs : {};
+  const out = new Set();
+  for (const c of cols) {
+    const want = typeof p[c.id] === "boolean" ? p[c.id] : c.count === 0 || c.id === "done";
+    if (want) out.add(c.id);
+  }
+  return out;
+}
+
+/** El tiempo corto de la tarjeta: «recién», «4 min», «2 h», «3 d». */
+export function shortAgo(iso, now) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const s = Math.max(0, (now - t) / 1000);
+  if (s < 60) return "recién";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
+}
+
+/** El estado que dibuja el ícono de la tarjeta (Sistema: forma más color). Un error se ve en cualquier columna abierta. */
+export function cardState(c) {
+  if (c.col === "waiting") return "waiting";
+  if (c.col === "done") return "done";
+  if (c.error) return "error";
+  if (c.col === "yours") return yoursKind(c) === "action" ? "decide" : "review";
+  return "working";
+}
+
+const KID_WORDS = [["working", "trabajando", "trabajando"], ["decide", "decidir", "decidir"], ["review", "revisar", "revisar"], ["waiting", "esperando", "esperando"], ["done", "terminada", "terminadas"]];
+/** La segunda línea: lo que pasa ahora, solo si dice algo que la columna y el ícono no dicen. */
+function nowLine(c, kids) {
+  if (c.col === "waiting") return c.manual?.note ? { text: c.manual.note, tone: "waiting" } : null;
+  if (c.col === "done") return null;
+  if (c.machineConnected === false) return { text: "Máquina desconectada", tone: "muted" };
+  const p = c.pending;
+  if (p && p.actionable) {
+    const n = (c.pendingCount ?? 1) > 1 ? ` (${c.pendingCount})` : "";
+    if (p.kind === "permission") return { text: `Pide permiso: ${p.description || p.tool}${n}`, tone: "decide" };
+    const q = p.questions?.[0]?.question;
+    return { text: (q ? `Te pregunta: ${q}` : "Te hace una pregunta") + n, tone: "decide" };
+  }
+  if (p) return { text: p.kind === "permission" ? "Pidió permiso en la sesión" : "Preguntó en la sesión", tone: "decide" };
+  if (c.error) return { text: `Falló: ${c.error}`, tone: "error" };
+  if (c.coordinator && kids?.total) {
+    const parts = [`${kids.total} ${kids.total === 1 ? "sesión" : "sesiones"}`];
+    for (const [k, one, many] of KID_WORDS) if (kids[k]) parts.push(`${kids[k]} ${kids[k] === 1 ? one : many}`);
+    return { text: parts.join(" · "), tone: "muted" };
+  }
+  if (c.col === "yours") return c.asks ? { text: "Te pregunta", tone: "decide" } : { text: "Respondió", tone: "review" };
+  return null;
+}
+/**
+ * Lo que dice la tarjeta, en tres líneas como máximo: estado y título; lo que pasa ahora (solo si dice algo);
+ * proyecto · máquina · tiempo, con la prioridad. El agente, el origen y la rama van en el panel.
+ * `kids` son los conteos de las hijas de una coordinadora ({ total, working, decide, review, waiting, done }).
+ */
+export function cardLines(c, { now, kids } = {}) {
+  const out = {
+    state: cardState(c),
+    title: String(c.title ?? "").replace(/^\[(Claude|Codex)\] /, ""),
+    now: nowLine(c, kids),
+    meta: { project: c.project, machine: c.machine, time: shortAgo(c.updatedAt, now ?? Date.now()) },
+    priority: c.priority ?? null,
+    tags: [
+      ...(c.scheduled ? [{ key: "scheduled", text: c.scheduled }] : []),
+      ...(c.loop ? [{ key: "loop", text: "loop" }] : []),
+      ...(c.detected ? [{ key: "detected", text: "sin hooks" }] : []),
+    ],
+    unread: !!c.unread,
+    pinned: !!c.pinned,
+  };
+  if (c.coordinator && kids?.total) out.bar = KID_WORDS.filter(([k]) => kids[k]).map(([k]) => ({ state: k, n: kids[k] }));
+  return out;
+}
+
+/** Los textos de los filtros: el nombre de cada uno y el de sus valores fijos. */
+export const FILTER_LABELS = {
+  status: "Estado", project: "Proyecto", machine: "Máquina", agent: "Agente", kind: "Tipo",
+  values: {
+    status: { working: "Trabajando", yours: "Te toca", waiting: "Esperando a otros", done: "Terminadas" },
+    agent: { claude: "Claude", codex: "Codex" },
+    kind: { normal: "Normales", loop: "Con loop", scheduled: "Programadas" },
+  },
+};
+/** Las píldoras de la cabecera: una por filtro activo (en orden fijo), después la búsqueda y las archivadas. */
+export function filterPills(f, q, { archived = false } = {}) {
+  const out = [];
+  for (const key of ["status", "project", "machine", "agent", "kind"]) {
+    const xs = vals(f?.[key]);
+    if (!xs.length) continue;
+    const names = FILTER_LABELS.values[key] ?? {};
+    out.push({ key, label: FILTER_LABELS[key], text: xs.map((v) => names[v] ?? v).join(", ") });
+  }
+  const s = String(q ?? "").trim();
+  if (s) out.push({ key: "q", label: "Contiene", text: s });
+  if (archived) out.push({ key: "archived", label: "Archivadas", text: "" });
+  return out;
+}
+
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+/** El buscador de «Filtrar»: los valores que contienen el texto; el nombre de un filtro trae todos sus valores. */
+export function filterOptions(groups, query) {
+  const s = fold(query);
+  if (!s) return groups;
+  return groups
+    .map((g) => (fold(g.label).includes(s) ? g : { ...g, options: g.options.filter((o) => fold(o.label).includes(s)) }))
+    .filter((g) => g.options.length);
+}
+
+/** La Lista: agrupada por estado, de lo que te pide algo a lo terminado; dentro de cada grupo, el orden elegido. */
+export function listGroups(cards, by) {
+  const order = ["decide", "review", "working", "waiting", "done"];
+  return order
+    .map((id) => BOARD_COLUMNS.find((c) => c.id === id))
+    .map((column) => ({ id: column.id, label: column.label, items: sortCards(cards.filter((c) => inBoardColumn(c, column)), by) }))
+    .filter((g) => g.items.length);
+}
