@@ -253,3 +253,30 @@ export function themeBarColors(choice) {
   const C = { light: "#fbfbfa", dark: "#141414" };
   return choice === "light" || choice === "dark" ? { light: C[choice], dark: C[choice] } : C;
 }
+
+/** Cómo se reconoce una columna entre redibujos: Decidir y Revisar comparten data-key y se distinguen por data-kind. */
+function colId(c) {
+  if (c.dataset.key) return c.dataset.kind ? `${c.dataset.key}/${c.dataset.kind}` : c.dataset.key;
+  return c.classList.contains("drafts") ? "drafts" : null;
+}
+/** La posición del tablero antes de redibujarlo: el scroll del carril y el de cada columna (Borradores es «drafts»). */
+export function boardScroll(board) {
+  if (!board) return null;
+  const cols = {};
+  for (const c of board.querySelectorAll(".col")) {
+    const key = colId(c);
+    const body = c.querySelector(".colbody");
+    if (key && body) cols[key] = body.scrollTop;
+  }
+  return { left: board.scrollLeft, cols };
+}
+/** Repone en el tablero nuevo la posición guardada con boardScroll. */
+export function restoreBoardScroll(board, snap) {
+  if (!board || !snap) return;
+  board.scrollLeft = snap.left;
+  for (const c of board.querySelectorAll(".col")) {
+    const key = colId(c);
+    const body = c.querySelector(".colbody");
+    if (key && body && snap.cols[key] !== undefined) body.scrollTop = snap.cols[key];
+  }
+}
