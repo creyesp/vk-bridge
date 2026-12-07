@@ -111,3 +111,15 @@ test("foldOthers: sin proyectos de más no hay «Otros», y el costo usa la mism
   assert.equal(c.max, 4);
   assert.deepEqual(c.days[0].segments, [{ project: "b", ms: 3, slot: 1 }, { project: OTHERS, ms: 1, slot: 0 }]);
 });
+
+test("rememberSlots: la memoria olvida al dueño viejo de un slot reasignado (así no le gana después al que lo tenía a la vista)", async () => {
+  const { assignSlots, rememberSlots } = await import("../src/web/activity-view.js");
+  // 30 días: A tenía el 1. En 7 días A no aparece e I toma el 1.
+  let mem = rememberSlots({}, assignSlots(["A"], {}));
+  mem = rememberSlots(mem, assignSlots(["I"], mem));
+  assert.deepEqual(mem, { I: 1 });
+  // Directo a 90 días: entran los dos. I, que estaba a la vista, no se repinta.
+  assert.deepEqual(assignSlots(["A", "I"], mem), { I: 1, A: 2 });
+  // Lo que no choca se recuerda.
+  assert.deepEqual(rememberSlots({ B: 3 }, { C: 1 }), { B: 3, C: 1 });
+});

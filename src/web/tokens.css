@@ -22,8 +22,10 @@
   --waiting: #6a3fc4; /* esperando a otros */
   --done: #17793f;    /* terminada */
   --error: #c42b2b;   /* falló */
-  /* Actividad: ocho colores categóricos en orden fijo y el gris de «Otros» (validados con el validador de dataviz:
-     CVD ΔE ≥ 10 entre vecinos en los dos modos; en claro cuatro quedan bajo 3:1, por eso la leyenda y la tabla) */
+  /* Actividad: ocho colores categóricos en orden fijo y el gris de «Otros». Validados con el validador de dataviz
+     entre slots vecinos (CVD ΔE ≥ 10 en los dos modos). Con slots salteados en la pila quedan juntos pares sin validar
+     (naranja y amarillo, el 2 y el 4, no pasan todos-contra-todos); en claro cuatro quedan bajo 3:1; el gris es gris a
+     propósito. Por eso la identidad va también en la leyenda, el tooltip y la tabla. */
   --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
   --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #ec4647; --cat-other: #a1a1aa;
   /* Sombras y velo */

@@ -273,7 +273,8 @@ body[data-shell="phone"] .coview > .vbar, body[data-shell="phone"] .coview > .co
 .cohead { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-width: 0; }
 .cohead > .card { width: min(380px, 100%); margin: 0; }
 .cohead .cosub { margin: 0; color: var(--ink2); font-size: var(--fs-xs); }
-.coideas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-basis: 100%; } .coideas .card { width: min(280px, 100%); margin: 0; }
+.coideas { display: flex; align-items: center; gap: 8px; flex-basis: 100%; min-width: 0; overflow-x: auto; padding: 2px; } /* una fila que se desplaza: muchas ideas no se comen el tablero */
+.coideas .card { flex: 0 0 min(260px, 80%); margin: 0; }
 .cpickbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; box-shadow: var(--sh1); color: var(--ink); min-width: 0; } .cpickbtn svg { width: 14px; height: 14px; flex: none; } .cpickbtn .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cnav:disabled { opacity: .35; cursor: default; }
 .vlabel { color: var(--ink2); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }

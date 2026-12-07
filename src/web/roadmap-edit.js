@@ -29,7 +29,7 @@ export function makeEditor(rm, ctx) {
     b.append(txt, ctx.svg?.("chev") ?? "");
     const paint = () => { txt.textContent = options.find(([v]) => v === cur)?.[1] ?? "—"; };
     paint();
-    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ctx.menu(b, options, cur, (v) => { cur = v; paint(); onPick?.(v); }, label); };
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); ctx.menu(b, options, cur, (v) => { cur = v; paint(); b.focus({ preventScroll: true }); onPick?.(v); }, label); };
     return [b, () => cur];
   }
   function control(f) {

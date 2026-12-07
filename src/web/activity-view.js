@@ -82,6 +82,12 @@ export function assignSlots(shown, prev = {}) {
   return out;
 }
 
+/** Lo que se recuerda después de asignar: lo nuevo, más lo viejo cuyo slot nadie tomó (el dueño viejo de un slot reasignado se olvida). */
+export function rememberSlots(prev, slots) {
+  const taken = new Set(Object.values(slots));
+  return { ...Object.fromEntries(Object.entries(prev).filter(([p, s]) => !(p in slots) && !taken.has(s))), ...slots };
+}
+
 /**
  * Barras apiladas con «Otros»: por día, un segmento por proyecto con color (en el orden de los colores, así la pila
  * es la misma todos los días) y arriba «Otros» (slot 0) con la suma del resto. La leyenda va por total, de mayor a

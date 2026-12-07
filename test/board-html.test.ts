@@ -567,8 +567,11 @@ test("etapa 8: Coordinadoras es la elegida arriba y sus hijas en el tablero de s
 
 test("etapa 8: J/K recorre también las filas del historial y de las ejecuciones", () => {
   const html = BOARD_HTML();
-  assert.match(fnBody(html, "renderHistory"), /dataset\.sid/);
-  assert.match(fnBody(html, "renderSchedules"), /dataset\.sid/);
+  for (const f of ["renderHistory", "renderSchedules"]) {
+    assert.match(fnBody(html, f), /dataset\.sid/);
+    assert.match(fnBody(html, f), /state\.cursor/, `${f}: la marca de J/K se pierde en el refresco`);
+  }
+  assert.match(fnBody(html, "actSlots"), /rememberSlots\(/);
   assert.match(CSS(), /\.hrow\.cur/);
 });
 

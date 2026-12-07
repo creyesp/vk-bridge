@@ -101,7 +101,7 @@ import { navOpen, navPop, navBoot, pagerIndex, PAGER_LABELS, swipeStart, swipeOf
 import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
-import { fmtDuration, projectTotals, axisLabels, fmtTokens, fmtUsd, shownProjects, assignSlots, foldOthers, OTHERS } from "/web/activity-view.js";
+import { fmtDuration, projectTotals, axisLabels, fmtTokens, fmtUsd, shownProjects, assignSlots, rememberSlots, foldOthers, OTHERS } from "/web/activity-view.js";
 import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, pickCoordinator, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
 import { resolveKey, moveCursor, keyLabels, helpGroups, paletteItems, paletteFilter } from "/web/keys.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
@@ -168,10 +168,6 @@ const STATE_NAME = { working: "Trabajando", decide: "Decidir", review: "Revisar"
 // Los íconos son constantes nuestras: nunca llevan texto de una sesión.
 const stateIcon = (st) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 14 14"); s.setAttribute("class", `sti sti-${st}`); s.setAttribute("role", "img"); s.setAttribute("aria-label", STATE_NAME[st] ?? st); s.innerHTML = STATE_ICON[st] ?? STATE_ICON.idea; return s; };
 const svg = (name) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.innerHTML = ICON[name]; return s; };
-const LABEL = { working: "Trabajando", yours: "Te toca", decide: "Decidir", review: "Revisar", waiting: "Esperando a otros", done: "Terminadas" };
-// «Te toca» se dibuja en dos columnas: Decidir (pide algo tuyo) y Revisar (terminó y no pide nada).
-const BOARD_COLS = [["working", "working"], ["decide", "yours", "action"], ["review", "yours", "replied"], ["waiting", "waiting"], ["done", "done"]];
-const inCol = (c, col, kind) => c.col === col && (!kind || yoursKind(c) === kind);
 
 const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", density: localStorage.getItem("vkb:density") === "compact" ? "compact" : "comfy", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "", cursor: "" };
 const drafts = new Map();
@@ -202,7 +198,7 @@ const rmCtx = { el, post, ago, ws: () => state.ws, active: () => state.view === 
 const roadmap = mountRoadmap(rmCtx);
 // El roadmap elige de una lista con el menú del tablero (en el celular, una hoja), nunca con un <select> nativo.
 rmCtx.svg = svg;
-rmCtx.menu = (anchor, options, cur, onPick, label = "") => headerPop("rmpick", anchor, (m) => {
+rmCtx.menu = (anchor, options, cur, onPick, label = "") => headerPop(`rmpick:${label}`, anchor, (m) => {
   m.setAttribute("aria-label", label || "Elegir");
   for (const [v, l] of options) { const it = mi(l, "", () => onPick(v), v === cur ? "on" : ""); it.setAttribute("aria-current", String(v === cur)); m.append(it); }
 });
@@ -927,7 +923,7 @@ function renderSchedules() {
     const row = el("button", `hrow pc-${colorOf(c.project)}${sidOf(c) === state.sel ? " sel" : ""}`);
     const when = new Date(c.createdAt ?? c.updatedAt);
     row.append(el("span", "pdot"), el("span", "t", `${when.toLocaleDateString("es-UY", { weekday: "short", day: "numeric", month: "short" })} ${hhmmOf(c.createdAt ?? c.updatedAt)} · ${cleanTitle(c.title)}`), el("span", `stpill ${st.cls}`, st.text));
-    row.dataset.sid = sidOf(c); // J/K la recorre como a una tarjeta
+    row.dataset.sid = sidOf(c); row.classList.toggle("cur", sidOf(c) === state.cursor); // J/K la recorre como a una tarjeta
     row.onclick = () => select(sidOf(c));
     runs.append(row);
   }
@@ -955,7 +951,7 @@ function renderHistory(cards) {
       row.append(el("span", "pdot"), el("span", "t", isDraft ? draftTitle(x) : cleanTitle(x.title)));
       if (x.priority) row.append(prioEl(x.priority));
       row.append(el("span", "meta", `${x.project} · ${ago(x.updatedAt)}`));
-      if (!isDraft) row.dataset.sid = sidOf(x); // J/K la recorre como a una tarjeta
+      if (!isDraft) { row.dataset.sid = sidOf(x); row.classList.toggle("cur", sidOf(x) === state.cursor); } // J/K la recorre como a una tarjeta
       row.onclick = () => (isDraft ? openNew({ draft: x }) : select(sidOf(x)));
       sec.append(row);
     }
@@ -1037,7 +1033,7 @@ function actSlots(shown) {
   const k = `vkb:actSlots:${state.ws}`;
   let prev = {}; try { prev = JSON.parse(localStorage.getItem(k) || "{}"); } catch { /* roto: arranca de cero */ }
   const slots = assignSlots(shown, prev);
-  localStorage.setItem(k, JSON.stringify({ ...prev, ...slots }));
+  localStorage.setItem(k, JSON.stringify(rememberSlots(prev, slots)));
   return slots;
 }
 /** La fila de controles de una vista secundaria (período, tabla, acciones): misma altura y separación en todas. */
