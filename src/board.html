@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sesiones · vk-bridge</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
@@ -133,7 +133,6 @@
   .card.act { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--yours) 70%, transparent), var(--shadow); }
   .card.act .foot .stpill { font-weight: 700; }
   .card[draggable=true] { cursor: grab; } .card.dragging { opacity: .45; }
-  .board .col { min-height: calc(100vh - 220px); } /* se puede soltar en toda la columna, no solo sobre sus tarjetas */
   .col.drop { background: color-mix(in srgb, var(--yours) 8%, transparent); border-radius: 12px; outline: 1.5px dashed color-mix(in srgb, var(--yours) 50%, transparent); outline-offset: 4px; }
   .subhead { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 4px 8px; text-transform: none; }
   .subhead .n { color: var(--faint); font-weight: 400; }
@@ -161,7 +160,7 @@
   .search { flex: 1; max-width: 420px; margin-left: auto; display: flex; align-items: center; gap: 8px; background: var(--hover); border-radius: 9px; padding: 7px 12px; color: var(--muted); }
   .search input { border: 0; outline: 0; background: transparent; flex: 1; }
   #status { color: var(--faint); font-size: 12px; white-space: nowrap; }
-  .filters { display: flex; align-items: center; gap: 8px; padding: 8px 22px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .filters { display: flex; align-items: center; gap: 8px; padding: 8px 22px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line); white-space: nowrap; }
   .filters .fgroup { flex-wrap: nowrap; } .filters .fchip.more { color: var(--muted); border-style: dashed; }
   .filters .sortbar { margin: 0 0 0 auto; flex-wrap: nowrap; } .filters .sortbar .seg button { padding: 3px 9px; font-size: 12.5px; }
   .filters .clear { margin-left: auto; color: var(--muted); }
@@ -184,7 +183,11 @@
   .content { flex: 1; overflow: auto; padding: 18px 22px 28px; }
 
   /* Tablero */
-  .board { display: grid; grid-template-columns: minmax(190px, .8fr) repeat(4, minmax(220px, 1fr)); gap: 22px; align-items: start; overflow-x: auto; }
+  /* Un carril horizontal: cada columna de ancho fijo, con su propio scroll; la barra horizontal queda siempre a la vista. */
+  .content.boardview { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 12px; } .content.boardview > :not(.board) { flex: none; }
+  .board { display: flex; gap: 16px; align-items: stretch; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding-bottom: 6px; }
+  .board .col { flex: 0 0 280px; display: flex; flex-direction: column; min-height: 0; } /* ocupa todo el alto: se puede soltar en toda la columna */
+  .colbody { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 2px 12px; margin: 0 -2px; }
   .card.draft { border: 1.5px dashed var(--line); box-shadow: none; background: transparent; }
   .card.draft .ttl { font-weight: 550; } .card.draft .dprev { color: var(--muted); font-size: 12.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .col .hint { color: var(--faint); font-size: 12.5px; padding: 4px 2px; }
@@ -255,7 +258,7 @@
   .drawer.full .dhead, .drawer.full .dbody > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
   .dhead .xs { display: flex; gap: 2px; margin-left: auto; align-self: flex-start; } .dhead .xs .x { margin-left: 0; }
   .dcols { display: flex; flex: 1; min-height: 0; }
-  .dmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .dmain { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .kids { width: 400px; flex: none; border-left: 1px solid var(--line); overflow: auto; padding: 14px 16px; background: var(--bg); }
   .kids h3 { margin: 0 0 4px; font-size: 14px; } .kids .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
   .kids .card { margin-bottom: 10px; } .kids .lvl2 { margin-left: 16px; }
@@ -341,8 +344,11 @@
 
   /* Panel de la sesión */
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
-            box-shadow: -12px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; z-index: 30; }
+            box-shadow: -12px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; z-index: 30;
+            padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   .drawer.open { transform: none; }
+  /* Cerrado: sin sombra asomando por el borde ni foco con Tab; la visibilidad cambia después de la animación de cierre. */
+  .drawer:not(.open) { box-shadow: none; visibility: hidden; transition: transform .18s ease, visibility 0s linear .18s; }
   .dhead { display: flex; align-items: flex-start; gap: 10px; padding: 10px 20px 8px; border-bottom: 1px solid var(--line); }
   .dhead h2 { font-size: 16px; margin: 2px 0 4px; line-height: 1.3; word-break: break-word; }
   .dhead .projname { gap: 6px; font-size: 12.5px; } .dhead .projname .tag { font-size: 11.5px; padding: 0 7px; }
@@ -351,7 +357,7 @@
   .dacts .manual { margin-top: 0; font-size: 12.5px; gap: 4px; } .dacts .manual .btn { padding: 2px 8px; font-size: 12.5px; }
   .dhead .x { margin-left: auto; padding: 4px; border-radius: 6px; color: var(--muted); }
   .dhead .x:hover { background: var(--hover); }
-  .dbody { overflow: auto; flex: 1; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .dbody { overflow: auto; flex: 1; min-height: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; }
   .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 13px; }
   .msg { align-self: flex-end; max-width: 85%; background: var(--user-bg); border: 1px solid var(--user-line); border-radius: 14px 14px 4px 14px; padding: 9px 13px; white-space: pre-wrap; word-break: break-word; }
   .msg small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
@@ -388,7 +394,10 @@
   .card .mnote { font-size: 12.5px; color: var(--waiting); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   details.resume summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   code.cmd { display: block; font: 12px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 8px; padding: 8px 10px; word-break: break-all; margin-top: 6px; }
-  @media (max-width: 900px) { body { grid-template-columns: 56px 1fr; } aside { display: none; } .rail .rbtn.rnew { display: grid; } .board { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { body { grid-template-columns: 56px 1fr; } aside { display: none; } .rail .rbtn.rnew { display: grid; } .board { scroll-snap-type: x mandatory; } .board .col { flex-basis: min(280px, 86vw); scroll-snap-align: start; }
+    .dhead .x, .dhead .xs .x { width: 44px; height: 44px; display: grid; place-items: center; flex: none; } }
+  /* iOS hace zoom al enfocar un campo de menos de 16 px, y después la cruz queda fuera de la vista. */
+  @media (max-width: 768px) { input, textarea, select { font-size: 16px !important; } }
   #newForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
 
   /* Conversación */
@@ -444,9 +453,9 @@
   .msg .shots { margin: 6px 0 2px; } .msg .shot img { max-height: 200px; }
   .divider { text-align: center; color: var(--muted); font-size: 12px; border-top: 1px dashed var(--line); padding-top: 6px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .fchip { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; background: var(--side); border-radius: 999px; padding: 3px 4px 3px 10px; margin-bottom: 6px; }
-  .msg .att { margin-top: 6px; } .msg .fchip { background: var(--panel); padding-right: 10px; margin: 0; }
-  .fchip button { border-radius: 50%; width: 18px; height: 18px; line-height: 16px; color: var(--muted); }
+  .file-chip { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; background: var(--side); border-radius: 999px; padding: 3px 4px 3px 10px; margin-bottom: 6px; }
+  .msg .att { margin-top: 6px; } .msg .file-chip { background: var(--panel); padding-right: 10px; margin: 0; }
+  .file-chip button { border-radius: 50%; width: 18px; height: 18px; line-height: 16px; color: var(--muted); }
   .btn.ghost { box-shadow: none; padding: 4px 10px; color: var(--muted); }
   .composer.drop .box { border-color: var(--accent); border-style: dashed; }
 
@@ -1651,7 +1660,8 @@ function renderBoard(cards) {
     const col = el("section", "col drafts");
     const h = el("div", "colhead"); h.append(svg("draft"), el("span", null, "Borradores"), el("span", "n", String(ds.length)));
     const nb = el("button", "btn ghost newdraft", "+ Anotar una idea"); nb.onclick = () => openNew({ asDraft: true, ...(onlyValue(state.f, "project") ? newSessionDefaults(allCards(), onlyValue(state.f, "project")) : {}) });
-    col.append(h, nb, ...(ds.length ? ds.map(draftCard) : [el("div", "hint", "Lo que querés hacer, sin arrancar todavía la sesión.")]));
+    const body = el("div", "colbody"); body.append(nb, ...(ds.length ? ds.map(draftCard) : [el("div", "hint", "Lo que querés hacer, sin arrancar todavía la sesión.")]));
+    col.append(h, body);
     board.append(col);
   }
   for (const [label, key, kind] of BOARD_COLS) {
@@ -1666,9 +1676,10 @@ function renderBoard(cards) {
       t.onclick = () => { state.allDone = !state.allDone; localStorage.setItem("vkb:allDone", state.allDone ? "1" : "0"); refresh(true); };
       h.append(t);
     }
-    col.append(h);
-    if (!list.length) col.append(el("div", "empty", "Nada por acá"));
-    col.append(...list.map(cardEl));
+    const body = el("div", "colbody");
+    if (!list.length) body.append(el("div", "empty", "Nada por acá"));
+    body.append(...list.map(cardEl));
+    col.append(h, body);
     // Soltar una tarjeta acá pone o saca el estado manual.
     col.ondragover = (e) => { if (dragCard && dropAction(dragCard, key)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; col.classList.add("drop"); } };
     col.ondragleave = (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); };
@@ -1916,7 +1927,7 @@ function addEntry(v, e) {
     const b = el("div", "msg");
     const { text, files: att } = splitAttachments(e.text);
     if (text) b.append(el("div", "mt", text));
-    if (att.length) { const fs = el("div", "chips att"); for (const f of att) { const ch = el("span", "fchip", f.name); ch.title = f.path; fs.append(ch); } b.append(fs); }
+    if (att.length) { const fs = el("div", "chips att"); for (const f of att) { const ch = el("span", "file-chip", f.name); ch.title = f.path; fs.append(ch); } b.append(fs); }
     if (e.images?.length) { const g = el("div", "shots"); for (const id of e.images) g.append(imgEl(v.sid, id)); b.append(g); }
     b.append(el("small", null, `${hhmm(e.at)}${e.origin ? " · enviado desde el tablero u otra sesión" : ""}`));
     v.list.append(b); return;
@@ -2097,7 +2108,7 @@ function renderDrawer(keepComposer) {
     ta.onpaste = (e) => { const fl = [...(e.clipboardData?.files ?? [])]; if (fl.length) { e.preventDefault(); addFiles(sid, fl); } };
     const chips = el("div", "cchips");
     for (const [i, f] of (files.get(sid) ?? []).entries()) {
-      const ch = el("span", "fchip", `${f.name} · ${kb(f.size)}`);
+      const ch = el("span", "file-chip", `${f.name} · ${kb(f.size)}`);
       const rm = el("button", null, "×"); rm.title = "Quitar"; rm.onclick = () => { files.get(sid).splice(i, 1); renderDrawer(true); };
       ch.append(rm); chips.append(ch);
     }
@@ -2198,6 +2209,7 @@ function render(force) {
   const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : renderBoard(cards);
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);
+  $("#content").classList.toggle("boardview", view.classList?.contains("board") ?? false);
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {
