@@ -141,7 +141,7 @@ test("tokens: la paleta de Sistema.txt en claro y en oscuro, y los dos oscuros s
 
 test("tokens: no queda ningún nombre viejo ni una variable sin definir", () => {
   const OLD = ["panel", "muted", "faint", "yours", "rail", "chip", "shadow", "accent", "body", "strong", "link", "code-ink", "code-bg", "code-line", "user-bg", "user-line", "quote", "popover"];
-  const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "phone", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
+  const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "phone", "keys", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
   const defined = new Set([...Object.keys(tokenBlock(SEL.light)), "--pc", "--depth", "--pw"]); // --depth y --pw los pone el script
   for (const f of files) {
     const src = read(f);
@@ -339,7 +339,8 @@ test("popovers de la cabecera: en <body>, con su <form> para que los atajos del 
   assert.match(fnBody(html, "headerPop"), /placeMenu\(/);
   assert.match(fnBody(html, "openFilter"), /el\("form"/);
   // Los atajos del menú ⋯ solo valen con una tarjeta: abiertos sobre Mostrar no archivan nada.
-  assert.match(html, /const f = ctxEl\.card && menuActions\(ctxEl\.card\)/);
+  // (Desde la etapa 7 lo decide el manejador único: resolveKey da la letra y onKey la busca en el menú de la tarjeta.)
+  assert.match(fnBody(html, "onKey"), /ctxEl\?\.card && menuActions\(ctxEl\.card\)/);
   // Un click en Filtrar o Mostrar con el popover abierto lo cierra (no lo cierra y lo vuelve a abrir).
   assert.match(html, /closest\?\.\("\.more, \.tbtn"\)/);
 });
@@ -377,7 +378,9 @@ test("etapa 4: la coordinadora recibe el total de hijas, el botón abierto se ap
   assert.match(html, /el\("span", "udot"\)/);
   assert.doesNotMatch(css, /\.ct\.u::after|\.lt\.u::after/);
   // Esc cierra el popover desde cualquier foco, antes de mirar si hay un formulario.
-  assert.match(html, /if \(e\.key === "Escape"\) \{[^\n]*closeCtx\(\);[^\n]*\n\s*if \(ctxEl\.querySelector\("form"\)\) return;/);
+  // Desde la etapa 7 lo decide resolveKey (test en web-keys.test.ts): en el menú, Esc va antes que el formulario.
+  const keys = read("../src/web/keys.js");
+  assert.ok(keys.indexOf('"menuClose"') > 0 && keys.indexOf('"menuClose"') < keys.indexOf("ctx.menuForm"));
 });
 
 // UX etapa 5: la conversación.
@@ -401,7 +404,7 @@ test("etapa 5: el permiso y la pregunta se acoplan arriba del composer, con Y y 
   const html = BOARD_HTML(), css = CSS();
   const draw = fnBody(html, "drawDrawer");
   assert.match(html, /dockFor\(/);
-  assert.match(html, /dockKey\(/);
+  assert.match(html + read("../src/web/keys.js"), /dockKey\(/, "desde la etapa 7 Y/N pasa por resolveKey");
   // El dock va entre la conversación y el composer, fuera del scroll, y tiene su propio tope.
   assert.match(draw, /\[head, v\.body, v\.dock/);
   assert.doesNotMatch(draw, /tail\.push\(pendingEl/);
@@ -478,4 +481,47 @@ test("etapa 6: el tablero es un paginador con pestañas; solo las filas se desli
   assert.match(html, /swipeStart\(/);
   assert.match(html, /swipeActions\(/);
   assert.match(html, /undoOf\(/);
+});
+
+// UX etapa 7: el teclado.
+test("etapa 7: un solo manejador de teclado en el documento, en captura, que le pregunta a resolveKey", () => {
+  const html = BOARD_HTML();
+  const all = [...html.matchAll(/document\.addEventListener\("keydown"/g)];
+  assert.equal(all.length, 1, "los atajos se reparten en varios listeners");
+  assert.doesNotMatch(html, /(?:^|[^.\w])addEventListener\("keydown"/m, "ni uno en window");
+  assert.match(html, /document\.addEventListener\("keydown", onKey, true\)/);
+  assert.match(fnBody(html, "onKey"), /resolveKey\(/);
+  assert.match(html, /from "\/web\/keys\.js"/);
+  // Y/N sigue pasando por dockKey (adentro de resolveKey) y contesta solo el pedido que estás viendo.
+  assert.match(read("../src/web/keys.js"), /dockKey\(/);
+  assert.match(fnBody(html, "answerDock"), /dockSig/);
+  assert.match(read("../src/hub/server.ts"), /\|keys\|/, "el centro tiene que servir /web/keys.js");
+});
+
+test("etapa 7: la paleta y la hoja de atajos son <dialog>; la paleta se abre también con un botón", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(html, /<dialog id="palette" aria-label="Paleta de comandos"/);
+  assert.match(html, /<dialog id="keysDlg" aria-label="Atajos de teclado"/);
+  assert.match(html, /<button class="sb-search" id="paletteBtn" type="button">/, "nada depende solo del teclado");
+  assert.match(fnBody(html, "openPalette"), /paletteItems\(/);
+  assert.match(fnBody(html, "openPalette"), /\.showModal\(\)/);
+  assert.match(fnBody(html, "drawPalette"), /paletteFilter\(/);
+  assert.match(fnBody(html, "openHelp"), /helpGroups\(/);
+  // La paleta actúa sobre lo que mostraba al abrirse: la sesión del chip y el permiso que se veía (no el que llegó detrás).
+  assert.match(fnBody(html, "openPalette"), /pal\.from = \{ sid: [^}]*dockSig/);
+  assert.match(fnBody(html, "runPalette"), /runKey\(it\.id, undefined, pal\.from\)/);
+  assert.match(fnBody(html, "answerDock"), /seenSig !== undefined && o\.v\.dockSig !== seenSig/);
+  assert.match(rulesFor(css, "dialog#palette").join(";"), /box-shadow:\s*var\(--sh2\)/);
+  assert.match(rulesFor(css, "dialog#palette::backdrop").join(";"), /var\(--scrim\)/);
+  // En el celular la paleta no tapa la hoja: no se apila sobre otro diálogo (resolveKey) y se ajusta al ancho.
+  assert.match(rulesFor(css, 'body[data-shell="phone"] dialog#palette').join(";"), /width:\s*calc\(100% - 24px\)/);
+});
+
+test("etapa 7: la elegida con J/K se marca en la tarjeta y en la fila", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(fnBody(html, "cardEl"), /state\.cursor/);
+  assert.match(fnBody(html, "listRow"), /state\.cursor/);
+  assert.match(fnBody(html, "listRow"), /dataset\.sid/);
+  assert.ok(rulesFor(css, "body.kbdnav .card.cur").length, "falta el estilo de la tarjeta elegida");
+  assert.ok(rulesFor(css, "body.kbdnav .lrow.cur").length, "falta el estilo de la fila elegida");
 });

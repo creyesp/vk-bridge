@@ -30,6 +30,10 @@ body.sbpeek .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: calc(
 .sb-ib:hover { background: var(--hover); color: var(--ink); }
 .sb-new { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; margin-bottom: 8px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); font-weight: 500; font-size: var(--fs-sm); flex: none; }
 .sb-new:hover { border-color: var(--line2); }
+/* Buscar o saltar (UX etapa 7): abre la paleta ⌘K. Parece un campo; el atajo va a la derecha. */
+.sb-search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; margin-bottom: 6px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink3); font-size: var(--fs-sm); flex: none; }
+.sb-search:hover { border-color: var(--line2); color: var(--ink2); }
+.sb-search .pal-keys { margin-left: auto; }
 .sb-views { display: flex; flex-direction: column; gap: 2px; flex: none; }
 .ni { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 10px; border-radius: var(--r-sm); color: var(--ink2); text-align: left; font-size: var(--fs-sm); flex: none; }
 .ni:hover { background: var(--hover); color: var(--ink); }
@@ -53,8 +57,9 @@ body.sbpeek .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: calc(
 body.sbfold .sidebar { align-items: center; overflow-y: auto; }
 body.sbfold .sb-top, body.sbfold .sb-foot { flex-direction: column; gap: 4px; }
 body.sbfold .sb-foot { border-top: 0; }
-body.sbfold .sb-ws, body.sbfold .ni, body.sbfold .sb-new, body.sbfold .sb-top .sb-ib, body.sbfold .sb-foot .sb-ib, body.sbfold .sb-machines { width: 40px; height: 40px; padding: 0; margin: 0; justify-content: center; flex: none; }
-body.sbfold .sb-new { border: 0; background: none; color: var(--ink2); } body.sbfold .sb-new:hover { background: var(--hover); color: var(--ink); }
+body.sbfold .sb-ws, body.sbfold .ni, body.sbfold .sb-new, body.sbfold .sb-search, body.sbfold .sb-top .sb-ib, body.sbfold .sb-foot .sb-ib, body.sbfold .sb-machines { width: 40px; height: 40px; padding: 0; margin: 0; justify-content: center; flex: none; }
+body.sbfold .sb-new, body.sbfold .sb-search { border: 0; background: none; color: var(--ink2); } body.sbfold .sb-new:hover, body.sbfold .sb-search:hover { background: var(--hover); color: var(--ink); }
+body.sbfold .sb-search .lbl, body.sbfold .sb-search .pal-keys { display: none; }
 body.sbfold .sb-ws .wsq { width: 32px; height: 32px; border-radius: var(--r-md); font-size: var(--fs-md); }
 body.sbfold .sb-ws .badge { top: -1px; left: auto; right: -1px; }
 body.sbfold .sidebar svg { width: 20px; height: 20px; }
@@ -769,3 +774,47 @@ body[data-shell="phone"] dialog#newDlg { margin: auto 0 0; width: 100%; max-widt
   border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom); overflow-y: auto; }
 body[data-shell="phone"] #newForm .two { grid-template-columns: 1fr; }
 @media (prefers-reduced-motion: reduce) { dialog.sheet { animation: none; } .lswipe .lrow { transition: none; } }
+
+/* El teclado (UX etapa 7): la elegida con J/K, la paleta ⌘K y la hoja de atajos. */
+/* La elegida con J/K: un contorno de foco, distinto del borde de la abierta (.sel), y solo mientras se usa el teclado. */
+body.kbdnav .card.cur { outline: 2px solid var(--working); outline-offset: 1px; }
+body.kbdnav .lrow.cur { box-shadow: inset 0 0 0 2px var(--working); outline: none; }
+.kbd { display: inline-block; min-width: 18px; text-align: center; font: 500 var(--fs-xs)/1.35 ui-monospace, Menlo, monospace; padding: 0 5px; border: 1px solid var(--line2); border-radius: var(--r-xs); color: var(--ink3); background: var(--surface); }
+.pal-keys { display: inline-flex; gap: 4px; flex: none; }
+dialog#palette { border: 0; padding: 0; margin: 12vh auto auto; width: min(640px, calc(100% - 48px)); max-height: min(560px, 76vh); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--sh2); overflow: hidden; }
+dialog#palette[open] { display: flex; flex-direction: column; }
+dialog#palette::backdrop { background: var(--scrim); }
+.pal-head { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none; }
+.pal-head input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: none; font-size: var(--fs-md); color: var(--ink); }
+.pal-head input::placeholder { color: var(--ink3); }
+.pal-target { flex: none; max-width: 40%; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--hover); color: var(--ink2); font-size: var(--fs-xs); font-weight: 500; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-target.s-working { color: var(--working); background: color-mix(in srgb, var(--working) 12%, transparent); }
+.pal-target.s-decide { color: var(--decide); background: color-mix(in srgb, var(--decide) 12%, transparent); }
+.pal-target.s-waiting { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 12%, transparent); }
+.pal-target.s-done { color: var(--done); background: color-mix(in srgb, var(--done) 12%, transparent); }
+.pal-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 0 8px; }
+.pal-group { padding: 10px 14px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink3); }
+.pal-item { display: flex; align-items: center; gap: 10px; margin: 0 6px; height: 34px; padding: 0 10px; border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--ink); cursor: pointer; }
+.pal-item[aria-selected="true"] { background: var(--hover); }
+.pal-item > svg { width: 15px; height: 15px; color: var(--ink2); }
+.pal-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-none { padding: 16px; font-size: var(--fs-sm); color: var(--ink3); }
+.pal-foot { display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 14px; border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--ink3); flex: none; }
+.pal-foot > span { display: inline-flex; align-items: center; gap: 4px; } .pal-foot .end { margin-left: auto; }
+dialog#keysDlg { border: 0; padding: 0; width: min(600px, calc(100% - 48px)); max-height: 80vh; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--sh2); }
+dialog#keysDlg[open] { display: flex; flex-direction: column; }
+dialog#keysDlg::backdrop { background: var(--scrim); }
+.kh-head { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); flex: none; }
+.kh-head h2 { flex: 1; margin: 0; font-size: var(--fs-base); font-weight: 600; }
+.kh-close { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--ink2); } .kh-close:hover { background: var(--hover); color: var(--ink); }
+.kh-body { overflow-y: auto; padding: 4px 16px 16px; columns: 2 240px; column-gap: 32px; }
+.kh-group { break-inside: avoid; padding-top: 12px; }
+.kh-group h3 { margin: 0 0 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--ink3); }
+.kh-row { display: flex; align-items: center; gap: 12px; min-height: 30px; font-size: var(--fs-sm); color: var(--ink2); }
+.kh-label { flex: 1; min-width: 0; }
+/* En el celular: la paleta casi del ancho, arriba (el teclado en pantalla ocupa abajo), toques de 44 px y sin teclas. */
+body[data-shell="phone"] dialog#palette { width: calc(100% - 24px); margin: calc(env(safe-area-inset-top) + 12px) auto auto; max-height: calc(100dvh - env(safe-area-inset-top) - 24px); }
+body[data-shell="phone"] .pal-item { height: 44px; }
+body[data-shell="phone"] .pal-item .pal-keys, body[data-shell="phone"] .pal-foot, body[data-shell="phone"] .sb-search .pal-keys { display: none; }
+@media (prefers-reduced-motion: no-preference) { dialog#palette[open], dialog#keysDlg[open] { animation: pal-in .12s ease-out; } }
+@keyframes pal-in { from { opacity: 0; transform: translateY(-4px) scale(.99); } }

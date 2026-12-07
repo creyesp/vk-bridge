@@ -21,6 +21,7 @@
     <button class="sb-ws" id="wsBtn" type="button"></button>
     <button class="sb-ib" id="foldBtn" type="button"></button>
   </div>
+  <button class="sb-search" id="paletteBtn" type="button"></button>
   <button class="sb-new" id="newBtn" type="button"></button>
   <nav class="sb-views" id="viewSeg" aria-label="Vistas">
     <button class="ni" type="button" data-v="home" data-label="Bandeja"></button>
@@ -82,16 +83,27 @@
     <div class="row end"><button type="button" class="btn ghost grow" id="nDiscard" hidden>Descartar borrador</button><button type="button" class="btn" id="nCancel">Cancelar</button><button type="button" class="btn" id="nSaveDraft">Guardar borrador</button><button type="button" class="btn" id="nToCoord" hidden>Mandar a la coordinadora</button><button type="submit" class="btn primary" id="nGo">Crear</button></div>
   </form>
 </dialog>
+<!-- El teclado (UX etapa 7): la paleta ⌘K y la hoja de atajos (?). Lo que ofrecen sale de web/keys.js. -->
+<dialog id="palette" aria-label="Paleta de comandos">
+  <div class="pal-head"><input id="palInput" type="text" role="combobox" aria-expanded="true" aria-controls="palList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Buscar una sesión, una vista o una acción…"><span class="pal-target" id="palTarget" hidden></span></div>
+  <div class="pal-list" id="palList" role="listbox" aria-label="Resultados"></div>
+  <div class="pal-foot" id="palFoot"></div>
+</dialog>
+<dialog id="keysDlg" aria-label="Atajos de teclado">
+  <div class="kh-head"><h2>Atajos de teclado</h2><button type="button" class="kh-close" id="keysClose" aria-label="Cerrar" title="Cerrar (Esc)"></button></div>
+  <div class="kh-body" id="keysBody"></div>
+</dialog>
 <script type="module">
 import { parseMarkdown } from "/web/markdown.js";
-import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo, messageWindow, MESSAGE_WINDOW, dockFor, liveStatus, dockKey, sessionHeader } from "/web/conversation.js";
+import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo, messageWindow, MESSAGE_WINDOW, dockFor, liveStatus, sessionHeader } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { navOpen, navPop, navBoot, pagerIndex, PAGER_LABELS, swipeStart, swipeOffset, swipeEnd, swipeActions, undoOf, tabbarState } from "/web/phone.js";
 import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
+import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
+import { resolveKey, moveCursor, keyLabels, helpGroups, paletteItems, paletteFilter } from "/web/keys.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -120,6 +132,8 @@ const ICON = {
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   moon: '<path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8z"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
+  reply: '<path d="M8 13V3.5M4 7.5l4-4 4 4"/>',
+  keyboard: '<rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4.2 6.8h.01M6.7 6.8h.01M9.3 6.8h.01M11.8 6.8h.01M5 9.8h6"/>',
   expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
   shrink: '<path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5L14 2M6.5 9.5L2 14"/>',
   pin: '<path d="M6 2.5h4l-.6 4 2.1 2.2H4.5l2.1-2.2z"/><path d="M8 8.7V13.5"/>',
@@ -159,7 +173,7 @@ const LABEL = { working: "Trabajando", yours: "Te toca", decide: "Decidir", revi
 const BOARD_COLS = [["working", "working"], ["decide", "yours", "action"], ["review", "yours", "replied"], ["waiting", "waiting"], ["done", "done"]];
 const inCol = (c, col, kind) => c.col === col && (!kind || yoursKind(c) === kind);
 
-const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", density: localStorage.getItem("vkb:density") === "compact" ? "compact" : "comfy", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "" };
+const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: localStorage.getItem("vkb:full") === "1", ws: localStorage.getItem("vkb:ws") || "main", coordSel: localStorage.getItem("vkb:coordSel") || "", archived: false, view: localStorage.getItem("vkb:view") || "home", sort: localStorage.getItem("vkb:sort") || "priority", density: localStorage.getItem("vkb:density") === "compact" ? "compact" : "comfy", q: "", f: { status: [], project: [], machine: [], agent: [], kind: [] }, sel: decodeURI(location.hash.slice(1)) || "", cursor: "" };
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
@@ -251,13 +265,6 @@ function renderWorkspace() {
   b.onclick = (e) => { e.stopPropagation(); if (ctxFor === "ws") return closeCtx(); openWsMenu(b); };
 }
 const IS_MAC = /Mac/.test(navigator.platform);
-// ⌥⌘1…9 cambia de workspace desde cualquier lado (salvo mientras se escribe en un campo).
-document.addEventListener("keydown", (e) => {
-  const id = wsForShortcut(e, data?.workspaces ?? []);
-  if (!id) return;
-  e.preventDefault();
-  if (id !== state.ws) switchWs(id);
-});
 function switchWs(id) {
   state.ws = id; localStorage.setItem("vkb:ws", id);
   state.f = { status: [], project: [], machine: [], agent: [], kind: [] }; state.coordSel = "";
@@ -383,6 +390,7 @@ function select(sid) {
   // En el celular la sesión es una pantalla: abrirla empuja una entrada y cerrarla vuelve atrás (navOpen, web/phone.js).
   const step = navOpen(history.state, sid, shell.mode);
   state.sel = sid;
+  if (sid) state.cursor = sid; // lo abierto es lo elegido: J/K sigue desde acá
   shell.peek = false; // elegida desde la barra asomada (tablet): la barra no queda encima de la sesión
   applyNav(step);
   typing = false;
@@ -1237,14 +1245,6 @@ document.addEventListener("pointerdown", (e) => {
   const inside = sheet ? sheet.contains(e.target) && e.target !== sheet : ctxEl.contains(e.target);
   if (!inside && !e.target.closest?.(".more, .tbtn")) closeCtx();
 }, true);
-document.addEventListener("keydown", (e) => {
-  if (!ctxEl || e.metaKey || e.ctrlKey || e.altKey) return;
-  // Esc cierra el menú o el popover abierto, esté el foco donde esté, y nunca llega al panel de la sesión.
-  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); const a = ctxEl.anchor; closeCtx(); if (a?.classList?.contains("tbtn")) a.focus(); return; }
-  if (ctxEl.querySelector("form")) return;
-  const f = ctxEl.card && menuActions(ctxEl.card)[e.key.toLowerCase()];
-  if (f) { e.preventDefault(); const k = e.key.toLowerCase(); if (k !== "r" && k !== "f") closeCtx(); f(); }
-}, true);
 // Solo si cambió el ancho: en el celular el teclado y la barra de dirección cambian el alto, y eso no cierra una hoja.
 let ctxWidth = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== ctxWidth) { ctxWidth = innerWidth; closeCtx(); } });
@@ -1295,12 +1295,6 @@ function draftCard(d) {
   return card;
 }
 let coordNav = null, coordNavNext = null;
-document.addEventListener("keydown", (e) => {
-  if (state.view !== "coord" || typing || e.metaKey || e.ctrlKey || e.altKey || state.sel || ctxEl) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) return;
-  if (e.key === "ArrowLeft" && coordNav) { e.preventDefault(); coordNav(); }
-  if (e.key === "ArrowRight" && coordNavNext) { e.preventDefault(); coordNavNext(); }
-});
 function renderCoordinators(cards) {
   const shown = new Set(cards.map(sidOf));
   const groups = coordinatorGroups(allCards(), state.sort).filter((g) => shown.has(sidOf(g.coord)));
@@ -1348,7 +1342,7 @@ function renderCoordinators(cards) {
 }
 function cardEl(c) {
   const l = cardLines(c, { now: Date.now(), kids: kidsOf(c) });
-  const card = cardShell(`${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}${c.coordinator ? " coord" : ""}`, l);
+  const card = cardShell(`${c.machineConnected ? "" : " off"}${sidOf(c) === state.sel ? " sel" : ""}${sidOf(c) === state.cursor ? " cur" : ""}${c.coordinator ? " coord" : ""}`, l);
   card.dataset.sid = sidOf(c);
   card.append(moreBtn(c));
   if (!state.archived && shell.mode !== "phone") { // en el celular no se arrastra: el gesto de costado es pasar de columna
@@ -1467,7 +1461,8 @@ function renderList(cards) {
 /** Una fila de la Lista (y de la Bandeja en el celular). En el celular se desliza para Esperar o Terminada. */
 function listRow(c) {
   const l = cardLines(c, { now: Date.now(), kids: kidsOf(c) });
-  const r = el("button", `lrow${sidOf(c) === state.sel ? " sel" : ""}${c.machineConnected ? "" : " off"}`); r.type = "button";
+  const r = el("button", `lrow${sidOf(c) === state.sel ? " sel" : ""}${sidOf(c) === state.cursor ? " cur" : ""}${c.machineConnected ? "" : " off"}`); r.type = "button";
+  r.dataset.sid = sidOf(c);
   const t = el("span", "lt"); t.append(el("span", "ltt", l.title));
   if (l.unread) { const u = el("span", "udot"); u.title = "Sin leer"; u.setAttribute("aria-label", "Sin leer"); t.append(u); }
   const sub = el("span", "lsub"); sub.append(el("span", `pd pc-${colorOf(c.project)}`), el("span", null, c.project));
@@ -1965,6 +1960,7 @@ function drawDrawer(d, keepComposer) {
   for (const it of h.icons) {
     const b = ib(ICONS[it.id](), it.label, (anchor) => headerAct(c, it.id, anchor), "dicon");
     b.setAttribute("aria-pressed", String(it.pressed)); if (it.pressed) b.classList.add("on");
+    b.dataset.hid = it.id; // W, E y P desde el teclado abren su menú acá
     l1.append(b);
   }
   const more = ib(svg("more"), "Más acciones", (anchor) => { if (ctxFor === sidOf(c) && ctxEl?.anchor === anchor) return closeCtx(); openCtx(c, anchor, { panel: true }); }, "dmore");
@@ -2143,24 +2139,10 @@ $("#veil").onclick = () => { if (shell.peek) { shell.peek = false; applyShell();
     if (d) { e.preventDefault(); setW(shell.panel.width + d); }
   };
 }
-// Y aprueba y N rechaza el permiso acoplado al composer de la sesión abierta (dockKey decide cuándo vale).
-document.addEventListener("keydown", (e) => {
-  const v = conv;
-  if (!v || !state.sel || v.sid !== state.sel || !$("#drawer").classList.contains("open") || v.dock.hidden) return;
-  const c = anyCard(state.sel), d = c ? dockFor(c) : null;
-  const f = document.activeElement, field = !!f && (/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) || f.isContentEditable);
-  const act = dockKey(e, { typing, field, menu: !!ctxEl, dialog: !!document.querySelector("dialog[open]"), busy: !!v.answering, shownMs: Date.now() - (v.dockShownAt ?? Date.now()), dock: d });
-  if (!act || v.dockSig !== JSON.stringify(d)) return; // solo el pedido que estás viendo
-  e.preventDefault();
-  answerPending(state.sel, d, "decide", { behavior: act }, v.dock.querySelector(".dock-req"));
-});
 function toggleFull() {
   state.full = !state.full; localStorage.setItem("vkb:full", state.full ? "1" : "0");
   renderDrawer(true);
 }
-document.addEventListener("keydown", (e) => {
-  if (e.key === "F" && e.shiftKey && !e.metaKey && !e.ctrlKey && state.sel && !typing && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) { e.preventDefault(); toggleFull(); }
-});
 
 /* ---------- Barra lateral: las vistas ---------- */
 /** Marca la vista elegida y pone los conteos: en la Bandeja lo que hay para decidir · revisar. */
@@ -2457,9 +2439,6 @@ function flipSide() {
   applyShell();
 }
 $("#foldBtn").onclick = flipSide;
-document.addEventListener("keydown", (e) => {
-  if (e.key === "\\" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); flipSide(); }
-});
 $("#folderBtn").onclick = (e) => { e.stopPropagation(); folderForm($("#folderBtn")); };
 const BACK_LABELS = { home: "Bandeja", board: "Tablero", list: "Lista", ideas: "Ideas", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas", roadmap: "Roadmap" };
 const VIEW_TITLES = { home: "Bandeja", board: "Sesiones", list: "Sesiones", ideas: "Ideas", coord: "Coordinadoras", history: "Historial", activity: "Actividad", sched: "Programadas", roadmap: "Roadmap" };
@@ -2487,11 +2466,6 @@ $("#mToggle").onclick = (e) => {
   pop.style.left = `${shell.side.folded ? r.right + 8 : r.left}px`; pop.style.bottom = `${shell.side.folded ? innerHeight - r.bottom : innerHeight - r.top + 6}px`;
 };
 document.addEventListener("pointerdown", (e) => { if (!$("#mPop").hidden && !e.target.closest?.("#mPop, #mToggle")) $("#mPop").hidden = true; });
-document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || typing) return;
-  if (shell.peek) { shell.peek = false; applyShell(); return; }
-  if (state.sel) select("");
-});
 // Un click afuera del panel lo cierra cuando tapa algo (celular, tablet, coordinadora ancha en laptop), para ver lo que tapaba. Lo que abre otra sesión (tarjeta, fila, barra
 // lateral) la abre en su lugar, y los diálogos y el tooltip no cuentan. El borrador del mensaje queda guardado.
 document.addEventListener("pointerdown", (e) => {
@@ -2501,6 +2475,239 @@ document.addEventListener("pointerdown", (e) => {
   if (t.closest("#drawer, #pgrip, dialog, .card, .lrow, .sitem, .tip, .menu, .ctx")) return;
   select("");
 });
+/* ---------- Teclado (UX etapa 7) ---------- */
+// Un solo manejador para todo el tablero, en captura: qué hace cada tecla lo decide resolveKey (web/keys.js) con la tabla
+// de atajos. En su elemento quedan solo las teclas de ese campo: ⌘↩ del composer, las flechas de Filtrar y de la paleta,
+// Esc de un formulario chico y las flechas del borde del panel.
+let keySeq = { g: 0 };
+const isField = (n) => !!n && (/^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName) || n.isContentEditable);
+const isControl = (n) => !!n && n !== document.body && !!n.matches?.("button, a[href], summary, select, [role=button], [role=switch], [role=option], [tabindex]:not([tabindex='-1'])");
+/** Lo que se ve, en orden, para J/K: tarjetas y filas de la vista (no las de una columna plegada), sin repetir. */
+function cursorOrder() {
+  const seen = new Set();
+  for (const n of document.querySelectorAll("#content [data-sid]")) if (!n.closest(".col.folded")) seen.add(n.dataset.sid);
+  return [...seen];
+}
+const cursorNode = (sid) => sid ? [...document.querySelectorAll("#content [data-sid]")].find((n) => n.dataset.sid === sid) : null;
+/** La sesión sobre la que actúan R, W, E y P: la elegida con J/K si está a la vista; si no, la abierta. */
+function keyTarget() {
+  if (document.body.classList.contains("kbdnav") && cursorNode(state.cursor)) return anyCard(state.cursor);
+  return anyCard(state.sel);
+}
+function moveKeyCursor(delta) {
+  // La primera vez arranca desde la sesión abierta (J es «la que sigue»), o desde la primera.
+  const from = document.body.classList.contains("kbdnav") ? state.cursor : state.sel;
+  state.cursor = moveCursor(cursorOrder(), from, delta);
+  document.body.classList.add("kbdnav");
+  paintCursor(true);
+}
+/** Marca la elegida sin redibujar (el redibujo la marca solo en cardEl y listRow). Desplaza solo al apretar. */
+function paintCursor(scroll) {
+  for (const n of document.querySelectorAll("#content .cur")) n.classList.remove("cur");
+  const n = cursorNode(state.cursor);
+  if (!n) return;
+  n.classList.add("cur");
+  if (!scroll) return;
+  n.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // El foco va con la elegida: ↵ la abre aunque antes estuviera en otro botón (Filtrar después de Esc, por ejemplo).
+  n.focus({ preventScroll: true });
+}
+// Con el mouse o el dedo la marca se va: el contorno es del teclado.
+document.addEventListener("pointerdown", () => document.body.classList.remove("kbdnav"), true);
+/** El permiso acoplado de la sesión abierta, si está a la vista (para Y/N y la paleta). */
+function openDock() {
+  const v = conv;
+  if (!v || !state.sel || v.sid !== state.sel || !$("#drawer").classList.contains("open") || v.dock.hidden) return null;
+  const c = anyCard(state.sel), d = c ? dockFor(c) : null;
+  return d ? { v, d } : null;
+}
+/** Aprueba o rechaza solo el pedido que estás viendo (el siguiente de «1 de 3» puede haber llegado recién). */
+function answerDock(behavior, seenSig) {
+  const o = openDock();
+  if (!o || o.v.dockSig !== JSON.stringify(o.d)) return;
+  // Desde la paleta: solo el pedido que se veía al abrirla (detrás del velo el «1 de 3» puede haber pasado al siguiente).
+  if (seenSig !== undefined && o.v.dockSig !== seenSig) return;
+  answerPending(state.sel, o.d, "decide", { behavior }, o.v.dock.querySelector(".dock-req"));
+}
+/** El ancla del menú que abren W y P: el ícono de la cabecera si la sesión está abierta; si no, el ⋯ de la tarjeta. */
+function actionAnchor(c, id) {
+  const sid = sidOf(c);
+  if (sid === state.sel) { const b = $(`#drawer [data-hid="${id}"]`) ?? $("#drawer .dmore"); if (b) return b; }
+  const n = cursorNode(sid);
+  return n?.querySelector(".more") ?? n ?? $("#drawer .dmore");
+}
+/** R: abre la sesión (si hace falta) y pone el foco en el mensaje. */
+function replyTo(c) {
+  if (!c) return;
+  if (sidOf(c) !== state.sel) select(sidOf(c));
+  const ta = $("#drawer .composer textarea");
+  if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+const GO_VIEWS = { goInbox: "home", goBoard: "board", goList: "list", goCoord: "coord", goIdeas: "ideas", goHistory: "history", goActivity: "activity", goSched: "sched", goRoadmap: "roadmap" };
+/** Hace una acción del teclado o de la paleta. La paleta pasa la sesión y el permiso que mostraba al abrirse. */
+function runKey(action, arg, from) {
+  const c = from ? anyCard(from.sid) : keyTarget();
+  if (GO_VIEWS[action]) return goView(GO_VIEWS[action], action === "goList");
+  switch (action) {
+    case "workspace": if (arg !== state.ws) switchWs(arg); return;
+    case "sidebar": return flipSide();
+    case "palette": return openPalette();
+    case "paletteClose": return $("#palette").close();
+    case "menuClose": { const a = ctxEl?.anchor; closeCtx(); if (a?.classList?.contains("tbtn")) a.focus(); return; }
+    case "peekClose": shell.peek = false; applyShell(); return;
+    case "close": return select("");
+    case "help": return openHelp();
+    case "full": return toggleFull();
+    case "approve": return answerDock("allow", from?.dockSig);
+    case "deny": return answerDock("deny", from?.dockSig);
+    case "coordPrev": return coordNav?.();
+    case "coordNext": return coordNavNext?.();
+    case "next": return moveKeyCursor(1);
+    case "prev": return moveKeyCursor(-1);
+    case "open": if (c && sidOf(c) !== state.sel) select(sidOf(c)); return;
+    case "reply": return replyTo(c);
+    case "waiting": case "done": if (c) headerAct(c, action, actionAnchor(c, action)); return;
+    case "priority": {
+      if (!c) return;
+      headerAct(c, action, actionAnchor(c, action));
+      // Desde el teclado el foco entra al menú, en la prioridad que tiene: Tab cambia y ↵ elige.
+      const items = [...(ctxEl?.querySelectorAll(".mi") ?? [])];
+      (items.find((b) => b.querySelector(".meta")) ?? items[0])?.focus();
+      return;
+    }
+    case "newSession": return openNew();
+    case "theme": return $("#themeBtn").click();
+  }
+}
+function onKey(e) {
+  const pal = $("#palette"), f = document.activeElement;
+  const o = openDock();
+  const ctx = {
+    mac: IS_MAC, now: Date.now(), workspaces: data?.workspaces ?? [],
+    menu: !!ctxEl, menuForm: !!ctxEl?.querySelector("form"), menuField: !!ctxEl && isField(f),
+    palette: pal.open, dialog: [...document.querySelectorAll("dialog[open]")].some((d) => d !== pal && !d.contains(ctxEl)),
+    field: isField(f), typing, control: isControl(f),
+    peek: shell.peek, session: state.sel, target: !!keyTarget(), view: state.view,
+    dock: o ? { busy: !!o.v.answering, shownMs: Date.now() - (o.v.dockShownAt ?? Date.now()), dock: o.d } : null,
+  };
+  const r = resolveKey(e, ctx, keySeq);
+  keySeq = r.seq;
+  if (!r.action) return;
+  if (r.action === "menuKey") {
+    // Las letras del menú ⋯ (las mismas que la app); en un menú sin acciones la tecla sigue su camino.
+    const fn = ctxEl?.card && menuActions(ctxEl.card)[r.arg];
+    if (!fn) return;
+    e.preventDefault();
+    if (r.arg !== "r" && r.arg !== "f") closeCtx();
+    fn(); return;
+  }
+  e.preventDefault();
+  if (r.action === "menuClose") e.stopPropagation(); // Esc del menú nunca llega al panel de la sesión
+  runKey(r.action, r.arg);
+}
+document.addEventListener("keydown", onKey, true);
+
+/* La paleta ⌘K: sesiones, vistas y acciones, con lo de la seleccionada primero. Los ítems se arman al abrirla. */
+const pal = { items: [], shown: [], hl: 0, from: null };
+const PAL_ICON = { approve: "done", deny: "close", open: "expand", reply: "reply", waiting: "waiting", done: "done", priority: "pin", newSession: "plus", sidebar: "panel", help: "keyboard",
+  goInbox: "vhome", goBoard: "vboard", goList: "vlist", goCoord: "vcoord", goIdeas: "videas", goHistory: "vhistory", goActivity: "vactivity", goSched: "vsched", goRoadmap: "vroadmap" };
+const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+const kbdRow = (keys) => { const k = el("span", "pal-keys"); for (const x of keys) k.append(el("kbd", "kbd", x)); return k; };
+function openPalette() {
+  const d = $("#palette");
+  if (d.open) return;
+  closeCtx(); closeMore(); closeSwipe(); // nunca encima de un menú o de la hoja «Más»
+  if (document.querySelector("dialog[open]")) return;
+  const c = keyTarget(), open = !!c && sidOf(c) === state.sel && $("#drawer").classList.contains("open");
+  const target = c ? { sid: sidOf(c), title: cleanTitle(c.title), open, waiting: c.manual?.state === "waiting", done: c.manual?.state === "done", canMessage: !!c.canMessage, archived: !!(c.archived ?? state.archived) } : null;
+  const sessions = sortCards(allCards(), "recent").map((x) => ({ sid: sidOf(x), title: cleanTitle(x.title), project: x.project, machine: x.machine, state: cardState(x) }));
+  pal.items = paletteItems({ mac: IS_MAC, target, dockKeys: open && !!openDock()?.d.keys, sessions, dark: isDark() });
+  // En el celular no hay barra que plegar ni teclado físico: esas dos no van.
+  if (shell.mode === "phone") pal.items = pal.items.filter((it) => it.id !== "sidebar" && it.id !== "help");
+  pal.hl = 0;
+  // Lo que muestra es sobre lo que actúa: el mouse adentro de la paleta apaga la marca de J/K y cambiaría el blanco.
+  pal.from = { sid: target?.sid ?? "", dockSig: open ? conv?.dockSig : undefined };
+  const chip = $("#palTarget");
+  chip.hidden = !target; chip.textContent = target?.title ?? ""; chip.title = target ? `Seleccionada: ${target.title}` : "";
+  if (c) { chip.className = `pal-target s-${cardState(c)}`; }
+  $("#palInput").value = "";
+  drawPalette();
+  d.showModal();
+  $("#palInput").focus();
+}
+/** Dibuja lo que coincide. Sin consulta, las sesiones van recortadas a las 8 más recientes. */
+function drawPalette() {
+  const q = $("#palInput").value;
+  let shown = paletteFilter(pal.items, q);
+  if (!q.trim()) { let n = 0; shown = shown.filter((it) => !it.sid || n++ < 8); }
+  pal.shown = shown.slice(0, 60);
+  pal.hl = Math.min(pal.hl, Math.max(0, pal.shown.length - 1));
+  const list = $("#palList"); list.replaceChildren();
+  let group = "";
+  pal.shown.forEach((it, i) => {
+    if (it.group !== group) { group = it.group; const h = el("div", "pal-group", group); h.setAttribute("role", "presentation"); list.append(h); }
+    const b = el("div", "pal-item"); b.id = `pal-${i}`; b.setAttribute("role", "option");
+    const ic = it.sid ? stateIcon(it.state) : svg(it.id === "theme" ? (isDark() ? "sun" : "moon") : PAL_ICON[it.id] ?? "dotq");
+    ic.setAttribute("aria-hidden", "true");
+    b.append(ic, el("span", "pal-label", it.label));
+    if (it.keys?.length) b.append(kbdRow(it.keys));
+    b.onclick = () => runPalette(it);
+    b.onpointermove = () => { if (pal.hl !== i) { pal.hl = i; paintPalette(false); } };
+    list.append(b);
+  });
+  if (!pal.shown.length) list.append(el("div", "pal-none", "Nada coincide."));
+  paintPalette(true);
+}
+function paintPalette(scroll) {
+  const rows = $("#palList").querySelectorAll(".pal-item");
+  rows.forEach((r, i) => r.setAttribute("aria-selected", String(i === pal.hl)));
+  const cur = rows[pal.hl];
+  $("#palInput").setAttribute("aria-activedescendant", cur ? cur.id : "");
+  if (cur && scroll) cur.scrollIntoView({ block: "nearest" });
+}
+/** Cierra la paleta y después actúa: lo que abre un menú o pone el foco no puede quedar detrás del <dialog>. */
+function runPalette(it) {
+  $("#palette").close();
+  if (it.sid) { document.body.classList.remove("kbdnav"); return select(it.sid); }
+  runKey(it.id, undefined, pal.from);
+}
+$("#palInput").oninput = () => { pal.hl = 0; drawPalette(); };
+$("#palInput").onkeydown = (e) => {
+  const n = pal.shown.length;
+  if (e.isComposing) return;
+  if (e.key === "ArrowDown" && n) { e.preventDefault(); pal.hl = (pal.hl + 1) % n; paintPalette(true); }
+  else if (e.key === "ArrowUp" && n) { e.preventDefault(); pal.hl = (pal.hl - 1 + n) % n; paintPalette(true); }
+  else if (e.key === "Enter" && n) { e.preventDefault(); runPalette(pal.shown[pal.hl]); }
+};
+$("#palette").addEventListener("click", (e) => { if (e.target === $("#palette")) $("#palette").close(); }); // el velo
+$("#palFoot").append(
+  (() => { const s = el("span"); s.append(kbdRow(["↑", "↓"]), " moverse"); return s; })(),
+  (() => { const s = el("span"); s.append(kbdRow(keyLabels("open", IS_MAC)), " abrir"); return s; })(),
+  (() => { const s = el("span"); s.append(kbdRow(keyLabels("close", IS_MAC)), " cerrar"); return s; })(),
+  (() => { const s = el("span", "end"); s.append(kbdRow(keyLabels("help", IS_MAC)), " todos los atajos"); return s; })(),
+);
+$("#paletteBtn").append(svg("search"), el("span", "lbl", "Buscar o saltar…"), kbdRow(keyLabels("palette", IS_MAC)));
+$("#paletteBtn").title = `Buscar o saltar (${keyLabels("palette", IS_MAC).join(" ")})`; $("#paletteBtn").setAttribute("aria-label", "Buscar o saltar");
+$("#paletteBtn").onclick = () => openPalette();
+/** La hoja de atajos (?): todos, por grupos, de la misma tabla que usa el manejador. */
+function openHelp() {
+  const d = $("#keysDlg");
+  if ($("#palette").open) $("#palette").close();
+  closeCtx(); closeMore();
+  if (d.open || document.querySelector("dialog[open]")) return;
+  const body = $("#keysBody"); body.replaceChildren();
+  for (const g of helpGroups(IS_MAC)) {
+    const sec = el("section", "kh-group"); sec.append(el("h3", null, g.group));
+    for (const it of g.items) { const r = el("div", "kh-row"); r.append(el("span", "kh-label", it.label), kbdRow(it.keys)); sec.append(r); }
+    body.append(sec);
+  }
+  d.showModal();
+  $("#keysClose").focus();
+}
+$("#keysClose").append(svg("close"));
+$("#keysClose").onclick = () => $("#keysDlg").close();
+$("#keysDlg").addEventListener("click", (e) => { if (e.target === $("#keysDlg")) $("#keysDlg").close(); });
+
 applyShell();
 // Cargar en el celular con una sesión en la dirección: la base debajo, así atrás vuelve al tablero (navBoot).
 for (const step of navBoot(shell.mode, state.sel, history.state)) applyNav(step);
