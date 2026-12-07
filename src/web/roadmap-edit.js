@@ -40,8 +40,8 @@ export function makeEditor(rm, ctx) {
       const cur = whoParts(f.value);
       const s = el("select"); for (const [v, l] of WHO) { const o = el("option", null, l); o.value = v; s.append(o); }
       s.value = cur.kind;
-      const n = el("input"); n.placeholder = "Nombre"; n.value = cur.name; n.style.display = ["none", "cesar"].includes(cur.kind) ? "none" : "";
-      s.onchange = () => { n.style.display = ["none", "cesar"].includes(s.value) ? "none" : ""; };
+      const n = el("input"); n.placeholder = "Nombre"; n.value = cur.name; n.hidden = ["none", "cesar"].includes(cur.kind);
+      s.onchange = () => { n.hidden = ["none", "cesar"].includes(s.value); };
       const row = el("div", "rm-who"); row.append(s, n);
       return [row, () => whoFrom(s.value, n.value)];
     }

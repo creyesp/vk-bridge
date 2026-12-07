@@ -161,6 +161,9 @@ export async function startHubServer(o: HubServerOpts) {
       if (req.method === "GET" && im) return send(res, 200, readFileSync(join(HERE, "..", "web", "icons", `${im[1]}.png`)), "image/png");
       const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board|roadmap|roadmap-ui|roadmap-edit)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
+      // Las dos hojas de estilo del tablero: los tokens (claro y oscuro) y los componentes.
+      const cm = url.pathname.match(/^\/web\/(tokens|board)\.css$/);
+      if (req.method === "GET" && cm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${cm[1]}.css`), "utf8"), "text/css; charset=utf-8");
       if (req.method === "GET" && url.pathname === "/api/roadmap") return roadmapGet(res, url);
       if (req.method === "GET" && url.pathname === "/api/board") {
         // «Te toca» se parte en «Decidir» y «Revisar»: la pregunta del último cierre sale de la conversación guardada.

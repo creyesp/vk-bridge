@@ -330,6 +330,23 @@ test("sirve los módulos del tablero solo de la lista y con usuario", async () =
   } finally { await h.s.close(); }
 });
 
+test("sirve las hojas de estilo del tablero solo de la lista, con usuario y con el host bueno", async () => {
+  const h = await boot();
+  try {
+    for (const [name, needle] of [["tokens", /--bg:/], ["board", /\.board\s*\{/]] as const) {
+      const r = await h.board(`/web/${name}.css`);
+      assert.equal(r.status, 200, name);
+      assert.equal(r.headers.get("content-type"), "text/css; charset=utf-8");
+      assert.match(await r.text(), needle);
+    }
+    assert.equal((await h.board("/web/tokens.css", {}, null)).status, 403);
+    assert.equal((await h.board("/web/board.css", {}, "otro@x.com")).status, 403);
+    const otherHost = await new Promise<number>((ok, ko) => http.get({ host: "127.0.0.1", port: h.s.address.port, path: "/web/board.css", headers: { host: "evil.example", "tailscale-user-login": USER } }, (r) => { r.resume(); ok(r.statusCode ?? 0); }).on("error", ko));
+    assert.equal(otherHost, 403);
+    for (const bad of ["/web/otro.css", "/web/markdown.css", "/web/tokens.js", "/web/..%2fboard.css", "/web/board.css.map"]) assert.equal((await h.board(bad)).status, 404, bad);
+  } finally { await h.s.close(); }
+});
+
 test("un adjunto bastante más grande que el tope también recibe un 413 claro (no se corta la conexión)", async () => {
   const h = await boot();
   const tok = h.store.addMachine("mac");

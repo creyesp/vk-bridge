@@ -35,7 +35,12 @@ test("board.html: enlaza el manifiesto y los íconos para instalarse", () => {
 
 // UX etapa 1: lo roto, arreglado sin cambiar el diseño.
 const BOARD_HTML = () => readFileSync(new URL("../src/board.html", import.meta.url), "utf8");
-const CSS = () => /<style>([\s\S]*?)<\/style>/.exec(BOARD_HTML())![1].replace(/\/\*[\s\S]*?\*\//g, "");
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+const TOKENS_CSS = () => noComments(read("../src/web/tokens.css"));
+const BOARD_CSS = () => noComments(read("../src/web/board.css"));
+/** Todo el CSS del tablero, en el orden en que lo carga board.html. */
+const CSS = () => TOKENS_CSS() + "\n" + BOARD_CSS();
 /** Las reglas cuyo selector es exactamente `sel`, también las de adentro de media queries. */
 const rulesFor = (css: string, sel: string) => [...css.matchAll(/(?:^|[}\n])\s*([^{}@]+?)\s*\{([^{}]*)\}/g)].filter((m) => m[1].trim() === sel).map((m) => m[2]);
 const mediaBlocks = (css: string, q: RegExp) => { const out: string[] = []; for (const m of css.matchAll(/@media\s*([^{]+)\{/g)) { if (!q.test(m[1])) continue; let i = m.index! + m[0].length, depth = 1; const s = i; while (depth && i < css.length) { if (css[i] === "{") depth++; else if (css[i] === "}") depth--; i++; } out.push(css.slice(s, i - 1)); } return out; };
@@ -63,11 +68,11 @@ test("celular: viewport-fit=cover, campos de 16 px, cerrar de 44 px y el panel s
   assert.match(rulesFor(css, ".dbody").join(";"), /min-height:\s*0/);
 });
 
-test("chips: .fchip es solo de filtros y los adjuntos usan .file-chip", () => {
+test("chips: .filter-chip es solo de filtros y los adjuntos usan .file-chip", () => {
   const css = CSS();
-  assert.equal(rulesFor(css, ".fchip").length, 1);
+  assert.equal(rulesFor(css, ".filter-chip").length, 1);
   assert.equal(rulesFor(css, ".file-chip").length, 1);
-  assert.doesNotMatch(BOARD_HTML(), /el\("span", "fchip"/);
+  assert.doesNotMatch(BOARD_HTML(), /el\("span", "(fchip|filter-chip)"/);
 });
 
 test("panel cerrado: sin sombra ni foco; filtros con barra de scroll visible", () => {
@@ -89,4 +94,139 @@ test("celular: los 16 px son solo en pantallas táctiles y hay safe-area a los c
   assert.ok(mediaBlocks(css, /max-width:\s*768px\)\s*and\s*\(pointer:\s*coarse/).some((b) => /font-size:\s*16px/.test(b)));
   assert.equal(mediaBlocks(css, /^\s*\(max-width:\s*768px\)\s*$/).length, 0);
   for (const side of ["left", "right", "bottom"]) assert.match(css, new RegExp(`env\\(safe-area-inset-${side}\\)`));
+});
+
+// UX etapa 2: el CSS vive aparte, en dos hojas.
+test("board.html: enlaza tokens.css y board.css, en ese orden, y no tiene CSS adentro", () => {
+  const html = BOARD_HTML(), head = html.slice(0, html.indexOf("</head>"));
+  const t = head.indexOf('<link rel="stylesheet" href="/web/tokens.css">'), b = head.indexOf('<link rel="stylesheet" href="/web/board.css">');
+  assert.ok(t > 0 && b > t, "faltan los <link> o están al revés");
+  assert.doesNotMatch(html, /<style[\s>]/);
+  assert.doesNotMatch(read("../src/web/roadmap-ui.js"), /createElement\("style"\)/, "el CSS del roadmap también va en board.css");
+});
+
+test("tokens.css: solo variables; board.css: solo componentes", () => {
+  const tokens = TOKENS_CSS();
+  for (const m of tokens.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const decl of m[2].split(";").map((d) => d.trim()).filter(Boolean)) assert.match(decl, /^(--[a-z0-9-]+|color-scheme)\s*:/, `tokens.css tiene algo que no es variable: ${decl}`);
+  }
+  const defs = [...BOARD_CSS().matchAll(/(?:^|[;{\s])(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(defs)].filter((d) => d !== "--pc"), [], "board.css define variables que van en tokens.css (salvo el color de proyecto)");
+});
+
+// Los tokens de Sistema.txt, en claro y en oscuro. El oscuro se declara dos veces (el del sistema y el elegido a mano).
+const LIGHT = { bg: "#ffffff", side: "#f8f8f9", col: "#f3f3f5", surface: "#ffffff", hover: "#ececef", line: "#e4e4e8", line2: "#d2d2d8", ink: "#18181b", ink2: "#4f4f58", ink3: "#686872",
+  working: "#2457d6", decide: "#c2410c", waiting: "#6a3fc4", done: "#17793f", error: "#c42b2b" };
+const DARK = { bg: "#0f0f11", side: "#131316", col: "#141418", surface: "#1b1b20", hover: "#25252b", line: "#28282e", line2: "#36363e", ink: "#ededf0", ink2: "#a8a8b2", ink3: "#8c8c97",
+  working: "#7da3ff", decide: "#ff9452", waiting: "#b9a0ff", done: "#5ccb8b", error: "#ff7b7b" };
+/** Las variables de un bloque de tokens.css, por su selector exacto. */
+const tokenBlock = (sel: string) => {
+  const m = rulesFor(TOKENS_CSS(), sel);
+  assert.equal(m.length, 1, `tokens.css: falta o se repite ${sel}`);
+  return Object.fromEntries([...m[0].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+)/g)].map((x) => [x[1], x[2].trim()]));
+};
+const SEL = { light: ":root", sysDark: ':root:not([data-theme="light"])', dark: ':root[data-theme="dark"]' };
+
+test("tokens: la paleta de Sistema.txt en claro y en oscuro, y los dos oscuros son iguales", () => {
+  const light = tokenBlock(SEL.light), sysDark = tokenBlock(SEL.sysDark), dark = tokenBlock(SEL.dark);
+  for (const [k, v] of Object.entries(LIGHT)) assert.equal(light[`--${k}`], v, `claro --${k}`);
+  for (const [k, v] of Object.entries(DARK)) assert.equal(dark[`--${k}`], v, `oscuro --${k}`);
+  assert.deepEqual(sysDark, dark, "el oscuro del sistema y el elegido a mano tienen que ser el mismo");
+  const colors = Object.keys(light).filter((k) => !/^--(fs|r)-/.test(k)).sort();
+  assert.deepEqual(Object.keys(dark).sort(), colors, "cada color de claro tiene su versión oscura");
+  assert.ok(mediaBlocks(TOKENS_CSS(), /prefers-color-scheme:\s*dark/).length === 1);
+});
+
+test("tokens: no queda ningún nombre viejo ni una variable sin definir", () => {
+  const OLD = ["panel", "muted", "faint", "yours", "rail", "chip", "shadow", "accent", "body", "strong", "link", "code-ink", "code-bg", "code-line", "user-bg", "user-line", "quote", "popover"];
+  const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
+  const defined = new Set([...Object.keys(tokenBlock(SEL.light)), "--pc", "--depth"]);
+  for (const f of files) {
+    const src = read(f);
+    for (const o of OLD) assert.doesNotMatch(src, new RegExp(`--${o}\\b(?!-)`), `${f}: queda --${o}`);
+    for (const m of src.matchAll(/var\((--[a-z0-9-]+)/g)) assert.ok(defined.has(m[1]), `${f}: ${m[1]} no está en tokens.css`);
+  }
+});
+
+test("color de la barra: el theme-color, el manifiesto y themeBarColors salen del --bg de cada tema", async () => {
+  const { themeBarColors } = await import("../src/web/board.js");
+  const bg = { light: tokenBlock(SEL.light)["--bg"], dark: tokenBlock(SEL.dark)["--bg"] };
+  assert.deepEqual(themeBarColors(null), bg);
+  const head = BOARD_HTML().slice(0, BOARD_HTML().indexOf("</head>"));
+  assert.match(head, new RegExp(`<meta name="theme-color" content="${bg.light}" media="\\(prefers-color-scheme: light\\)">`));
+  assert.match(head, new RegExp(`<meta name="theme-color" content="${bg.dark}" media="\\(prefers-color-scheme: dark\\)">`));
+  const man = JSON.parse(read("../src/web/manifest.webmanifest"));
+  assert.equal(man.theme_color, bg.dark);
+  assert.equal(man.background_color, bg.dark);
+});
+
+// Escalas: seis tamaños de letra y cuatro radios más la píldora. Todo lo de board.css sale de ellas.
+test("tokens: la escala de letra y la de radios, exactas", () => {
+  const t = tokenBlock(SEL.light);
+  const pick = (pre: string) => Object.entries(t).filter(([k]) => k.startsWith(pre)).map(([, v]) => v).sort((a, b) => parseFloat(b) - parseFloat(a));
+  assert.deepEqual(pick("--fs-"), ["28px", "20px", "16px", "14px", "13px", "12px"]);
+  assert.deepEqual(pick("--r-"), ["999px", "12px", "8px", "6px", "4px"]);
+});
+
+/** Cada declaración de board.css con su selector, también las de adentro de media queries. */
+const declarations = (css: string) => {
+  const out: { sel: string; prop: string; value: string }[] = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim();
+    for (const d of m[2].split(";")) {
+      const i = d.indexOf(":");
+      if (i > 0) out.push({ sel, prop: d.slice(0, i).trim(), value: d.slice(i + 1).trim() });
+    }
+  }
+  return out;
+};
+
+test("board.css: todo font-size y todo radio usa la escala (sin valores sueltos)", () => {
+  const css = BOARD_CSS(), bad: string[] = [];
+  const touch = mediaBlocks(css, /max-width:\s*768px\)\s*and\s*\(pointer:\s*coarse/).join("");
+  for (const { sel, prop, value } of declarations(css)) {
+    const where = `${sel} { ${prop}: ${value} }`;
+    if (prop === "font-size") {
+      // La única excepción: los campos de 16 px en táctil (etapa 1), que ya está en la escala.
+      if (value === "16px !important" && /input,\s*textarea,\s*select/.test(sel) && /font-size:\s*16px/.test(touch)) continue;
+      if (!/^var\(--fs-(xl|lg|md|base|sm|xs)\)(\s*!important)?$/.test(value) && value !== "inherit") bad.push(where);
+    } else if (prop === "font") {
+      if (value === "inherit") continue;
+      if (!/var\(--fs-(xl|lg|md|base|sm|xs)\)/.test(value) || /\d(\.\d+)?px/.test(value.replace(/var\([^)]*\)/g, ""))) bad.push(where);
+    } else if (/^border(-[a-z]+)*-radius$/.test(prop)) {
+      if (!value.split(/\s+/).every((v) => v === "0" || /^var\(--r-(xs|sm|md|lg|pill)\)$/.test(v))) bad.push(where);
+    }
+  }
+  assert.deepEqual(bad, [], `fuera de la escala:\n${bad.join("\n")}`);
+});
+
+test("clases: cada una con un solo significado (etapa 2)", () => {
+  const css = CSS(), html = BOARD_HTML(), all = css + html;
+  // .wsbtn era a la vez el botón del riel y un selector de la barra que ya no existe.
+  assert.doesNotMatch(all, /wsbtn|wsic/);
+  assert.equal(rulesFor(css, ".rail .rail-ws").length, 1);
+  // .fchip pasó a .filter-chip; su «+N más» no reusa .more, que es el botón ⋯.
+  assert.doesNotMatch(all, /\bfchip\b/);
+  assert.doesNotMatch(all, /filter-chip[ .]more|"filter-chip more"/);
+  // .sub es el subtítulo; el submenú es .submenu.
+  assert.doesNotMatch(all, /\.ctx \.sub\b|"ctx sub"/);
+  assert.match(html, /el\("div", "ctx submenu"\)/);
+  // .act es la vista Actividad; la tarjeta que pide algo es .to-decide.
+  assert.doesNotMatch(all, /card\.act\b|classList\.add\("act"\)/);
+  // .sched es la vista Programadas; la etiqueta de lo que se lanza solo es .tag.auto.
+  assert.doesNotMatch(all, /tag\.sched\b|"tag sched"/);
+  // Reglas de clases que nadie usa.
+  for (const dead of [".chip", ".mtoggle", ".rsep", ".side-head", ".subhead", ".hfolders", ".hgrid", ".hsec"]) assert.doesNotMatch(css, new RegExp(`\\${dead}\\b(?!-)`), dead);
+});
+
+test("roadmap: los estilos fijos van en clases; en línea solo posiciones, medidas y el color del frente", () => {
+  for (const f of ["../src/web/roadmap-ui.js", "../src/web/roadmap-edit.js"]) {
+    const src = read(f);
+    assert.doesNotMatch(src, /style\s*=\s*["'`]|cssText|setAttribute\(\s*["']style/, `${f}: atributo style`);
+    for (const m of src.matchAll(/\.style\.(\w+)\s*=\s*([^;]+)/g)) {
+      assert.ok(["left", "top", "width", "height", "color"].includes(m[1]), `${f}: style.${m[1]} va en una clase`);
+      assert.doesNotMatch(m[2], /^["']/, `${f}: style.${m[1]} = ${m[2]} es un valor fijo, va en una clase`);
+    }
+    for (const m of src.matchAll(/\.style\.setProperty\(\s*"([^"]+)"/g)) assert.equal(m[1], "--pc", `${f}: setProperty(${m[1]})`);
+  }
 });
