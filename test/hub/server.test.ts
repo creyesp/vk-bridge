@@ -669,6 +669,8 @@ test("el centro sirve el manifiesto y los íconos solo a la persona de la lista"
     }
     assert.equal((await h.board("/manifest.webmanifest", {}, null)).status, 403);
     assert.equal((await h.board("/icons/icon-192.png", {}, "otro@x.com")).status, 403);
+    const otherHost = await new Promise<number>((ok, ko) => http.get({ host: "127.0.0.1", port: h.s.address.port, path: "/manifest.webmanifest", headers: { host: "evil.example", "tailscale-user-login": USER } }, (r) => { r.resume(); ok(r.statusCode ?? 0); }).on("error", ko));
+    assert.equal(otherHost, 403);
     assert.equal((await h.board("/icons/otro.png")).status, 404);
     assert.equal((await h.board("/icons/..%2fboard.html")).status, 404);
   } finally { await h.s.close(); }
