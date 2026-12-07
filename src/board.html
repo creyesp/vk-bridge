@@ -185,9 +185,10 @@
   /* Tablero */
   /* Un carril horizontal: cada columna de ancho fijo, con su propio scroll; la barra horizontal queda siempre a la vista. */
   .content.boardview { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 12px; } .content.boardview > :not(.board) { flex: none; }
-  .board { display: flex; gap: 16px; align-items: stretch; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding-bottom: 6px; }
+  .board { display: flex; gap: 16px; align-items: stretch; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 0 6px 6px; margin: 0 -6px; }
   .board .col { flex: 0 0 280px; display: flex; flex-direction: column; min-height: 0; } /* ocupa todo el alto: se puede soltar en toda la columna */
-  .colbody { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 2px 12px; margin: 0 -2px; }
+  .colbody { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 12px; margin: 0 -6px; } /* el relleno deja ver sombras y anillo */
+  .board .col.drop { outline-offset: -2px; } /* el carril recorta: el borde de soltar va hacia adentro */
   .card.draft { border: 1.5px dashed var(--line); box-shadow: none; background: transparent; }
   .card.draft .ttl { font-weight: 550; } .card.draft .dprev { color: var(--muted); font-size: 12.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .col .hint { color: var(--faint); font-size: 12.5px; padding: 4px 2px; }
@@ -345,7 +346,7 @@
   /* Panel de la sesión */
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
             box-shadow: -12px 0 30px rgba(0,0,0,.12); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; z-index: 30;
-            padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
   .drawer.open { transform: none; }
   /* Cerrado: sin sombra asomando por el borde ni foco con Tab; la visibilidad cambia después de la animación de cierre. */
   .drawer:not(.open) { box-shadow: none; visibility: hidden; transition: transform .18s ease, visibility 0s linear .18s; }
@@ -397,7 +398,10 @@
   @media (max-width: 900px) { body { grid-template-columns: 56px 1fr; } aside { display: none; } .rail .rbtn.rnew { display: grid; } .board { scroll-snap-type: x mandatory; } .board .col { flex-basis: min(280px, 86vw); scroll-snap-align: start; }
     .dhead .x, .dhead .xs .x { width: 44px; height: 44px; display: grid; place-items: center; flex: none; } }
   /* iOS hace zoom al enfocar un campo de menos de 16 px, y después la cruz queda fuera de la vista. */
-  @media (max-width: 768px) { input, textarea, select { font-size: 16px !important; } }
+  @media (max-width: 768px) and (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
+  /* viewport-fit=cover: con el celular apaisado, el riel y el contenido no van bajo el notch ni bajo la barra de inicio. */
+  .rail { padding-left: env(safe-area-inset-left); } main { padding-right: env(safe-area-inset-right); }
+  .content { padding-bottom: calc(28px + env(safe-area-inset-bottom)); } .content.boardview { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   #newForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
 
   /* Conversación */
@@ -559,7 +563,7 @@ import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -1666,7 +1670,7 @@ function renderBoard(cards) {
   }
   for (const [label, key, kind] of BOARD_COLS) {
     const list = sortCards(cards.filter((c) => inCol(c, key, kind)), state.sort);
-    const col = el("section", "col"); col.dataset.key = key;
+    const col = el("section", "col"); col.dataset.key = key; if (kind) col.dataset.kind = kind;
     const h = el("div", "colhead");
     h.append(svg(key), el("span", null, LABEL[label]), el("span", "n", String(list.length)));
     if (key === "done") {
@@ -2207,9 +2211,11 @@ function render(force) {
   if (!force && state.view === "home" && document.activeElement?.closest?.(".hcomp")) { if (force || !typing) renderDrawer(); return; }
   if (state.view === "roadmap" && holdRedraw({ force, editing: !!roadmap.ui.edit, dragging: document.body.classList.contains("rm-dragging"), focusInForm: !!document.activeElement?.closest?.(".rm-form") })) { renderDrawer(true); return; }
   const view = state.view === "home" ? renderHome(cards) : state.view === "activity" ? renderActivity() : state.view === "list" ? renderList(cards) : state.view === "coord" ? renderCoordinators(cards) : state.view === "history" ? renderHistory(cards) : state.view === "sched" ? renderSchedules() : state.view === "roadmap" ? roadmap.render() : renderBoard(cards);
+  const scrollSnap = boardScroll($("#content .board")); // el redibujo crea columnas nuevas: sin esto vuelven al principio
   $("#content").replaceChildren(...askAccountsEl(), ...(state.archived && state.view !== "activity" ? [el("p", "archnote", "Estás viendo las sesiones archivadas. Abrí una para desarchivarla.")] : []),
     view);
   $("#content").classList.toggle("boardview", view.classList?.contains("board") ?? false);
+  if (view.classList?.contains("board")) restoreBoardScroll(view, scrollSnap);
   if (force || !typing) renderDrawer();
 }
 async function refresh(force = false) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dropAction, yoursKind, themeBarColors } from "../src/web/board.js";
+import { dropAction, yoursKind, themeBarColors, boardScroll, restoreBoardScroll } from "../src/web/board.js";
 
 test("dropAction: a «Esperando a otros» o «Terminadas» pone el estado; a «Te toca» lo saca; a «Trabajando» o a la misma columna, nada", () => {
   const c = (col: string, manual?: object) => ({ col, manual });
@@ -279,4 +279,28 @@ test("themeBarColors: la barra de la app instalada sigue el tema elegido en el r
   assert.deepEqual(themeBarColors(null), { light: "#fbfbfa", dark: "#141414" });
   assert.deepEqual(themeBarColors("dark"), { light: "#141414", dark: "#141414" });
   assert.deepEqual(themeBarColors("light"), { light: "#fbfbfa", dark: "#fbfbfa" });
+});
+
+test("boardScroll/restoreBoardScroll: el redibujo no devuelve el tablero ni las columnas al principio", () => {
+  const col = (key: string | undefined, top: number) => ({ dataset: key ? { key } : {}, classList: { contains: (c: string) => c === "drafts" && !key }, querySelector: () => ({ scrollTop: top }) });
+  const old = { scrollLeft: 150, querySelectorAll: () => [col(undefined, 12), col("working", 178), col("done", 0)] };
+  const snap = boardScroll(old);
+  assert.deepEqual(snap, { left: 150, cols: { drafts: 12, working: 178, done: 0 } });
+  const bodies: Record<string, { scrollTop: number }> = { drafts: { scrollTop: 0 }, working: { scrollTop: 0 }, done: { scrollTop: 0 } };
+  const fresh = { scrollLeft: 0, querySelectorAll: () => [undefined, "working", "done"].map((k) => ({ dataset: k ? { key: k } : {}, classList: { contains: (c: string) => c === "drafts" && !k }, querySelector: () => bodies[k ?? "drafts"] })) };
+  restoreBoardScroll(fresh, snap);
+  assert.equal(fresh.scrollLeft, 150);
+  assert.deepEqual([bodies.drafts.scrollTop, bodies.working.scrollTop, bodies.done.scrollTop], [12, 178, 0]);
+  assert.equal(boardScroll(null), null);
+  restoreBoardScroll(fresh, null); // sin foto previa no toca nada
+  assert.equal(fresh.scrollLeft, 150);
+});
+
+test("boardScroll: Decidir y Revisar comparten data-key y se distinguen por data-kind", () => {
+  const mk = (key: string, kind: string | undefined, body: { scrollTop: number }) => ({ dataset: { key, ...(kind ? { kind } : {}) }, classList: { contains: () => false }, querySelector: () => body });
+  const snap = boardScroll({ scrollLeft: 0, querySelectorAll: () => [mk("yours", "action", { scrollTop: 40 }), mk("yours", "review", { scrollTop: 90 })] });
+  assert.deepEqual(snap!.cols, { "yours/action": 40, "yours/review": 90 });
+  const a = { scrollTop: 0 }, r = { scrollTop: 0 };
+  restoreBoardScroll({ scrollLeft: 0, querySelectorAll: () => [mk("yours", "action", a), mk("yours", "review", r)] }, snap);
+  assert.deepEqual([a.scrollTop, r.scrollTop], [40, 90]);
 });

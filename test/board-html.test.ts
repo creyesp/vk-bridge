@@ -36,7 +36,7 @@ test("board.html: enlaza el manifiesto y los íconos para instalarse", () => {
 // UX etapa 1: lo roto, arreglado sin cambiar el diseño.
 const BOARD_HTML = () => readFileSync(new URL("../src/board.html", import.meta.url), "utf8");
 const CSS = () => /<style>([\s\S]*?)<\/style>/.exec(BOARD_HTML())![1].replace(/\/\*[\s\S]*?\*\//g, "");
-/** Las reglas de primer nivel cuyo selector es exactamente `sel` (sin contar las de media queries). */
+/** Las reglas cuyo selector es exactamente `sel`, también las de adentro de media queries. */
 const rulesFor = (css: string, sel: string) => [...css.matchAll(/(?:^|[}\n])\s*([^{}@]+?)\s*\{([^{}]*)\}/g)].filter((m) => m[1].trim() === sel).map((m) => m[2]);
 const mediaBlocks = (css: string, q: RegExp) => { const out: string[] = []; for (const m of css.matchAll(/@media\s*([^{]+)\{/g)) { if (!q.test(m[1])) continue; let i = m.index! + m[0].length, depth = 1; const s = i; while (depth && i < css.length) { if (css[i] === "{") depth++; else if (css[i] === "}") depth--; i++; } out.push(css.slice(s, i - 1)); } return out; };
 
@@ -74,4 +74,19 @@ test("panel cerrado: sin sombra ni foco; filtros con barra de scroll visible", (
   const css = CSS();
   assert.match(rulesFor(css, ".drawer:not(.open)").join(";"), /box-shadow:\s*none[\s\S]*visibility:\s*hidden|visibility:\s*hidden[\s\S]*box-shadow:\s*none/);
   assert.doesNotMatch(rulesFor(css, ".filters").join(";"), /scrollbar-width:\s*none/);
+});
+
+test("tablero: las tarjetas van en .colbody, boardview se pone y se saca, y el scroll sobrevive al redibujo", () => {
+  const html = BOARD_HTML();
+  assert.match(html, /el\("div", "colbody"\)/);
+  assert.match(html, /classList\.toggle\("boardview"/);
+  assert.match(html, /boardScroll\(/);
+  assert.match(html, /restoreBoardScroll\(/);
+});
+
+test("celular: los 16 px son solo en pantallas táctiles y hay safe-area a los costados y abajo", () => {
+  const css = CSS();
+  assert.ok(mediaBlocks(css, /max-width:\s*768px\)\s*and\s*\(pointer:\s*coarse/).some((b) => /font-size:\s*16px/.test(b)));
+  assert.equal(mediaBlocks(css, /^\s*\(max-width:\s*768px\)\s*$/).length, 0);
+  for (const side of ["left", "right", "bottom"]) assert.match(css, new RegExp(`env\\(safe-area-inset-${side}\\)`));
 });
