@@ -113,3 +113,49 @@ test("tokens.css: solo variables; board.css: solo componentes", () => {
   const defs = [...BOARD_CSS().matchAll(/(?:^|[;{\s])(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(defs)].filter((d) => d !== "--pc"), [], "board.css define variables que van en tokens.css (salvo el color de proyecto)");
 });
+
+// Los tokens de Sistema.txt, en claro y en oscuro. El oscuro se declara dos veces (el del sistema y el elegido a mano).
+const LIGHT = { bg: "#ffffff", side: "#f8f8f9", col: "#f3f3f5", surface: "#ffffff", hover: "#ececef", line: "#e4e4e8", line2: "#d2d2d8", ink: "#18181b", ink2: "#4f4f58", ink3: "#686872",
+  working: "#2457d6", decide: "#c2410c", waiting: "#6a3fc4", done: "#17793f", error: "#c42b2b" };
+const DARK = { bg: "#0f0f11", side: "#131316", col: "#141418", surface: "#1b1b20", hover: "#25252b", line: "#28282e", line2: "#36363e", ink: "#ededf0", ink2: "#a8a8b2", ink3: "#8c8c97",
+  working: "#7da3ff", decide: "#ff9452", waiting: "#b9a0ff", done: "#5ccb8b", error: "#ff7b7b" };
+/** Las variables de un bloque de tokens.css, por su selector exacto. */
+const tokenBlock = (sel: string) => {
+  const m = rulesFor(TOKENS_CSS(), sel);
+  assert.equal(m.length, 1, `tokens.css: falta o se repite ${sel}`);
+  return Object.fromEntries([...m[0].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+)/g)].map((x) => [x[1], x[2].trim()]));
+};
+const SEL = { light: ":root", sysDark: ':root:not([data-theme="light"])', dark: ':root[data-theme="dark"]' };
+
+test("tokens: la paleta de Sistema.txt en claro y en oscuro, y los dos oscuros son iguales", () => {
+  const light = tokenBlock(SEL.light), sysDark = tokenBlock(SEL.sysDark), dark = tokenBlock(SEL.dark);
+  for (const [k, v] of Object.entries(LIGHT)) assert.equal(light[`--${k}`], v, `claro --${k}`);
+  for (const [k, v] of Object.entries(DARK)) assert.equal(dark[`--${k}`], v, `oscuro --${k}`);
+  assert.deepEqual(sysDark, dark, "el oscuro del sistema y el elegido a mano tienen que ser el mismo");
+  const colors = Object.keys(light).filter((k) => !/^--(fs|r)-/.test(k)).sort();
+  assert.deepEqual(Object.keys(dark).sort(), colors, "cada color de claro tiene su versión oscura");
+  assert.ok(mediaBlocks(TOKENS_CSS(), /prefers-color-scheme:\s*dark/).length === 1);
+});
+
+test("tokens: no queda ningún nombre viejo ni una variable sin definir", () => {
+  const OLD = ["panel", "muted", "faint", "yours", "rail", "chip", "shadow", "accent", "body", "strong", "link", "code-ink", "code-bg", "code-line", "user-bg", "user-line", "quote", "popover"];
+  const files = ["../src/web/tokens.css", "../src/web/board.css", "../src/board.html", ...["board", "conversation", "markdown", "tree", "activity-view", "roadmap", "roadmap-ui", "roadmap-edit"].map((n) => `../src/web/${n}.js`)];
+  const defined = new Set([...Object.keys(tokenBlock(SEL.light)), "--pc", "--depth"]);
+  for (const f of files) {
+    const src = read(f);
+    for (const o of OLD) assert.doesNotMatch(src, new RegExp(`--${o}\\b(?!-)`), `${f}: queda --${o}`);
+    for (const m of src.matchAll(/var\((--[a-z0-9-]+)/g)) assert.ok(defined.has(m[1]), `${f}: ${m[1]} no está en tokens.css`);
+  }
+});
+
+test("color de la barra: el theme-color, el manifiesto y themeBarColors salen del --bg de cada tema", async () => {
+  const { themeBarColors } = await import("../src/web/board.js");
+  const bg = { light: tokenBlock(SEL.light)["--bg"], dark: tokenBlock(SEL.dark)["--bg"] };
+  assert.deepEqual(themeBarColors(null), bg);
+  const head = BOARD_HTML().slice(0, BOARD_HTML().indexOf("</head>"));
+  assert.match(head, new RegExp(`<meta name="theme-color" content="${bg.light}" media="\\(prefers-color-scheme: light\\)">`));
+  assert.match(head, new RegExp(`<meta name="theme-color" content="${bg.dark}" media="\\(prefers-color-scheme: dark\\)">`));
+  const man = JSON.parse(read("../src/web/manifest.webmanifest"));
+  assert.equal(man.theme_color, bg.dark);
+  assert.equal(man.background_color, bg.dark);
+});

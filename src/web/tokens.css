@@ -1,18 +1,63 @@
-/* Tokens del tablero: solo variables, en claro y en oscuro. Los componentes están en board.css. */
+/* Tokens del tablero: solo variables, en claro y en oscuro. Los componentes están en board.css.
+   La paleta y las escalas son las de Sistema.txt (UX etapa 2). */
 :root {
   color-scheme: light dark;
-  --bg: #fbfbfa; --side: #f4f4f2; --rail: #efefec; --panel: #ffffff; --ink: #1d1d1b; --muted: #75746f; --faint: #a3a29c;
-  --line: #e6e5e1; --hover: #ecebe8; --chip: #ffffff; --shadow: 0 1px 2px rgba(20,20,15,.06), 0 0 0 1px var(--line);
-  --working: #8a6a2f; --yours: #2f6fe4; --done: #2f8a57; --waiting: #7a52c7; --error: #c93a3a; --accent: #1d1d1b;
-  --body: #2f2e2b; --strong: #000000; --link: #2563d4; --code-ink: #b23c17; --code-bg: #f5ede8; --code-line: #ecdcd2; --user-bg: #eef3fd; --user-line: #d9e5fb; --quote: #c9c7c0;
+  /* Superficies, de afuera hacia adentro */
+  --bg: #ffffff;      /* fondo de la vista */
+  --side: #f8f8f9;    /* barra lateral */
+  --col: #f3f3f5;     /* fondo de columna, bloques de código, riel */
+  --surface: #ffffff; /* tarjetas, campos, menús */
+  --hover: #ececef;   /* hover, píldoras, segmentado */
+  --user: #f3f3f5;    /* mensaje de la persona en la conversación */
+  /* Bordes */
+  --line: #e4e4e8;    /* bordes */
+  --line2: #d2d2d8;   /* bordes de campos, citas */
+  /* Texto */
+  --ink: #18181b;     /* texto, botón principal */
+  --ink2: #4f4f58;    /* texto secundario */
+  --ink3: #686872;    /* metadatos (4,5:1 o más sobre el fondo) */
+  /* Estados: cada uno con su ícono; solo Decidir es un color fuerte */
+  --working: #2457d6; /* trabajando; también el punto de «sin leer» y los enlaces */
+  --decide: #c2410c;  /* pide permiso o pregunta */
+  --waiting: #6a3fc4; /* esperando a otros */
+  --done: #17793f;    /* terminada */
+  --error: #c42b2b;   /* falló */
+  /* Sombras y velo */
+  --sh1: 0 1px 2px rgba(16,16,20,.05), 0 0 0 1px var(--line);  /* tarjetas y controles */
+  --sh2: 0 16px 48px rgba(16,16,20,.16), 0 0 0 1px var(--line); /* menús, panel y diálogos */
+  --scrim: rgba(24,24,27,.32);
+
+  /* Letra: seis tamaños */
+  --fs-xl: 28px;   /* título grande */
+  --fs-lg: 20px;   /* títulos de sección grandes, cifras */
+  --fs-md: 16px;   /* títulos de panel, campos en el celular */
+  --fs-base: 14px; /* conversación en escritorio, título de vista */
+  --fs-sm: 13px;   /* interfaz: tarjetas, menús, botones */
+  --fs-xs: 12px;   /* metadatos, etiquetas, contadores */
+  /* Radios: cuatro y la píldora (que también hace los círculos) */
+  --r-xs: 4px;     /* kbd, barras chicas */
+  --r-sm: 6px;     /* controles */
+  --r-md: 8px;     /* tarjetas */
+  --r-lg: 12px;    /* paneles */
+  --r-pill: 999px; /* píldoras, puntos y círculos */
 }
-/* Modo oscuro: el del sistema, salvo que se elija otro con el botón del riel (data-theme en <html>). */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
-          --line: #2b2b2a; --hover: #262626; --chip: #1e1e1e; --shadow: 0 0 0 1px var(--line);
-          --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --waiting: #b294f5; --error: #f07171; --accent: #e9e9e6;
-          --body: #d3d2cd; --strong: #ffffff; --link: #7fb0ff; --code-ink: #f0a582; --code-bg: #2a2320; --code-line: #3a2f2a; --user-bg: #1f2938; --user-line: #2c3a50; --quote: #4a4a47; } }
-:root[data-theme="dark"] { color-scheme: dark; --bg: #141414; --side: #181818; --rail: #111111; --panel: #1e1e1e; --ink: #e9e9e6; --muted: #9c9b95; --faint: #66655f;
-          --line: #2b2b2a; --hover: #262626; --chip: #1e1e1e; --shadow: 0 0 0 1px var(--line);
-          --working: #d6a85a; --yours: #5b9bff; --done: #5fbf8a; --waiting: #b294f5; --error: #f07171; --accent: #e9e9e6;
-          --body: #d3d2cd; --strong: #ffffff; --link: #7fb0ff; --code-ink: #f0a582; --code-bg: #2a2320; --code-line: #3a2f2a; --user-bg: #1f2938; --user-line: #2c3a50; --quote: #4a4a47; }
+/* Modo oscuro: el del sistema, salvo que se elija otro con el botón del riel (data-theme en <html>).
+   Los dos bloques tienen que ser iguales: lo traba test/board-html.test.ts. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0f11; --side: #131316; --col: #141418; --surface: #1b1b20; --hover: #25252b; --user: #1f1f25;
+    --line: #28282e; --line2: #36363e;
+    --ink: #ededf0; --ink2: #a8a8b2; --ink3: #8c8c97;
+    --working: #7da3ff; --decide: #ff9452; --waiting: #b9a0ff; --done: #5ccb8b; --error: #ff7b7b;
+    --sh1: 0 0 0 1px var(--line); --sh2: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px var(--line2); --scrim: rgba(0,0,0,.55);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f11; --side: #131316; --col: #141418; --surface: #1b1b20; --hover: #25252b; --user: #1f1f25;
+  --line: #28282e; --line2: #36363e;
+  --ink: #ededf0; --ink2: #a8a8b2; --ink3: #8c8c97;
+  --working: #7da3ff; --decide: #ff9452; --waiting: #b9a0ff; --done: #5ccb8b; --error: #ff7b7b;
+  --sh1: 0 0 0 1px var(--line); --sh2: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px var(--line2); --scrim: rgba(0,0,0,.55);
+}
 :root[data-theme="light"] { color-scheme: light; }

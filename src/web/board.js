@@ -250,7 +250,7 @@ export function workspacesNeedingYou(cards) {
 
 /** Color de la barra de la app instalada (meta theme-color claro y oscuro): el tema elegido en el riel gana sobre el del sistema. */
 export function themeBarColors(choice) {
-  const C = { light: "#fbfbfa", dark: "#141414" };
+  const C = { light: "#ffffff", dark: "#0f0f11" }; // el --bg de cada tema en tokens.css
   return choice === "light" || choice === "dark" ? { light: C[choice], dark: C[choice] } : C;
 }
 

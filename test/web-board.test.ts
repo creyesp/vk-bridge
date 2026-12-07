@@ -276,9 +276,9 @@ test("workspacesNeedingYou: los workspaces con alguna sesión que te toca o con 
 });
 
 test("themeBarColors: la barra de la app instalada sigue el tema elegido en el riel, o el del sistema si no se eligió", () => {
-  assert.deepEqual(themeBarColors(null), { light: "#fbfbfa", dark: "#141414" });
-  assert.deepEqual(themeBarColors("dark"), { light: "#141414", dark: "#141414" });
-  assert.deepEqual(themeBarColors("light"), { light: "#fbfbfa", dark: "#fbfbfa" });
+  assert.deepEqual(themeBarColors(null), { light: "#ffffff", dark: "#0f0f11" });
+  assert.deepEqual(themeBarColors("dark"), { light: "#0f0f11", dark: "#0f0f11" });
+  assert.deepEqual(themeBarColors("light"), { light: "#ffffff", dark: "#ffffff" });
 });
 
 test("boardScroll/restoreBoardScroll: el redibujo no devuelve el tablero ni las columnas al principio", () => {
