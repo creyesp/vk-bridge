@@ -379,3 +379,48 @@ test("etapa 4: la coordinadora recibe el total de hijas, el botón abierto se ap
   // Esc cierra el popover desde cualquier foco, antes de mirar si hay un formulario.
   assert.match(html, /if \(e\.key === "Escape"\) \{[^\n]*closeCtx\(\);[^\n]*\n\s*if \(ctxEl\.querySelector\("form"\)\) return;/);
 });
+
+// UX etapa 5: la conversación.
+test("etapa 5: la cabecera sale de sessionHeader, en dos líneas, con las acciones como íconos y en ⋯", () => {
+  const html = BOARD_HTML(), css = CSS();
+  const draw = fnBody(html, "drawDrawer");
+  assert.match(draw, /sessionHeader\(/);
+  assert.match(draw, /el\("div", "dh1"\)/);
+  assert.match(draw, /el\("div", "dmeta"\)/);
+  // Ya no hay filas de botones de texto debajo del título.
+  assert.doesNotMatch(html, /"Prioridad:"|"Marcar:"|function prioSetEl|function manualEl/);
+  // Iniciativa: sin select nativo; va en el ⋯.
+  assert.doesNotMatch(fnBody(html, "roadmapPick"), /el\("select"\)/);
+  // En un panel angosto, los íconos se esconden y queda ⋯ (que los tiene a todos).
+  assert.match(css, /@container[^{]*\{[^@]*\.dicon[^{]*\{[^}]*display:\s*none/);
+  assert.equal(rulesFor(css, ".dh1 h2").length, 1);
+  assert.match(rulesFor(css, ".dh1 h2").join(";"), /text-overflow:\s*ellipsis/);
+});
+
+test("etapa 5: el permiso y la pregunta se acoplan arriba del composer, con Y y N", () => {
+  const html = BOARD_HTML(), css = CSS();
+  const draw = fnBody(html, "drawDrawer");
+  assert.match(html, /dockFor\(/);
+  assert.match(html, /dockKey\(/);
+  // El dock va entre la conversación y el composer, fuera del scroll, y tiene su propio tope.
+  assert.match(draw, /\[head, v\.body, v\.dock/);
+  assert.doesNotMatch(draw, /tail\.push\(pendingEl/);
+  const dock = rulesFor(css, ".dock").join(";");
+  assert.match(dock, /flex:\s*none/);
+  assert.match(dock, /max-height/);
+  assert.match(dock, /overflow(-y)?:\s*auto/);
+  // Aprobar: el color fuerte de Decidir con la letra en --bg (en oscuro --decide es claro).
+  assert.match(rulesFor(css, ".btn.approve").join(";"), /background:\s*var\(--decide\)[\s\S]*color:\s*var\(--bg\)/);
+});
+
+test("etapa 5: barra en vivo arriba del composer y la conversación en ventana de 60 con «Cargar anteriores»", () => {
+  const html = BOARD_HTML(), css = CSS();
+  assert.match(html, /liveStatus\(/);
+  assert.match(html, /messageWindow\(/);
+  assert.match(html, /MESSAGE_WINDOW/);
+  assert.match(html, /"Cargar anteriores"/);
+  // Lo acoplado se actualiza aunque estés escribiendo: no pasa por renderDrawer.
+  assert.match(fnBody(html, "pollConv"), /updateDock\(/);
+  assert.match(rulesFor(css, "details.steps").join(";"), /content-visibility:\s*auto/);
+  assert.match(rulesFor(css, "details.steps").join(";"), /contain-intrinsic-size:\s*auto \d+px/);
+});
