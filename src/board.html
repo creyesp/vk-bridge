@@ -550,7 +550,7 @@ import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, stacks, axisLabels, fmtTokens, fmtUsd } from "/web/activity-view.js";
-import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
+import { homeSections, homeFolders, filterMachines, wsForShortcut, splitChips, dropAction, themeBarColors, yoursKind, sortCards, coordinatorGroups, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, sideVisible, toggleSide, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou } from "/web/board.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -2372,6 +2372,8 @@ function applyTheme() {
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   const b = $("#themeBtn"); b.replaceChildren(svg(dark ? "sun" : "moon")); b.title = dark ? "Modo claro" : "Modo oscuro";
+  const bar = themeBarColors(t);
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = m.media.includes("dark") ? bar.dark : bar.light;
 }
 $("#themeBtn").onclick = () => {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;

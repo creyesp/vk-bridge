@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dropAction, yoursKind } from "../src/web/board.js";
+import { dropAction, yoursKind, themeBarColors } from "../src/web/board.js";
 
 test("dropAction: a «Esperando a otros» o «Terminadas» pone el estado; a «Te toca» lo saca; a «Trabajando» o a la misma columna, nada", () => {
   const c = (col: string, manual?: object) => ({ col, manual });
@@ -273,4 +273,10 @@ test("workspacesNeedingYou: los workspaces con alguna sesión que te toca o con 
     { workspace: "plauz", col: "working" },
   ]);
   assert.deepEqual([...s].sort(), ["main", "personal"]);
+});
+
+test("themeBarColors: la barra de la app instalada sigue el tema elegido en el riel, o el del sistema si no se eligió", () => {
+  assert.deepEqual(themeBarColors(null), { light: "#fbfbfa", dark: "#141414" });
+  assert.deepEqual(themeBarColors("dark"), { light: "#141414", dark: "#141414" });
+  assert.deepEqual(themeBarColors("light"), { light: "#fbfbfa", dark: "#fbfbfa" });
 });
