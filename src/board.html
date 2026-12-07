@@ -76,7 +76,7 @@
 </dialog>
 <script type="module">
 import { parseMarkdown } from "/web/markdown.js";
-import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo } from "/web/conversation.js";
+import { toolLabel, duration, stepsSummary, splitAttachments, planState, wrapInfo, messageWindow, MESSAGE_WINDOW, dockFor, liveStatus, dockKey, sessionHeader } from "/web/conversation.js";
 import { sessionTree } from "/web/tree.js";
 import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
@@ -128,6 +128,7 @@ const ICON = {
   filter: '<path d="M2.5 4h11M4.5 8h7M6.5 12h3"/>',
   sliders: '<path d="M3 5h6M12 5h1M3 11h1M7 11h6"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/>',
   foldcol: '<path d="M10 4 6 8l4 4"/>',
+  more: '<path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2.4"/>',
 };
 // Los íconos de estado (Sistema: forma más color), de 14 px y con su propio relleno. La marca de adentro va en --bg: blanca en claro, oscura en oscuro.
 const STATE_ICON = {
@@ -152,7 +153,7 @@ const state = { allDone: localStorage.getItem("vkb:allDone") === "1", full: loca
 const drafts = new Map();
 const choices = new Map(); // requestId → opciones marcadas, para que un redibujo no las borre
 let pendingNew = null; // sesión recién creada desde el tablero, hasta que aparece
-let data = null, lastText = "", lastRender = 0, typing = false;
+let data = null, lastText = "", lastRender = 0, typing = false, heldRender = false;
 
 function ago(iso) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -176,25 +177,27 @@ const rmCtx = { el, post, ago, ws: () => state.ws, active: () => state.view === 
   sessionTitle: (machine, sessionId) => { const c = everyCard().find((x) => x.machine === machine && x.sessionId === sessionId); return c ? cleanTitle(c.title) : null; } };
 const roadmap = mountRoadmap(rmCtx);
 rmCtx.editor = makeEditor(roadmap, rmCtx);
-/** «Iniciativa» en el panel de la sesión: las iniciativas del producto de su proyecto. */
+/** «Iniciativa» en el ⋯ del panel: las iniciativas del producto de su proyecto, como submenú (sin select nativo). */
 function roadmapPick(c) {
   roadmap.load();
   const D = roadmap.ui.data;
-  if (!D) return "";
+  if (!D) return null;
   const inis = initiativesForSession(D.products, D.initiatives, c.project, state.ws);
-  if (!inis.length) return "";
+  if (!inis.length) return null;
   const same = (s) => s.machine === c.machine && s.sessionId === c.sessionId;
   const cur = D.initiatives.find((i) => i.sessions.some(same));
-  const sel = el("select");
-  for (const [v, l] of [["", "Sin iniciativa"], ...inis.map((i) => [i.id, i.name])]) { const o = el("option", null, l); o.value = v; sel.append(o); }
-  sel.value = cur?.id ?? "";
-  sel.onchange = async () => {
-    const sessions = [{ machine: c.machine, sessionId: c.sessionId }];
-    const r = sel.value ? await roadmap.op({ op: "session.link", initiativeId: sel.value, sessions }) : cur ? await roadmap.op({ op: "session.unlink", initiativeId: cur.id, sessions }) : {};
-    if (!r) alert(roadmap.ui.err);
+  const sessions = [{ machine: c.machine, sessionId: c.sessionId }];
+  const pick = (id) => {
+    const r = id ? roadmap.op({ op: "session.link", initiativeId: id, sessions }) : cur ? roadmap.op({ op: "session.unlink", initiativeId: cur.id, sessions }) : Promise.resolve({});
+    r.then((x) => { if (!x) alert(roadmap.ui.err); });
   };
-  const lab = el("label", "rmpick"); lab.append(el("span", null, "Iniciativa"), sel);
-  return lab;
+  return subMi("Iniciativa", (sub) => {
+    for (const [id, label] of [["", "Sin iniciativa"], ...inis.map((i) => [i.id, i.name])]) {
+      const b = mi(label, "", () => pick(id));
+      if ((cur?.id ?? "") === id) b.append(el("span", "meta", "✓"));
+      sub.append(b);
+    }
+  });
 }
 
 /** Lo que dice el pie de la tarjeta: qué pasa ahora con la sesión. */
@@ -649,57 +652,34 @@ $("#filterBtn").onclick = (e) => { e.stopPropagation(); openFilter(e.currentTarg
 $("#showBtn").onclick = (e) => { e.stopPropagation(); openShow(e.currentTarget); };
 
 /* ---------- Estado manual ---------- */
-let noteFor = ""; // sesión con el campo de nota abierto
 let dragCard = null; // la tarjeta que se está arrastrando
-const noteDrafts = new Map();
 async function setManual(sid, state, note = "") {
   const r = await post(`/api/sessions/${sid}/manual`, { state, note });
   if (!r.data.ok) alert(r.data.reason ?? "No se pudo cambiar el estado.");
-  noteFor = ""; typing = false; refresh(true);
+  typing = false; refresh(true);
 }
-/** Debajo del título: el estado que puso la persona, o los botones para ponerlo. */
-function prioSetEl(c, sid) {
-  const box = el("div", "manual"); const set = el("div", "prioset");
-  for (const [p, label] of [["high", "Alta"], ["medium", "Media"], ["low", "Baja"], [null, "Sin"]]) {
-    const b = el("button", `btn ghost${(c.priority ?? null) === p ? " on" : ""}`, label);
-    b.onclick = async () => { await post(`/api/sessions/${sid}/priority`, { priority: p }); refresh(true); };
-    set.append(b);
-  }
-  box.append(el("span", "lbl", "Prioridad:"), set);
-  return box;
+/** Las acciones de la cabecera del panel (íconos y ⋯): prioridad, esperando, terminada, coordinadora e idea. */
+function headerAct(c, id, anchor) {
+  const sid = sidOf(c);
+  if (id === "priority") return openPrio(c, anchor);
+  if (id === "waiting") return c.manual?.state === "waiting" ? setManual(sid, null) : menuForm(c, "waiting", anchor);
+  if (id === "done") return setManual(sid, c.manual?.state === "done" ? null : "done");
+  if (id === "coordinator") return post(`/api/sessions/${sid}/coordinator`, { on: !c.coordinator }).then(() => refresh(true));
+  if (id === "idea") return openNew({ parent: { machine: c.machine, sessionId: c.sessionId }, machine: c.machine, cwd: c.cwd });
 }
-function manualEl(c, sid) {
-  const box = el("div", "manual");
-  const co = el("button", "btn ghost", c.coordinator ? "Dejar de coordinar" : "Es coordinadora");
-  if (c.coordinator) { var idea = el("button", "btn ghost", "Anotar una idea"); idea.title = "Un borrador para esta coordinadora: se manda cuando esté listo."; idea.onclick = () => openNew({ parent: { machine: c.machine, sessionId: c.sessionId }, machine: c.machine, cwd: c.cwd }); }
-  co.title = "Una sesión coordinadora orquesta a otras: el panel la muestra al lado de sus hijas.";
-  co.onclick = async () => { await post(`/api/sessions/${sid}/coordinator`, { on: !c.coordinator }); refresh(true); };
-  const m = c.manual;
-  if (m) {
-    const now = el("span", `now ${m.state}`);
-    now.append(svg(m.state), el("span", null, m.state === "waiting" ? `Esperando a otros${m.note ? `: ${m.note}` : ""}` : `Terminada por mí${m.note ? `: ${m.note}` : ""}`));
-    const off = el("button", "btn ghost", "Quitar");
-    off.onclick = () => setManual(sid, null);
-    box.append(now, el("span", "lbl", ago(m.at)), off, co, ...(idea ? [idea] : []));
-    return box;
+const PRIOS = [["high", "Alta"], ["medium", "Media"], ["low", "Baja"], [null, "Sin"]];
+function prioItems(c, box) {
+  for (const [p, label] of PRIOS) {
+    const b = mi(label, "", () => { post(`/api/sessions/${sidOf(c)}/priority`, { priority: p }).then(() => refresh(true)); });
+    if ((c.priority ?? null) === p) b.append(el("span", "meta", "✓"));
+    box.append(b);
   }
-  if (noteFor === sid) {
-    const inp = el("input"); inp.placeholder = "¿A quién o qué esperás? (opcional)"; inp.maxLength = 200;
-    inp.value = noteDrafts.get(sid) ?? "";
-    inp.oninput = () => noteDrafts.set(sid, inp.value);
-    inp.onfocus = () => (typing = true); inp.onblur = () => (typing = false);
-    const save = () => { const n = inp.value; noteDrafts.delete(sid); setManual(sid, "waiting", n); };
-    inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") { e.stopPropagation(); noteFor = ""; typing = false; renderDrawer(true); } };
-    const ok = el("button", "btn", "Guardar"); ok.onclick = save;
-    const no = el("button", "btn ghost", "Cancelar"); no.onclick = () => { noteFor = ""; typing = false; renderDrawer(true); };
-    box.append(inp, ok, no);
-    setTimeout(() => inp.focus(), 0);
-    return box;
-  }
-  const wait = el("button", "btn ghost", "Esperando a otros…"); wait.onclick = () => { noteFor = sid; renderDrawer(true); typing = true; }; // mientras está abierto, el refresco no lo redibuja
-  const done = el("button", "btn ghost", "Marcar terminada"); done.onclick = () => setManual(sid, "done");
-  box.append(el("span", "lbl", "Marcar:"), wait, done, co, ...(idea ? [idea] : []));
-  return box;
+}
+function openPrio(c, anchor) {
+  if (ctxFor === `prio:${sidOf(c)}`) return closeCtx();
+  closeCtx(); ctxFor = `prio:${sidOf(c)}`; anchor.classList.add("open");
+  const m = el("div", "ctx"); m.setAttribute("role", "menu"); prioItems(c, m);
+  ctxEl = m; ctxEl.anchor = anchor; placeMenu(m, anchor);
 }
 
 /* ---------- Actividad ---------- */
@@ -1086,15 +1066,26 @@ function placeMenu(m, anchor) {
   m.style.left = `${x}px`; m.style.top = `${y}px`;
   if (x + w + 230 > innerWidth) m.classList.add("flip"); // los submenús abren a la izquierda
 }
-function openCtx(c, anchor) {
+/** El comando para retomarla, al portapapeles; si el navegador no deja, se muestra para copiarlo a mano. */
+async function copyResume(c) { try { await navigator.clipboard.writeText(c.resume); } catch { window.prompt("Copiá el comando:", c.resume); } }
+function openCtx(c, anchor, { panel = false } = {}) {
   closeCtx();
   ctxFor = sidOf(c); anchor.classList.add("open");
   const a = menuActions(c);
   const m = el("div", "ctx"); m.setAttribute("role", "menu");
+  if (panel) {
+    // Desde el panel, primero lo de la sesión: lo mismo que los íconos de la cabecera (que en el celular no entran).
+    for (const it of sessionHeader(c, { archived: state.archived }).menu) {
+      if (it.id === "priority") { m.append(subMi(it.label, (sub) => prioItems(c, sub))); continue; }
+      m.append(mi(it.label, "", () => { const r = headerAct(c, it.id, anchor); return it.id === "waiting" && c.manual?.state !== "waiting" ? false : r; }));
+    }
+    const ini = roadmapPick(c); if (ini) m.append(ini);
+    m.append(el("hr"));
+  }
   m.append(subMi("Abrir en", (sub) => {
     sub.append(mi("Panel de la sesión", "", () => select(sidOf(c))));
     if (c.coordinator) sub.append(mi("Vista Coordinadoras", "", () => { state.view = "coord"; localStorage.setItem("vkb:view", "coord"); render(false); }));
-    sub.append(mi("Terminal: copiar el comando para retomarla", "", () => { navigator.clipboard?.writeText(c.resume); }));
+    sub.append(mi("Terminal: copiar el comando para retomarla", "", () => { copyResume(c); }));
   }));
   m.append(el("hr"));
   m.append(mi(c.pinned ? "Desfijar" : "Fijar", "p", a.p), mi(c.unread ? "Marcar como leído" : "Marcar como no leído", "u", a.u), mi("Cambiar nombre", "r", () => (a.r(), false)));
@@ -1130,9 +1121,10 @@ function menuForm(c, kind, anchorArg) {
   const input = kind === "fork" || kind === "child" ? el("textarea") : el("input");
   if (kind === "rename") { f.append(el("div", "lbl", "Nombre (vacío vuelve al de la app)")); input.value = cleanTitle(c.title); input.maxLength = 200; }
   if (kind === "project") { f.append(el("div", "lbl", "Proyecto")); input.placeholder = "Nombre del proyecto"; input.maxLength = 100; }
+  if (kind === "waiting") { f.append(el("div", "lbl", "Esperando a otros: ¿a quién o qué esperás? (opcional)")); input.maxLength = 200; }
   if (kind === "fork") { f.append(el("div", "lbl", "Bifurcar: una copia de la conversación en la misma carpeta. ¿Qué tiene que hacer la copia?")); input.rows = 4; input.required = true; }
   if (kind === "child") { f.append(el("div", "lbl", "Sesión hija: nueva, en la misma carpeta, colgada de esta. ¿Qué tiene que hacer?")); input.rows = 4; input.required = true; }
-  const ok = el("button", "btn primary", kind === "fork" ? "Bifurcar" : kind === "child" ? "Crear" : "Guardar"); ok.type = "submit";
+  const ok = el("button", "btn primary", kind === "fork" ? "Bifurcar" : kind === "child" ? "Crear" : kind === "waiting" ? "Marcar" : "Guardar"); ok.type = "submit";
   const no = el("button", "btn ghost", "Cancelar"); no.type = "button"; no.onclick = closeCtx;
   const row = el("div", "row"); row.append(no, ok);
   f.append(input, row);
@@ -1141,6 +1133,7 @@ function menuForm(c, kind, anchorArg) {
     e.preventDefault(); ok.disabled = true;
     if (kind === "rename") await menuAct(c, { title: input.value });
     if (kind === "project") await menuAct(c, { project: input.value });
+    if (kind === "waiting") { const note = input.value; closeCtx(); await setManual(sidOf(c), "waiting", note); return; }
     if (kind === "fork" || kind === "child") {
       const r = await post(`/api/sessions/${sidOf(c)}/${kind}`, { prompt: input.value, model: "", permissionMode: "default" });
       if (!r.data.ok) { alert(`No se pudo ${kind === "fork" ? "bifurcar" : "crear la sesión hija"}: ${r.data.reason ?? r.status}`); ok.disabled = false; return; }
@@ -1168,6 +1161,8 @@ addEventListener("resize", closeCtx);
 /* ---------- Tablero y lista ---------- */
 function draftsNow() { return visibleDrafts(wsDrafts(), state.f, state.q); }
 /** La prioridad como tres barras (3, 2 o 1 llenas): la forma dice el nivel sin depender del color. */
+/** Las barras de prioridad como ícono de un botón (el botón ya dice cuál es). */
+function prioIcon(p) { const s = prioEl(p ?? ""); s.removeAttribute("role"); s.removeAttribute("aria-label"); s.querySelector("title")?.remove(); s.setAttribute("aria-hidden", "true"); return s; }
 function prioEl(p) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 13 11"); s.setAttribute("class", `prio prio-${p}`); s.setAttribute("role", "img");
@@ -1360,34 +1355,40 @@ function renderList(cards) {
   }
   return box;
 }
-function pendingEl(c, sid) {
+/** El pedido abierto (permiso o pregunta), acoplado arriba del composer. Lo que muestra lo decide dockFor. */
+async function answerPending(sid, d, path, body, box) {
+  if (box) for (const b of box.querySelectorAll("button, input")) b.disabled = true;
+  const r = await post(`/api/sessions/${sid}/${path}`, { requestId: d.requestId, ...body });
+  if (!r.data.ok) alert(`No se pudo: ${r.data.reason ?? r.status}`);
+  if (conv) conv.dockSig = ""; // se rearma: si el pedido sigue abierto, los botones vuelven a andar
+  refresh(true);
+}
+function dockReqEl(c, sid, d) {
   const p = c.pending;
-  const box = el("div", "pending");
-  const more = (c.pendingCount ?? 1) > 1 ? ` · 1 de ${c.pendingCount}` : "";
-  box.append(el("div", "head", (p.kind === "permission" ? `Pide permiso: ${p.tool}` : "Te hace una pregunta") + more));
-  if (p.description) box.append(el("div", null, p.description));
-  if (p.inputPreview) box.append(el("pre", null, p.inputPreview));
-  if (!p.actionable || !c.machineConnected) {
-    box.append(el("div", "note", !c.machineConnected ? "La máquina está desconectada." : "Contestala en la sesión: la máquina está en modo Presente."));
-    if (p.kind === "question") for (const q of p.questions ?? []) box.append(el("div", "q", q.question));
+  const box = el("div", "dock-req"); box.setAttribute("role", "region"); box.setAttribute("aria-label", d.title);
+  const h = el("div", "dock-head"); h.append(stateIcon("decide"), el("span", null, d.title));
+  if (d.count) h.append(el("span", "n", d.count));
+  box.append(h);
+  if (d.detail) box.append(el("div", "dock-detail", d.detail));
+  if (d.code) box.append(el("pre", "dcode", d.code));
+  if (!d.actionable) {
+    if (d.kind === "question") for (const q of p.questions ?? []) box.append(el("div", "dock-q", q.question));
+    box.append(el("div", "note", d.note));
     return box;
   }
-  const actions = el("div", "row");
-  const done = async (path, body) => {
-    for (const b of actions.querySelectorAll("button")) b.disabled = true;
-    const r = await post(`/api/sessions/${sid}/${path}`, { requestId: p.requestId, ...body });
-    if (!r.data.ok) alert(`No se pudo: ${r.data.reason ?? r.status}`);
-    refresh(true);
-  };
-  if (p.kind === "permission") {
-    const yes = el("button", "btn primary", "Permitir"); yes.onclick = () => done("decide", { behavior: "allow" });
-    const no = el("button", "btn", "Rechazar"); no.onclick = () => done("decide", { behavior: "deny" });
+  const actions = el("div", "dock-acts");
+  const kbd = (k) => { const x = el("kbd", null, k); x.setAttribute("aria-hidden", "true"); return x; };
+  if (d.kind === "permission") {
+    const yes = el("button", "btn approve"); yes.type = "button"; yes.append(el("span", null, "Aprobar"), kbd("Y")); yes.title = "Aprobar (Y)";
+    yes.onclick = () => answerPending(sid, d, "decide", { behavior: "allow" }, box);
+    const no = el("button", "btn"); no.type = "button"; no.append(el("span", null, "Rechazar"), kbd("N")); no.title = "Rechazar (N)";
+    no.onclick = () => answerPending(sid, d, "decide", { behavior: "deny" }, box);
     actions.append(yes, no);
   } else {
     const inputs = [];
     (p.questions ?? []).forEach((q, qi) => {
-      const block = el("div", "q");
-      block.append(el("div", null, q.question));
+      const block = el("fieldset", "dock-q");
+      block.append(el("legend", null, q.question));
       for (const o of q.options) {
         const lab = el("label");
         const inp = el("input"); inp.type = q.multiSelect ? "checkbox" : "radio"; inp.name = `${sid}-q${qi}`; inp.value = o.label;
@@ -1400,17 +1401,19 @@ function pendingEl(c, sid) {
           choices.set(p.requestId, s);
         };
         inputs.push([q.question, inp]);
-        lab.append(inp, document.createTextNode(` ${o.label}${o.description ? " — " + o.description : ""}`));
+        const txt = el("span", null, o.label);
+        if (o.description) txt.append(el("small", null, o.description));
+        lab.append(inp, txt);
         block.append(lab);
       }
       box.append(block);
     });
-    const send = el("button", "btn primary", "Responder");
+    const send = el("button", "btn approve", "Responder"); send.type = "button";
     send.onclick = () => {
       const chosen = {};
       for (const [q, inp] of inputs) if (inp.checked) (chosen[q] ??= []).push(inp.value);
       if (!Object.keys(chosen).length) return alert("Elegí al menos una opción.");
-      done("answer", { chosen });
+      answerPending(sid, d, "answer", { chosen }, box);
     };
     actions.append(send);
   }
@@ -1474,7 +1477,11 @@ function convFor(c) {
   const tail = el("div", "tail");
   const planBox = el("div", "planbox");
   body.append(list, planBox, tail);
-  conv = { sid, agent: c.agent, body, list, tail, planBox, planEntries: [], total: 0, loaded: false, busy: false, tools: new Map(), group: null, turnStart: null };
+  // El dock va fuera del scroll, entre la conversación y el composer: el pedido abierto o la barra en vivo.
+  const dock = el("div", "dock"); dock.hidden = true;
+  // entries: todas las entradas leídas (total es el cursor del sondeo); shown: cuántos mensajes se dibujan.
+  conv = { sid, agent: c.agent, body, list, tail, planBox, dock, dockSig: "", entries: [], shown: MESSAGE_WINDOW, drawn: false,
+    planEntries: [], total: 0, loaded: false, busy: false, tools: new Map(), group: null, turnStart: null };
   pollConv();
   return conv;
 }
@@ -1540,15 +1547,35 @@ function wrapEl(v) {
   }
   return [box];
 }
-function addEntry(v, e) {
+/** Lo que sale de toda la conversación, también de lo que no se dibuja: la lista de tareas y el cuadro de cierre. */
+function noteEntry(v, e) {
   if (e.side) return;
   if (e.kind === "tool" && /(^|__)(update_plan|wrap_up)$|^TodoWrite$/.test(e.name)) {
     v.planEntries.push(e);
     if (/(^|__)wrap_up$/.test(e.name)) v.wrap = wrapInfo(e.input);
     renderPlan(v);
   }
+  if (e.kind === "user" && v.wrap) { v.wrap = null; renderPlan(v); } // ya le contestaste
+}
+/** Dibuja la ventana: los últimos v.shown mensajes (messageWindow) y, si quedan más arriba, «Cargar anteriores». */
+function drawWindow(v) {
+  const { start, hidden } = messageWindow(v.entries, v.shown);
+  v.list.replaceChildren(); v.tools = new Map(); v.group = null; v.turnStart = null;
+  if (hidden) {
+    const more = el("button", "older"); more.type = "button";
+    more.append(el("span", null, "Cargar anteriores"), el("span", "n", `${hidden} ${hidden === 1 ? "mensaje" : "mensajes"} más`));
+    more.onclick = () => {
+      const fromBottom = v.body.scrollHeight - v.body.scrollTop; // que no salte lo que estabas leyendo
+      v.shown += MESSAGE_WINDOW; drawWindow(v);
+      v.body.scrollTop = v.body.scrollHeight - fromBottom;
+    };
+    v.list.append(more);
+  }
+  for (let i = start; i < v.entries.length; i++) { try { addEntry(v, v.entries[i]); } catch (err) { console.error("conversación", err); } }
+}
+function addEntry(v, e) {
+  if (e.side) return;
   if (e.kind === "user") {
-    if (v.wrap) { v.wrap = null; renderPlan(v); } // ya le contestaste
     closeGroup(v); v.turnStart = e.at;
     const b = el("div", "msg");
     const { text, files: att } = splitAttachments(e.text);
@@ -1615,12 +1642,52 @@ async function pollConv() {
       if (conv !== v) return;
       const atBottom = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 120;
       // De a una: si una entrada no se puede dibujar, no se repiten las anteriores en el próximo sondeo.
-      for (const e of j.entries) { try { addEntry(v, e); } catch (err) { console.error("conversación", err); } v.total++; }
-      if (j.entries.length && (atBottom || !v.loaded)) v.body.scrollTop = v.body.scrollHeight;
-      if (!j.entries.length || v.total >= j.total) break;
+      // Hasta tener toda la conversación no se dibuja: la ventana son los últimos mensajes, y recién ahí se sabe cuáles son.
+      for (const e of j.entries) {
+        v.entries.push(e); v.total++;
+        try { noteEntry(v, e); if (v.drawn) addEntry(v, e); } catch (err) { console.error("conversación", err); }
+      }
+      const caughtUp = !j.entries.length || v.total >= j.total;
+      if (caughtUp && !v.drawn) { v.drawn = true; drawWindow(v); }
+      if (v.drawn && (j.entries.length || !v.loaded) && (atBottom || !v.loaded)) v.body.scrollTop = v.body.scrollHeight;
+      if (caughtUp) break;
     }
-    if (!v.loaded) { v.loaded = true; renderDrawer(); }
+    if (v.drawn && !v.loaded) { v.loaded = true; renderDrawer(); }
+    updateDock(v);
   } catch (err) { console.error("conversación", err); } finally { v.busy = false; }
+}
+/**
+ * Lo acoplado arriba del composer: el pedido abierto, o la barra en vivo mientras trabaja. Se actualiza en su lugar
+ * (cada sondeo y cada refresco), también mientras escribís en el composer, que no se toca.
+ */
+function updateDock(v) {
+  if (!v || conv !== v) return;
+  const c = anyCard(v.sid);
+  if (!c) return;
+  const d = dockFor(c), live = liveStatus(c, v.entries);
+  const atBottom = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 120;
+  // El pedido se rearma solo si cambió: así no se pierden el foco ni lo que marcaste.
+  const sig = d ? JSON.stringify(d) : live ? "live" : c.canMessage ? "" : `note:${c.agent}:${c.detected}`;
+  if (sig !== v.dockSig) {
+    v.dockSig = sig;
+    const kids = [];
+    if (d) kids.push(dockReqEl(c, v.sid, d));
+    else if (live) {
+      const bar = el("div", "livebar"); bar.setAttribute("role", "status");
+      bar.append(stateIcon("working"), el("span", "lt", ""), el("span", "le", ""));
+      // Detener: el centro todavía no sabe interrumpir una sesión (liveStatus.stop es false), así que no hay botón.
+      kids.push(bar);
+    }
+    if (!c.canMessage && !d) kids.push(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero."
+      : c.detected ? "Esta sesión arrancó antes de que la máquina tuviera los hooks de vk-bridge: se ve su conversación, pero para escribirle o contestar permisos desde acá hay que reiniciarla (cerrarla y volver a abrirla en la app)."
+      : "Esta sesión no acepta mensajes ahora."));
+    v.dock.replaceChildren(...kids);
+    v.dock.hidden = !kids.length;
+    v.dock.classList.toggle("asks", !!d);
+    if (atBottom) v.body.scrollTop = v.body.scrollHeight; // lo que aparece abajo no tapa el último mensaje
+  }
+  const bar = v.dock.querySelector(".livebar");
+  if (bar && live) { bar.querySelector(".lt").textContent = live.text; bar.querySelector(".le").textContent = live.elapsed; }
 }
 setInterval(pollConv, 2000);
 
@@ -1663,44 +1730,51 @@ function drawDrawer(d, keepComposer) {
   const sid = sidOf(c);
   const st = statusOf(c);
   const v = convFor(c);
+  const h = sessionHeader(c, { archived: state.archived });
   const head = el("div", "dhead");
-  const hwrap = el("div");
-  // Arriba: proyecto, máquina, agente y demás en una línea; después el título.
-  const pj = el("div", `meta projname pc-${colorOf(c.project)}`); pj.append(el("span", "pdot"), el("span", null, c.project));
-  hwrap.append(pj, el("h2", null, cleanTitle(c.title)));
-  hwrap.classList.add("hwrap");
+  // Línea 1: cerrar, el estado y el título; las acciones como íconos (en un panel angosto quedan solo en ⋯).
+  const l1 = el("div", "dh1");
+  const ib = (icon, title, fn, cls = "") => { const b = el("button", `x ${cls}`.trim()); b.type = "button"; b.append(typeof icon === "string" ? svg(icon) : icon); b.title = title; b.setAttribute("aria-label", title); b.onclick = (e) => { e.stopPropagation(); fn(b); }; return b; };
+  l1.append(ib("close", "Cerrar (Esc)", () => select(""), "dclose"));
+  const t = el("h2", null, h.title); t.title = h.title;
+  const chip = el("span", `dstate s-${h.state}`); const si = stateIcon(h.state); si.setAttribute("aria-hidden", "true"); chip.append(si, el("span", null, h.stateLabel));
+  if (c.manual?.note) chip.title = c.manual.note;
+  l1.append(t, chip);
+  const ICONS = { priority: () => prioIcon(c.priority), waiting: () => svg("waiting"), done: () => svg("done") };
+  for (const it of h.icons) {
+    const b = ib(ICONS[it.id](), it.label, (anchor) => headerAct(c, it.id, anchor), "dicon");
+    b.setAttribute("aria-pressed", String(it.pressed)); if (it.pressed) b.classList.add("on");
+    l1.append(b);
+  }
+  const more = ib(svg("more"), "Más acciones", (anchor) => { if (ctxFor === sidOf(c) && ctxEl?.anchor === anchor) return closeCtx(); openCtx(c, anchor, { panel: true }); }, "dmore");
+  more.setAttribute("aria-haspopup", "menu");
+  // Agrandar a toda la pantalla, o volver al panel; se recuerda para la próxima sesión que abras.
+  l1.append(more, ib(state.full ? "shrink" : "expand", state.full ? "Volver al panel (⇧F)" : "Pantalla completa (⇧F)", () => toggleFull(), "dfull"));
+  // Línea 2: los datos en una sola línea (proyecto, máquina, agente, rama…), la familia y hace cuánto.
+  const l2 = el("div", "dmeta");
+  const items = el("div", "dmeta-items");
+  for (const m of h.meta) {
+    if (m.k === "project") { const pj = el("span", `dproj pc-${colorOf(c.project)}`); pj.append(el("span", "pd"), el("span", null, m.text)); items.append(pj); continue; }
+    items.append(el("span", "sep", "·"), el("span", `dm-${m.k}`, m.text));
+  }
   const mom = parentCard(c);
   const kids = allCards().filter((x) => x.machine === c.machine && x.parentSessionId === c.sessionId);
-  if (mom || kids.length) {
-    const fam = el("div", "family");
-    if (mom) { fam.append(el("span", null, "Lanzada desde ")); const a = el("button", "link", cleanTitle(mom.title)); a.onclick = () => select(sidOf(mom)); fam.append(a); }
-    if (kids.length) {
-      fam.append(el("span", null, `${mom ? " · " : ""}Lanzó ${kids.length}: `));
-      kids.forEach((k, i) => { const a = el("button", "link", cleanTitle(k.title)); a.onclick = () => select(sidOf(k)); if (i) fam.append(el("span", null, ", ")); fam.append(a); });
-    }
-    hwrap.append(fam);
+  if (mom) { const a = el("button", "link", `↑ ${cleanTitle(mom.title)}`); a.type = "button"; a.title = `Lanzada desde «${cleanTitle(mom.title)}»`; a.onclick = () => select(sidOf(mom)); items.append(el("span", "sep", "·"), a); }
+  if (kids.length) {
+    const a = el("button", "link", `Lanzó ${kids.length}`); a.type = "button"; a.title = "Las sesiones que lanzó";
+    a.onclick = (e) => {
+      e.stopPropagation(); if (ctxFor === `kids:${sidOf(c)}`) return closeCtx();
+      closeCtx(); ctxFor = `kids:${sidOf(c)}`;
+      const m = el("div", "ctx"); m.setAttribute("role", "menu");
+      for (const k of kids) { const b = mi(cleanTitle(k.title), "", () => select(sidOf(k))); b.append(el("span", "meta", k.project)); m.append(b); }
+      ctxEl = m; ctxEl.anchor = a; placeMenu(m, a);
+    };
+    items.append(el("span", "sep", "·"), a);
   }
-  const meta = el("div", "meta");
-  meta.append(el("span", "tag", c.machine), el("span", "tag", agentName(c.agent)));
-  if (c.origin) meta.append(el("span", "tag", c.origin === "app" ? "app" : "terminal"));
-  if (c.detected) { const t = el("span", "tag", "sin hooks"); t.title = "Detectada corriendo en la máquina; el estado sale de su conversación."; meta.append(t); }
-  if (c.scheduled) meta.append(el("span", "tag auto", `programada: ${c.scheduled}`));
-  if (c.loop) meta.append(el("span", "tag auto", "con loop"));
-  if (c.branch) meta.append(el("span", "tag", c.branch));
-  meta.append(el("span", null, ago(c.updatedAt)));
-  pj.append(...meta.childNodes);
-  hwrap.append(roadmapPick(c));
-  // Las acciones (marcar, coordinadora, prioridad) en una sola fila.
-  const acts = el("div", "dacts"); acts.append(manualEl(c, sid), ...(state.archived ? [] : [prioSetEl(c, sid)]));
-  hwrap.append(acts);
-  const x = el("button", "x"); x.append(svg("close")); x.title = "Cerrar (Esc)"; x.onclick = () => select("");
-  // Agrandar a toda la pantalla, o volver al panel; se recuerda para la próxima sesión que abras.
-  const full = el("button", "x"); full.append(svg(state.full ? "shrink" : "expand"));
-  full.title = state.full ? "Volver al panel (⇧F)" : "Pantalla completa (⇧F)"; full.onclick = () => toggleFull();
-  const xs = el("div", "xs"); xs.append(full, x);
-  head.append(hwrap, xs);
+  l2.append(items, el("span", "dago", ago(c.updatedAt)));
+  head.append(l1, l2);
 
-  // Debajo de la conversación: lo que pasa ahora.
+  // Debajo de la conversación: lo que no se acopla (la conversación vacía, un envío que no llegó, el error).
   const tail = [];
   if (v.loaded && !v.total) {
     tail.push(el("div", "note", c.agent === "codex" ? "La conversación completa solo está para Claude." : "La conversación aparece con el próximo evento de la sesión."));
@@ -1709,28 +1783,10 @@ function drawDrawer(d, keepComposer) {
   const lastSent = (c.messages ?? []).slice(-1)[0];
   if (lastSent && !lastSent.ok) tail.push(el("div", "st-error", `Tu último mensaje no llegó: ${lastSent.reason ?? "error"} (${ago(lastSent.at)})`));
   if (c.error) tail.push(el("div", "st-error", `Error: ${c.error}`));
-  if (c.pending) tail.push(pendingEl(c, sid));
-  const live = el("div", `live ${st.cls}`);
-  if (c.col === "working") live.append(el("span", "pulse"));
-  live.append(el("span", null, st.text));
-  tail.push(live);
-  const rs = el("details", "resume");
-  rs.append(el("summary", null, "Retomar en la terminal o archivar"), el("code", "cmd", c.resume));
-  const rrow = el("div", "row");
-  const copy = el("button", "btn", "Copiar comando");
-  copy.onclick = async () => { try { await navigator.clipboard.writeText(c.resume); copy.textContent = "Copiado ✓"; } catch { window.prompt("Copiá el comando:", c.resume); } setTimeout(() => (copy.textContent = "Copiar comando"), 1500); };
-  const arch = el("button", "btn", c.archived ? "Desarchivar" : "Archivar");
-  arch.onclick = async () => { await post(`/api/sessions/${sid}/${c.archived ? "unarchive" : "archive"}`, {}); select(""); refresh(true); };
-  rrow.append(copy, arch); rs.append(rrow); tail.push(rs);
-  if (!c.canMessage) tail.push(el("div", "note", c.agent === "codex" ? "A Codex no se le puede escribir desde el tablero."
-    : c.detected ? "Esta sesión arrancó antes de que la máquina tuviera los hooks de vk-bridge: se ve su conversación, pero para escribirle o contestar permisos desde acá hay que reiniciarla (cerrarla y volver a abrirla en la app)."
-    : "Esta sesión no acepta mensajes ahora."));
-  // Si el panel ya muestra el detalle desplegado, no se cierra al redibujar.
-  const wasOpen = v.tail.querySelector("details.resume")?.open;
-  if (wasOpen) rs.open = true;
   v.tail.replaceChildren(...tail);
+  updateDock(v);
 
-  const parts = [head, v.body];
+  const parts = [head, v.body, v.dock];
   if (c.canMessage) {
     const comp = el("div", "composer");
     const box = el("div", "box");
@@ -1861,6 +1917,17 @@ $("#veil").onclick = () => { if (shell.peek) { shell.peek = false; applyShell();
     if (d) { e.preventDefault(); setW(shell.panel.width + d); }
   };
 }
+// Y aprueba y N rechaza el permiso acoplado al composer de la sesión abierta (dockKey decide cuándo vale).
+document.addEventListener("keydown", (e) => {
+  const v = conv;
+  if (!v || !state.sel || v.sid !== state.sel || !$("#drawer").classList.contains("open") || v.dock.hidden) return;
+  const c = anyCard(state.sel), d = c ? dockFor(c) : null;
+  const f = document.activeElement, field = !!f && (/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) || f.isContentEditable);
+  const act = dockKey(e, { typing, field, menu: !!ctxEl, dialog: !!document.querySelector("dialog[open]"), dock: d });
+  if (!act || v.dockSig !== JSON.stringify(d)) return; // solo el pedido que estás viendo
+  e.preventDefault();
+  answerPending(state.sel, d, "decide", { behavior: act }, v.dock.querySelector(".dock-req"));
+});
 function toggleFull() {
   state.full = !state.full; localStorage.setItem("vkb:full", state.full ? "1" : "0");
   renderDrawer(true);
@@ -1928,7 +1995,8 @@ function render(force) {
     view);
   $("#content").classList.toggle("boardview", view.classList?.contains("board") ?? false);
   if (view.classList?.contains("board")) restoreBoardScroll(view, scrollSnap);
-  if (force || !typing) renderDrawer();
+  const menuInPanel = !!ctxEl?.anchor && $("#drawer").contains(ctxEl.anchor);
+  if (force || (!typing && !menuInPanel)) renderDrawer(); else updateDock(conv);
 }
 async function refresh(force = false) {
   try {
@@ -1937,9 +2005,10 @@ async function refresh(force = false) {
     const text = await r.text();
     if (!r.ok) throw new Error(String(r.status));
     // Redibujar solo si cambió algo (o cada minuto, para los «hace N min»), y nunca mientras escribís.
-    if ((force || text !== lastText || Date.now() - lastRender > 60_000) && (force || !typing)) {
-      data = JSON.parse(text); lastText = text; lastRender = Date.now();
-      render(force);
+    if (force || text !== lastText || heldRender || Date.now() - lastRender > 60_000) {
+      if (text !== lastText) { data = JSON.parse(text); lastText = text; }
+      // Mientras escribís no se redibuja (perderías el foco), pero lo acoplado al composer sí: un permiso nuevo no espera.
+      if (force || !typing) { lastRender = Date.now(); heldRender = false; render(force); } else { heldRender = true; updateDock(conv); }
     }
     // Solo se ve si algo anda mal; la hora de la última actualización queda de tooltip.
     $("#status").textContent = ""; $("#status").classList.remove("bad");
