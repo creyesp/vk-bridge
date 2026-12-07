@@ -159,7 +159,7 @@ export async function startHubServer(o: HubServerOpts) {
       }
       const im = url.pathname.match(/^\/icons\/(icon-192|icon-512|apple-touch-icon)\.png$/);
       if (req.method === "GET" && im) return send(res, 200, readFileSync(join(HERE, "..", "web", "icons", `${im[1]}.png`)), "image/png");
-      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board|phone|roadmap|roadmap-ui|roadmap-edit)\.js$/);
+      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board|phone|keys|roadmap|roadmap-ui|roadmap-edit)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       // Las dos hojas de estilo del tablero: los tokens (claro y oscuro) y los componentes.
       const cm = url.pathname.match(/^\/web\/(tokens|board)\.css$/);
