@@ -46,6 +46,8 @@ Prioridad: `--working` deja de ser ámbar, así que Media y Baja dejan de tener 
 sigue en `--error`; Media va en tinta sobre `--hover` y Baja en `--ink2`. Se leen por las barras y el
 texto, como antes.
 
+El texto «hoy» del roadmap pasa de `#fff` a `--bg`: sobre el `--error` claro del oscuro no se leía.
+
 Campos (inputs del menú, del diálogo, de «Esperando a otros» y del roadmap): fondo `--surface` y borde
 `--line2`. Bloques de código: `--col`.
 
@@ -73,8 +75,12 @@ Cada clase, un significado:
 - `ctx sub` (submenú) → `ctx submenu`; `.sub` queda para los subtítulos.
 - `.card.act` → `.card.to-decide` (`.act` es la vista Actividad).
 - `.tag.sched` → `.tag.auto` (`.sched` es la vista Programadas).
+- `.card .chead` estaba definida dos veces; queda una (la que ganaba).
 - Salen reglas de clases que nadie usa: `.chip` y la del carrusel, `.mtoggle`, `.rsep`,
   `.side-head`, `.subhead`, `.hfolders`, `.hsec`, `.hgrid`.
+
+`.card` no se renombra: sus otras reglas (`.hgrid .card`, `.kids .card`, `.carousel .ccards .card`…) son
+la misma tarjeta en otro contenedor, no otro componente.
 
 Quedan como están los modificadores de estado compartidos (`.on`, `.sel`, `.drop`, `.off`, `.open`):
 significan lo mismo en todos lados.
