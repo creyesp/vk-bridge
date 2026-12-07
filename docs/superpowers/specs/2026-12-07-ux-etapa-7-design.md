@@ -48,6 +48,7 @@ En sus elementos quedan las teclas que son de ese campo: ⌘↩ del composer y d
 - Al apretar se desplaza hasta la elegida y se le pasa el foco, así ↵ la abre aunque antes el foco estuviera en Filtrar.
 - La marca es un contorno de foco (`--working`), distinto del borde de la abierta (`.sel`). Solo se ve con `body.kbdnav`, que se apaga con el mouse o el dedo.
 - Abrir una sesión la vuelve la elegida.
+- P deja el foco en la prioridad actual del menú: Tab cambia y ↵ elige. Adentro de los menús las flechas no se mueven.
 - R, W, E y P actúan sobre la elegida si está a la vista; si no, sobre la abierta. Usan el mismo camino que la cabecera: `headerAct`, anclado al ícono del panel o al ⋯ de la tarjeta.
 - **Decisión: J/K no abre la sesión.** `select` la marca como leída y redibuja todo, así que abre ↵. Esto vale también en el monitor, donde el panel siempre abierto no sigue a J/K.
 
@@ -65,6 +66,9 @@ En sus elementos quedan las teclas que son de ese campo: ⌘↩ del composer y d
   - cada palabra tiene que estar: seguida al inicio de una palabra vale 3, en el medio 2, y salteada 1 (salteada tiene que arrancar en el inicio de una palabra y no estirarse más del triple de su largo, así «pagos» no trae «página de precios»);
   - también busca en palabras clave: la máquina, «kanban»…;
   - cada grupo queda en su lugar y adentro se ordena por puntaje.
+- Actúa sobre lo que mostraba al abrirse. Guarda la sesión del chip y la firma del permiso a la vista (`pal.from`):
+  - El mouse adentro de la paleta apaga la marca de J/K, y eso no cambia el blanco.
+  - Si detrás del velo el «1 de 3» pasó al siguiente, Aprobar no contesta un pedido que no viste.
 - Elegir cierra la paleta y después actúa: un menú abierto desde ahí quedaría detrás del `<dialog>`, y el foco del composer se lo robaría el cierre.
 - En el celular va arriba, casi del ancho, con filas de 44 px y sin teclas, y sin «barra lateral» ni «atajos». Abrirla cierra el menú, la hoja «Más» y la fila deslizada; con otra hoja abierta, ⌘K no hace nada.
 

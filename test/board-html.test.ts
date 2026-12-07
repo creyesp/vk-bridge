@@ -507,6 +507,10 @@ test("etapa 7: la paleta y la hoja de atajos son <dialog>; la paleta se abre tam
   assert.match(fnBody(html, "openPalette"), /\.showModal\(\)/);
   assert.match(fnBody(html, "drawPalette"), /paletteFilter\(/);
   assert.match(fnBody(html, "openHelp"), /helpGroups\(/);
+  // La paleta actúa sobre lo que mostraba al abrirse: la sesión del chip y el permiso que se veía (no el que llegó detrás).
+  assert.match(fnBody(html, "openPalette"), /pal\.from = \{ sid: [^}]*dockSig/);
+  assert.match(fnBody(html, "runPalette"), /runKey\(it\.id, undefined, pal\.from\)/);
+  assert.match(fnBody(html, "answerDock"), /seenSig !== undefined && o\.v\.dockSig !== seenSig/);
   assert.match(rulesFor(css, "dialog#palette").join(";"), /box-shadow:\s*var\(--sh2\)/);
   assert.match(rulesFor(css, "dialog#palette::backdrop").join(";"), /var\(--scrim\)/);
   // En el celular la paleta no tapa la hoja: no se apila sobre otro diálogo (resolveKey) y se ajusta al ancho.

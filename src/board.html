@@ -2522,9 +2522,11 @@ function openDock() {
   return d ? { v, d } : null;
 }
 /** Aprueba o rechaza solo el pedido que estás viendo (el siguiente de «1 de 3» puede haber llegado recién). */
-function answerDock(behavior) {
+function answerDock(behavior, seenSig) {
   const o = openDock();
   if (!o || o.v.dockSig !== JSON.stringify(o.d)) return;
+  // Desde la paleta: solo el pedido que se veía al abrirla (detrás del velo el «1 de 3» puede haber pasado al siguiente).
+  if (seenSig !== undefined && o.v.dockSig !== seenSig) return;
   answerPending(state.sel, o.d, "decide", { behavior }, o.v.dock.querySelector(".dock-req"));
 }
 /** El ancla del menú que abren W y P: el ícono de la cabecera si la sesión está abierta; si no, el ⋯ de la tarjeta. */
@@ -2542,9 +2544,9 @@ function replyTo(c) {
   if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 const GO_VIEWS = { goInbox: "home", goBoard: "board", goList: "list", goCoord: "coord", goIdeas: "ideas", goHistory: "history", goActivity: "activity", goSched: "sched", goRoadmap: "roadmap" };
-/** Hace una acción del teclado o de la paleta. */
-function runKey(action, arg) {
-  const c = keyTarget();
+/** Hace una acción del teclado o de la paleta. La paleta pasa la sesión y el permiso que mostraba al abrirse. */
+function runKey(action, arg, from) {
+  const c = from ? anyCard(from.sid) : keyTarget();
   if (GO_VIEWS[action]) return goView(GO_VIEWS[action], action === "goList");
   switch (action) {
     case "workspace": if (arg !== state.ws) switchWs(arg); return;
@@ -2556,15 +2558,23 @@ function runKey(action, arg) {
     case "close": return select("");
     case "help": return openHelp();
     case "full": return toggleFull();
-    case "approve": return answerDock("allow");
-    case "deny": return answerDock("deny");
+    case "approve": return answerDock("allow", from?.dockSig);
+    case "deny": return answerDock("deny", from?.dockSig);
     case "coordPrev": return coordNav?.();
     case "coordNext": return coordNavNext?.();
     case "next": return moveKeyCursor(1);
     case "prev": return moveKeyCursor(-1);
     case "open": if (c && sidOf(c) !== state.sel) select(sidOf(c)); return;
     case "reply": return replyTo(c);
-    case "waiting": case "done": case "priority": if (c) headerAct(c, action, actionAnchor(c, action)); return;
+    case "waiting": case "done": if (c) headerAct(c, action, actionAnchor(c, action)); return;
+    case "priority": {
+      if (!c) return;
+      headerAct(c, action, actionAnchor(c, action));
+      // Desde el teclado el foco entra al menú, en la prioridad que tiene: Tab cambia y ↵ elige.
+      const items = [...(ctxEl?.querySelectorAll(".mi") ?? [])];
+      (items.find((b) => b.querySelector(".meta")) ?? items[0])?.focus();
+      return;
+    }
     case "newSession": return openNew();
     case "theme": return $("#themeBtn").click();
   }
@@ -2598,7 +2608,7 @@ function onKey(e) {
 document.addEventListener("keydown", onKey, true);
 
 /* La paleta ⌘K: sesiones, vistas y acciones, con lo de la seleccionada primero. Los ítems se arman al abrirla. */
-const pal = { items: [], shown: [], hl: 0 };
+const pal = { items: [], shown: [], hl: 0, from: null };
 const PAL_ICON = { approve: "done", deny: "close", open: "expand", reply: "reply", waiting: "waiting", done: "done", priority: "pin", newSession: "plus", sidebar: "panel", help: "keyboard",
   goInbox: "vhome", goBoard: "vboard", goList: "vlist", goCoord: "vcoord", goIdeas: "videas", goHistory: "vhistory", goActivity: "vactivity", goSched: "vsched", goRoadmap: "vroadmap" };
 const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -2615,6 +2625,8 @@ function openPalette() {
   // En el celular no hay barra que plegar ni teclado físico: esas dos no van.
   if (shell.mode === "phone") pal.items = pal.items.filter((it) => it.id !== "sidebar" && it.id !== "help");
   pal.hl = 0;
+  // Lo que muestra es sobre lo que actúa: el mouse adentro de la paleta apaga la marca de J/K y cambiaría el blanco.
+  pal.from = { sid: target?.sid ?? "", dockSig: open ? conv?.dockSig : undefined };
   const chip = $("#palTarget");
   chip.hidden = !target; chip.textContent = target?.title ?? ""; chip.title = target ? `Seleccionada: ${target.title}` : "";
   if (c) { chip.className = `pal-target s-${cardState(c)}`; }
@@ -2657,7 +2669,7 @@ function paintPalette(scroll) {
 function runPalette(it) {
   $("#palette").close();
   if (it.sid) { document.body.classList.remove("kbdnav"); return select(it.sid); }
-  runKey(it.id);
+  runKey(it.id, undefined, pal.from);
 }
 $("#palInput").oninput = () => { pal.hl = 0; drawPalette(); };
 $("#palInput").onkeydown = (e) => {
