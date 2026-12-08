@@ -455,7 +455,7 @@ body[data-shell="monitor"] .board .col:not(.folded) { flex-basis: 300px; }
 @media (max-width: 768px) and (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
 /* viewport-fit=cover: con el celular apaisado, la barra (.sidebar) y el contenido no van bajo el notch ni bajo la barra de inicio. */
 .content { padding-bottom: calc(28px + env(safe-area-inset-bottom)); } .content.boardview { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
-#newForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
+#newForm .end, #shareForm .end { flex-wrap: wrap; gap: 8px; } #newForm .end .grow { margin-right: auto; }
 
 /* Conversación */
 .conv { display: flex; flex-direction: column; gap: 14px; }
@@ -542,15 +542,15 @@ pre.io.err { color: var(--error); }
 .sitem.child::before { content: ""; position: absolute; left: calc(18px + var(--depth) * 14px); top: 8px; bottom: 8px; border-left: 1px solid var(--line); }
 
 /* Nueva sesión */
-dialog#newDlg { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: inherit; width: min(560px, 94vw); padding: 0; box-shadow: var(--sh2); }
-dialog#newDlg::backdrop { background: var(--scrim); }
-#newForm { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
-#newForm h2 { margin: 0 0 4px; font-size: var(--fs-md); }
-#newForm label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); color: var(--ink2); }
-#newForm input, #newForm select, #newForm textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 8px 10px; }
-#newForm textarea { resize: vertical; }
+dialog#newDlg, dialog#shareDlg { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: inherit; width: min(560px, 94vw); padding: 0; box-shadow: var(--sh2); }
+dialog#newDlg::backdrop, dialog#shareDlg::backdrop { background: var(--scrim); }
+#newForm, #shareForm { display: flex; flex-direction: column; gap: 12px; padding: 20px 22px; }
+#newForm h2, #shareForm h2 { margin: 0 0 4px; font-size: var(--fs-md); }
+#newForm label, #shareForm label { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); color: var(--ink2); }
+#newForm input, #newForm select, #newForm textarea, #shareForm input, #shareForm select, #shareForm textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line2); border-radius: var(--r-md); padding: 8px 10px; }
+#newForm textarea, #shareForm textarea { resize: vertical; }
 #newForm .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-#newForm .end { justify-content: flex-end; }
+#newForm .end, #shareForm .end { justify-content: flex-end; }
 .cwdrow { display: flex; gap: 8px; } .cwdrow input { flex: 1; min-width: 0; }
 .browse { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; font-size: var(--fs-sm); }
 .browse .bhead { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--side); border-bottom: 1px solid var(--line); }
@@ -798,7 +798,7 @@ body[data-shell="phone"] .dh1 .dclose { display: flex; align-items: center; gap:
 body[data-shell="phone"] .dh1 .dclose svg { width: 22px; height: 22px; }
 body[data-shell="phone"] .dh1 .dfull { display: none; }
 /* Nueva sesión: también una hoja inferior. */
-body[data-shell="phone"] dialog#newDlg { margin: auto 0 0; width: 100%; max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - 12px); border: 0;
+body[data-shell="phone"] dialog#newDlg, body[data-shell="phone"] dialog#shareDlg { margin: auto 0 0; width: 100%; max-width: 100%; max-height: calc(100dvh - env(safe-area-inset-top) - 12px); border: 0;
   border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom); overflow-y: auto; }
 body[data-shell="phone"] #newForm .two { grid-template-columns: 1fr; }
 @media (prefers-reduced-motion: reduce) { dialog.sheet { animation: none; } .lswipe .lrow { transition: none; } }

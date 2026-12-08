@@ -26,7 +26,8 @@ import { importPast, markScheduled, fixProjects } from "./import-past.ts";
 import { LoopTracker } from "./loops.ts";
 const loops = new LoopTracker();
 import { execFile } from "node:child_process";
-import { handleEvent, socketOwnedByMe } from "../handler.ts";
+import { socketOwnedByMe } from "../handler.ts";
+import { registerCreated } from "./created.ts";
 import { loadAgentConfig, saveAgentConfig, readAgentToken, agentPort } from "./config.ts";
 
 /** Arranque del agente de esta máquina: node src/agent/main.ts */
@@ -103,11 +104,9 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     if (!a.ok) return a;
     const err = await launchTmux(bins, a.file, a.args);
     if (err) { log(`no se pudo crear la sesión: ${err}`); return { ok: false, reason: `tmux: ${err}` }; }
-    // Registro previo: queda oculto hasta el primer prompt y ya sabe cómo retomarse.
-    handleEvent({ agent: "claude", hook_event_name: "SessionStart", session_id: c.sessionId, cwd: c.cwd, env: { entrypoint: "cli" } }, deps);
-    const rec = state.get(c.sessionId);
-    // Una hija creada desde el tablero nace con su madre (no hay «derived-from» en su conversación).
-    if (rec) { rec.tmux = a.tmux; if (c.parent && /^[A-Za-z0-9_-]{1,100}$/.test(c.parent)) rec.parentSessionId = c.parent; state.save(); }
+    // Se ve desde que nace y ya sabe cómo retomarse; el centro la recibe ahora, no en el primer hook.
+    const rec = registerCreated({ sessionId: c.sessionId, cwd: c.cwd, name: c.name, parent: c.parent }, a.tmux, deps);
+    if (rec) link?.push(publicOf({ ...rec, pending: pending.current(c.sessionId), pendingCount: pending.count(c.sessionId) }, existsSync));
     log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
     return { ok: true };
   }

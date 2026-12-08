@@ -588,3 +588,11 @@ test("manifest: la app instalada aparece al compartir en Android, y lo compartid
   const man = JSON.parse(read("../src/web/manifest.webmanifest"));
   assert.deepEqual(man.share_target, { action: "/", method: "GET", params: { title: "title", text: "text", url: "url" } });
 });
+
+test("el diálogo de compartir usa el mismo formulario que el de nueva sesión (campos uno abajo del otro)", () => {
+  const css = readFileSync(new URL("../src/web/board.css", import.meta.url), "utf8");
+  const rule = (sel: string) => css.split("}").find((r) => r.split("{")[0].split(",").map((s) => s.trim()).includes(sel));
+  assert.ok(rule("dialog#shareDlg"), "el diálogo tiene su caja");
+  assert.ok(rule("#shareForm")?.includes("flex-direction: column"), "el form apila");
+  assert.ok(rule("#shareForm label")?.includes("flex-direction: column"), "cada campo apila su label");
+});
