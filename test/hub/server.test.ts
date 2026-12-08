@@ -695,3 +695,21 @@ test("el centro sirve el manifiesto y los íconos solo a la persona de la lista"
     assert.equal((await h.board("/icons/..%2fboard.html")).status, 404);
   } finally { await h.s.close(); }
 });
+
+test("cancel-queued y message-socket: sin id dan 400; con id viajan al agente", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    for (const action of ["cancel-queued", "message-socket"]) {
+      const bad = await h.board(`/api/sessions/mac/S1/${action}`, { method: "POST", body: JSON.stringify({}) });
+      assert.equal(bad.status, 400);
+      const r = await h.board(`/api/sessions/mac/S1/${action}`, { method: "POST", body: JSON.stringify({ id: "q-1" }) });
+      assert.deepEqual(await r.json(), { ok: true });
+    }
+    assert.deepEqual(a.got.map((c: any) => [c.type, c.sessionId, c.queuedId]).slice(-2), [["cancel-queued", "S1", "q-1"], ["message-socket", "S1", "q-1"]]);
+    a.stop();
+  } finally { await h.s.close(); }
+});

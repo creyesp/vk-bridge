@@ -100,3 +100,15 @@ export class MessageQueue {
     }
   }
 }
+
+export type QueueCommand = { type: "cancel-queued" | "message-socket"; sessionId: string; id: string };
+
+/** Los dos comandos del tablero sobre un mensaje en cola: sacarlo, o sacarlo y mandarlo por el socket como antes. */
+export async function queueCommand(
+  c: QueueCommand, queue: MessageQueue, socket: (sessionId: string, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (c.type === "cancel-queued") return queue.cancel(c.sessionId, c.id);
+  const m = queue.take(c.sessionId, c.id);
+  if (!m) return { ok: false, reason: "ya se mandó" };
+  return socket(c.sessionId, m.text);
+}

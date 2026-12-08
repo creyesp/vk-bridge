@@ -16,7 +16,7 @@ import { UsageFeed } from "./usage-feed.ts";
 import { readLocalSchedules } from "./schedules.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
-import { MessageQueue } from "./queue.ts";
+import { MessageQueue, queueCommand } from "./queue.ts";
 import { realRun } from "./tmux.ts";
 import { resumeSession } from "./resume.ts";
 import { listDirs } from "./dirs.ts";
@@ -87,7 +87,9 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
       paths.push(saveAttachment(inbox, c.sessionId, a.name, buf));
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
-    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified, queue, resume);
+    const r = await deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified, queue, resume);
+    // En cola cuenta como entregado; el centro lo ve como data, para no tocar el tipo de resultado del bus.
+    return r.ok && r.queued ? { ok: true, data: { queued: true } } : r.ok ? { ok: true } : r;
   }
   if (c.type === "list-dirs") {
     const r = listDirs(String(c.path ?? ""), homedir());
@@ -107,6 +109,9 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
     return { ok: true };
   }
+  if (c.type === "cancel-queued" || c.type === "message-socket")
+    return queueCommand({ type: c.type, sessionId: c.sessionId, id: c.queuedId }, queue,
+      (sid, text) => deliverToSession(state, sid, text, deliverMessage, () => new Date(), verified));
   if (c.type === "decision") return pending.resolve(c.requestId, c.decision) === "ok" ? { ok: true } : { ok: false, reason: "el pedido ya no está" };
   if (c.type === "set-mode") { config = { ...config, mode: c.mode }; saveAgentConfig(dir, config); log(`modo: ${c.mode}`); return { ok: true }; }
   return { ok: false, reason: "pedido desconocido" };

@@ -123,3 +123,18 @@ test("la cola guardada se carga de nuevo y drainAll la vacía", async () => {
   await b.q.drainAll();
   assert.deepEqual(b.env.pasted, ["persistido"]);
 });
+
+test("queueCommand: cancel-queued saca el mensaje; message-socket lo saca y lo entrega por el socket", async () => {
+  const { queueCommand } = await import("../../src/agent/queue.ts");
+  const { state, q } = setup({ pending: 1 });
+  q.enqueue(SID, "uno"); q.enqueue(SID, "dos");
+  const [a, b] = state.get(SID)!.queued!.map((m) => m.id);
+  const viaSocket: string[] = [];
+  const socket = async (sid: string, text: string) => { viaSocket.push(`${sid}:${text}`); return { ok: true as const }; };
+  assert.deepEqual(await queueCommand({ type: "cancel-queued", sessionId: SID, id: a }, q, socket), { ok: true });
+  assert.deepEqual(await queueCommand({ type: "message-socket", sessionId: SID, id: b }, q, socket), { ok: true });
+  assert.deepEqual(viaSocket, [`${SID}:dos`]);
+  assert.deepEqual(state.get(SID)!.queued, []);
+  for (const type of ["cancel-queued", "message-socket"] as const)
+    assert.deepEqual(await queueCommand({ type, sessionId: SID, id: a }, q, socket), { ok: false, reason: "ya se mandó" });
+});
