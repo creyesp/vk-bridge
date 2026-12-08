@@ -138,3 +138,39 @@ test("queueCommand: cancel-queued saca el mensaje; message-socket lo saca y lo e
   for (const type of ["cancel-queued", "message-socket"] as const)
     assert.deepEqual(await queueCommand({ type, sessionId: SID, id: a }, q, socket), { ok: false, reason: "ya se mandó" });
 });
+
+test("si aparece un diálogo entre el pegado y el Enter, no manda Enter; lo manda cuando la sesión vuelve a estar libre", async () => {
+  const { state, q, env } = setup({ pending: 1 });
+  q.enqueue(SID, "hola"); await q.drain(SID);
+  // La primera captura está libre; la segunda (antes del Enter) muestra el permiso.
+  const screens = [fx("idle"), fx("permission")];
+  const keys: string[][] = [];
+  (q as any).d.run = async (_f: string, args: string[], input?: string) => {
+    if (args[0] === "has-session") return { code: 0, stdout: "" };
+    if (args[0] === "capture-pane") return { code: 0, stdout: screens.length ? screens.shift()! : env.screen };
+    if (args[0] === "load-buffer") env.pasted.push(input ?? "");
+    if (args[0] === "send-keys") keys.push(args);
+    return { code: 0, stdout: "" };
+  };
+  env.pending = 0; env.screen = fx("permission");
+  await q.drain(SID);
+  assert.deepEqual(env.pasted, ["hola"]);
+  assert.deepEqual(keys, []);
+  assert.equal(state.get(SID)!.queued![0].pasted, true);
+  env.screen = fx("idle");
+  await q.drain(SID);
+  assert.deepEqual(env.pasted, ["hola"]); // no lo vuelve a pegar
+  assert.equal(keys.length, 1);
+  assert.deepEqual(state.get(SID)!.queued, []);
+  assert.equal(state.get(SID)!.messages.at(-1)!.ok, true);
+});
+
+test("message-socket: si el socket no entrega, el mensaje vuelve a la cola en vez de perderse", async () => {
+  const { queueCommand } = await import("../../src/agent/queue.ts");
+  const { state, q } = setup({ pending: 1 });
+  q.enqueue(SID, "uno");
+  const id = state.get(SID)!.queued![0].id;
+  const r = await queueCommand({ type: "message-socket", sessionId: SID, id }, q, async () => ({ ok: false as const, reason: "la sesión no acepta mensajes" }));
+  assert.deepEqual(r, { ok: false, reason: "la sesión no acepta mensajes" });
+  assert.deepEqual(state.get(SID)!.queued!.map((m) => m.text), ["uno"]);
+});

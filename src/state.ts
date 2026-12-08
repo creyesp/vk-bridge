@@ -5,7 +5,7 @@ import { titleFor } from "./card.ts";
 
 export type SentMessage = { at: string; text: string; ok: boolean; reason?: string };
 /** Un mensaje del tablero que espera a que la sesión esté libre para pegarse por tmux. */
-export type QueuedMessage = { id: string; text: string; at: string };
+export type QueuedMessage = { id: string; text: string; at: string; /** Ya está escrito en el cuadro; falta el Enter. */ pasted?: boolean };
 
 export type SessionRecord = {
   sessionId: string;

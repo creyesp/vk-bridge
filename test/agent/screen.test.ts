@@ -40,3 +40,9 @@ test("solo cuentan las últimas 30 líneas", () => {
 test("las líneas vacías del final no cuentan en las 30", () => {
   assert.equal(screenIsFree([RULE, "❯ ", RULE, ...Array(60).fill("")].join("\n")), true);
 });
+
+test("con un texto de varias líneas ya escrito en el cuadro, sigue libre (para mandar el Enter)", () => {
+  const typed = fx("idle").replace(/❯\s+Try "fix lint errors"/, "❯ Uno.\n  Respondé solo LISTO-UNO.");
+  assert.ok(typed.includes("❯ Uno."));
+  assert.equal(screenIsFree(typed), true);
+});

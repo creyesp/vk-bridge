@@ -12,5 +12,6 @@ export function screenIsFree(capture: string): boolean {
   while (all.length && !all[all.length - 1].trim()) all.pop();
   const lines = all.slice(-30);
   if (lines.some((l) => DIALOG_MARKS.some((m) => l.includes(m)))) return false;
-  return lines.some((l, i) => l.trimStart().startsWith("❯") && isRule(lines[i - 1]) && isRule(lines[i + 1]));
+  // El cuadro: una línea ❯ con una regla justo arriba y otra más abajo (el texto ya escrito puede ocupar varias líneas).
+  return lines.some((l, i) => l.trimStart().startsWith("❯") && isRule(lines[i - 1]) && lines.slice(i + 1).some(isRule));
 }

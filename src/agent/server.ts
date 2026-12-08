@@ -51,7 +51,8 @@ export async function deliverToSession(
   if (queue && await queue.hasLiveTmux(sessionId)) return queue.enqueue(sessionId, t);
   // Lanzada por vk y su tmux ya no existe: se retoma con el mensaje (solo las de vk; las de la app o de otra terminal, nunca).
   if (resume && rec.agent === "claude" && rec.tmux) return resume(sessionId, t);
-  if (!canMessage(rec)) return { ok: false, reason: "la sesión no acepta mensajes" };
+  // El socket necesita la sesión viva: canMessage también es true para una cerrada que se retoma.
+  if (!canMessage(rec) || rec.ended || !rec.socket) return { ok: false, reason: "la sesión no acepta mensajes" };
   const r = await deliver(rec.socket!, rec.token ?? "", verified ? verified.issue(sessionId, t, now()) : t);
   if (!r.ok && r.reason === "sesión cerrada") { rec.ended = true; rec.endedAt = now().toISOString(); }
   rec.messages = [...rec.messages, { at: now().toISOString(), text: t, ok: r.ok, reason: r.ok ? undefined : r.reason }].slice(-5);

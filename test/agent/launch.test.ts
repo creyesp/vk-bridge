@@ -19,14 +19,14 @@ test("arma tmux + claude sin shell: el mensaje va como un solo argumento", () =>
   assert.ok(r.ok);
   assert.equal(r.file, "/usr/bin/tmux");
   assert.deepEqual(r.args, ["new-session", "-d", "-s", "vkb-0b9f6c1e", "-c", repo, "-e", "VK_BRIDGE_AGENT_URL=http://127.0.0.1:13302", "--", "/home/x/.local/bin/claude",
-    "--session-id", SID, "--permission-mode", "acceptEdits", "--model", "claude-opus-5-5", "-n", "Mi sesión", "hola; rm -rf / \"$(x)\""]);
+    "--session-id", SID, "--permission-mode", "acceptEdits", "--model", "claude-opus-5-5", "-n", "Mi sesión", "--", "hola; rm -rf / \"$(x)\""]);
   assert.equal(tmuxName(SID), "vkb-0b9f6c1e");
 });
 
 test("sin modelo ni nombre no agrega esas opciones", () => {
   const r = launchArgs(ok, home, bins);
   assert.ok(r.ok);
-  assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--session-id", SID, "--permission-mode", "default", ok.prompt]);
+  assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--session-id", SID, "--permission-mode", "default", "--", ok.prompt]);
 });
 
 test("rechaza carpetas fuera del home, relativas, inexistentes o que no son carpetas, también por symlink", () => {
@@ -70,7 +70,7 @@ test("bifurcar: retoma la conversación original como copia con el id nuevo; un 
   const FROM = "11111111-2222-4333-8444-555555555555";
   const r = launchArgs({ ...ok, forkFrom: FROM }, home, bins);
   assert.ok(r.ok);
-  assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--resume", FROM, "--fork-session", "--session-id", SID, "--permission-mode", "default", ok.prompt]);
+  assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--resume", FROM, "--fork-session", "--session-id", SID, "--permission-mode", "default", "--", ok.prompt]);
   assert.deepEqual(launchArgs({ ...ok, forkFrom: "../x" }, home, bins), { ok: false, reason: "id inválido" });
 });
 
@@ -79,7 +79,7 @@ test("resumeArgs: retoma la misma sesión en tmux, con el modelo y el agente", (
   assert.ok(r.ok);
   assert.equal(r.tmux, "vkb-0b9f6c1e");
   assert.deepEqual(r.args, ["new-session", "-d", "-s", "vkb-0b9f6c1e", "-c", repo, "-e", "VK_BRIDGE_AGENT_URL=http://127.0.0.1:13302", "--", "/home/x/.local/bin/claude",
-    "--resume", SID, "--permission-mode", "default", "--model", "claude-opus-5-5", "seguí; rm -rf /"]);
+    "--resume", SID, "--permission-mode", "default", "--model", "claude-opus-5-5", "--", "seguí; rm -rf /"]);
 });
 
 test("resumeArgs: con otra cuenta pasa CLAUDE_CONFIG_DIR; sin modelo no agrega --model; con scope envuelve", () => {

@@ -8,7 +8,7 @@ import type { State, SessionRecord } from "../state.ts";
 // plugin (Claude Code lo carga solo al arrancar). Se ven en el tablero con su conversación, pero sin mensajes
 // ni permisos, hasta que la sesión se reinicie y los hooks tomen el relevo.
 
-const SID = /--(?:resume|session-id)[= ]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/;
+const SID = /(?:--resume|--session-id|\s-r)[= ]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/;
 /** Quieta más que esto: terminó de responder. */
 export const ACTIVE_MS = 120e3;
 /** Sin movimiento en el archivo por esto, una sesión «Trabajando» con el turno cerrado se corrige. */

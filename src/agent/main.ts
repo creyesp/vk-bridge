@@ -17,7 +17,7 @@ import { readLocalSchedules } from "./schedules.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { MessageQueue, queueCommand } from "./queue.ts";
-import { realRun } from "./tmux.ts";
+import { realRun, tmuxAlive } from "./tmux.ts";
 import { resumeSession } from "./resume.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
@@ -71,8 +71,9 @@ const resume = (sessionId: string, text: string) => {
   const bins = launchBins();
   return resumeSession(state, sessionId, text, {
     home: homedir(), now: () => new Date(), bins,
-    ps: () => new Promise((ok) => execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (_e, out) => ok(String(out ?? "")))),
+    ps: () => new Promise((ok, fail) => execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (e, out) => e ? fail(e) : ok(String(out ?? "")))),
     launch: (file, args) => launchTmux(bins, file, args),
+    alive: (t) => bins.tmux ? tmuxAlive(realRun, bins.tmux, t) : Promise.resolve(false),
   }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) })); return r; });
 };
 

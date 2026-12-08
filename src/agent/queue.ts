@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { State, SessionRecord, SentMessage } from "../state.ts";
+import type { State, SessionRecord, SentMessage, QueuedMessage } from "../state.ts";
 import { screenIsFree } from "./screen.ts";
-import { tmuxAlive, capture, pasteAndSend, type Run } from "./tmux.ts";
+import { tmuxAlive, capture, paste, pressEnter, type Run } from "./tmux.ts";
 
 export const QUEUE_MAX = 20;
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export type QueueDeps = {
   state: State; pending: { count(sessionId: string): number }; run: Run; tmuxBin?: string;
@@ -62,38 +63,62 @@ export class MessageQueue {
   take(sessionId: string, id: string): { id: string; text: string; at: string } | null {
     const rec = this.d.state.get(sessionId);
     const m = rec?.queued?.find((x) => x.id === id);
-    if (!rec || !m || this.inflight.get(sessionId) === id) return null;
+    if (!rec || !m || m.pasted || this.inflight.get(sessionId) === id) return null;
     rec.queued = rec.queued!.filter((x) => x.id !== id);
     this.d.state.save();
     this.d.onChange(sessionId);
     return m;
   }
 
+  /** Devuelve al frente de la cola un mensaje que se sacó y no se pudo mandar por otro lado. */
+  putBack(sessionId: string, m: QueuedMessage): void {
+    const rec = this.d.state.get(sessionId);
+    if (!rec) return;
+    rec.queued = [m, ...(rec.queued ?? []).filter((x) => x.id !== m.id)];
+    this.d.state.save();
+    this.d.onChange(sessionId);
+  }
+
   private record(rec: SessionRecord, m: SentMessage) { rec.messages = [...rec.messages, m].slice(-5); }
 
+  /** Las dos guardias: vk no tiene un pedido abierto y la pantalla muestra el cuadro de texto libre. */
+  private async free(sessionId: string, tmux: string): Promise<boolean> {
+    if (this.d.pending.count(sessionId) > 0) return false;
+    if (!screenIsFree(await capture(this.d.run, this.d.tmuxBin!, tmux))) return false;
+    return this.d.pending.count(sessionId) === 0;
+  }
+
   private async once(sessionId: string): Promise<void> {
-    const { state, run, tmuxBin } = this.d;
+    const { state, tmuxBin } = this.d;
     for (;;) {
       const rec = state.get(sessionId);
       if (!rec?.queued?.length || !rec.tmux || !tmuxBin) return;
-      if (!await tmuxAlive(run, tmuxBin, rec.tmux)) {
+      if (!await tmuxAlive(this.d.run, tmuxBin, rec.tmux)) {
         const at = this.d.now().toISOString();
         for (const m of rec.queued) this.record(rec, { at, text: m.text, ok: false, reason: "la sesión se cerró antes de mandarlo" });
         rec.queued = []; rec.ended = true; rec.endedAt = at;
         state.save(); this.d.onChange(sessionId);
         return;
       }
-      // Las guardias van justo antes de pegar: un diálogo que se abre después de mirar se come el texto.
-      if (this.d.pending.count(sessionId) > 0) return;
-      if (!screenIsFree(await capture(run, tmuxBin, rec.tmux))) return;
-      if (this.d.pending.count(sessionId) > 0) return;
+      // Las guardias van justo antes de pegar y otra vez justo antes del Enter: un diálogo que se abre en el medio
+      // se come el texto o, peor, el Enter elige su primera opción.
+      if (!await this.free(sessionId, rec.tmux)) return;
       const m = state.get(sessionId)?.queued?.[0];
       if (!m) return;
       this.inflight.set(sessionId, m.id);
-      let r: Awaited<ReturnType<typeof pasteAndSend>>;
-      try { r = await pasteAndSend(run, tmuxBin, rec.tmux, sessionId, m.text, this.d.sleep); }
-      finally { this.inflight.delete(sessionId); }
-      const after = state.get(sessionId)!;
+      let r: { ok: true } | { ok: false; reason: string } = { ok: true };
+      try {
+        if (!m.pasted) {
+          r = await paste(this.d.run, tmuxBin, rec.tmux, sessionId, m.text);
+          if (r.ok) { m.pasted = true; state.save(); await (this.d.sleep ?? sleepMs)(300); }
+        }
+        if (r.ok) {
+          if (!await this.free(sessionId, rec.tmux)) return; // queda escrito; el Enter sale cuando la sesión vuelva a estar libre
+          r = await pressEnter(this.d.run, tmuxBin, rec.tmux);
+        }
+      } finally { this.inflight.delete(sessionId); }
+      const after = state.get(sessionId);
+      if (!after) return;
       after.queued = (after.queued ?? []).filter((x) => x.id !== m.id);
       this.record(after, { at: this.d.now().toISOString(), text: m.text, ok: r.ok, reason: r.ok ? undefined : r.reason });
       state.save(); this.d.onChange(sessionId);
@@ -110,5 +135,7 @@ export async function queueCommand(
   if (c.type === "cancel-queued") return queue.cancel(c.sessionId, c.id);
   const m = queue.take(c.sessionId, c.id);
   if (!m) return { ok: false, reason: "ya se mandó" };
-  return socket(c.sessionId, m.text);
+  const r = await socket(c.sessionId, m.text);
+  if (!r.ok) queue.putBack(c.sessionId, m); // que no se pierda: vuelve al frente de la cola
+  return r;
 }

@@ -52,7 +52,8 @@ export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string
   const args = ["new-session", "-d", "-s", t, "-c", r.cwd, ...env, "--", bins.claude, ...(r.forkFrom ? ["--resume", r.forkFrom, "--fork-session"] : []), "--session-id", r.sessionId, "--permission-mode", r.permissionMode];
   if (r.model) args.push("--model", r.model);
   if (name) args.push("-n", name);
-  args.push(prompt);
+  // «--»: un mensaje que empieza con «-» (una viñeta) si no se lee como una opción desconocida y claude se cierra.
+  args.push("--", prompt);
   // En Linux, tmux arrancado por el servicio queda dentro de él y systemd lo cierra al reiniciar el agente.
   // systemd-run --scope lo pone en un scope propio, así la sesión sobrevive a una actualización.
   if (bins.scope) return { ok: true, file: bins.scope, args: ["--user", "--scope", "--quiet", "--collect", "--", bins.tmux, ...args], tmux: t };
@@ -79,7 +80,7 @@ export function resumeArgs(
   const t = tmuxName(r.sessionId);
   const env = [...(bins.agentUrl ? ["-e", `VK_BRIDGE_AGENT_URL=${bins.agentUrl}`] : []), ...(r.configDir ? ["-e", `CLAUDE_CONFIG_DIR=${r.configDir}`] : [])];
   const args = ["new-session", "-d", "-s", t, "-c", r.cwd, ...env, "--", bins.claude, "--resume", r.sessionId, "--permission-mode", "default",
-    ...(r.model ? ["--model", r.model] : []), prompt];
+    ...(r.model ? ["--model", r.model] : []), "--", prompt];
   if (bins.scope) return { ok: true, file: bins.scope, args: ["--user", "--scope", "--quiet", "--collect", "--", bins.tmux, ...args], tmux: t };
   return { ok: true, file: bins.tmux, args, tmux: t };
 }

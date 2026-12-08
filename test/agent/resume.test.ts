@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { State } from "../../src/state.ts";
@@ -11,19 +11,23 @@ import { MessageQueue } from "../../src/agent/queue.ts";
 const SID = "0b9f6c1e-2d3a-4b5c-8d7e-9f0a1b2c3d4e";
 const now = () => new Date("2026-12-07T12:00:00Z");
 
-function setup(o: { ps?: string; launchErr?: string | null; account?: string; transcript?: boolean } = {}) {
+function setup(o: { ps?: string | null; launchErr?: string | null; account?: string; transcript?: boolean; alive?: boolean; mtimeAgoMs?: number } = {}) {
   const home = mkdtempSync(join(tmpdir(), "home-"));
   const repo = join(home, "repo"); mkdirSync(repo);
   const acct = join(home, o.account ?? ".claude", "projects", "x"); mkdirSync(acct, { recursive: true });
   const tp = join(acct, `${SID}.jsonl`);
-  if (o.transcript !== false) writeFileSync(tp, [JSON.stringify({ type: "assistant", message: { model: "claude-sonnet-5-5" } })].join("\n") + "\n");
+  if (o.transcript !== false) {
+    writeFileSync(tp, [JSON.stringify({ type: "assistant", message: { model: "claude-sonnet-5-5" } })].join("\n") + "\n");
+    const t = (now().getTime() - (o.mtimeAgoMs ?? 10 * 60_000)) / 1000; utimesSync(tp, t, t);
+  }
   const state = State.load(join(home, "state.json"));
   state.set(SID, { sessionId: SID, agent: "claude", cwd: repo, project: "x", title: "t", titleGeneric: false, status: "Done", ended: true, endedAt: "2026-12-07T10:00:00Z",
     updatedAt: "2026-12-07T10:00:00Z", createdAt: "2026-12-07T09:00:00Z", archived: false, engaged: true, messages: [], tmux: "vkb-0b9f6c1e", transcriptPath: tp });
   const launched: { file: string; args: string[] }[] = [];
   const deps = {
     home, now, bins: { tmux: "/usr/bin/tmux", claude: "/bin/claude", agentUrl: "http://127.0.0.1:13302" },
-    ps: async () => o.ps ?? "  1 /sbin/launchd\n",
+    ps: async () => { if (o.ps === null) throw new Error("ps falló"); return o.ps ?? "  1 /sbin/launchd\n"; },
+    alive: async () => o.alive ?? true, sleep: async () => {},
     launch: async (file: string, args: string[]) => { launched.push({ file, args }); return o.launchErr ?? null; },
   };
   return { state, deps, launched, repo, home };
@@ -73,4 +77,30 @@ test("deliverToSession: tmux de vk muerto va a retomar, no al socket", async () 
   const sock = async () => { throw new Error("no debería usar el socket"); };
   assert.deepEqual(await deliverToSession(state, SID, "seguí", sock as any, now, undefined, q, (id, t) => resumeSession(state, id, t, deps)), { ok: true });
   assert.equal(launched.length, 1);
+});
+
+test("si claude se cierra enseguida después de retomar, queda el error y la sesión sigue cerrada", async () => {
+  const { state, deps } = setup({ alive: false });
+  const r = await resumeSession(state, SID, "hola", deps);
+  assert.deepEqual(r, { ok: false, reason: "no se pudo retomar: Claude se cerró al arrancar" });
+  assert.equal(state.get(SID)!.ended, true);
+  assert.equal(state.get(SID)!.messages.at(-1)!.ok, false);
+});
+
+test("con -r <id> en otro proceso, tampoco retoma", async () => {
+  const { state, deps, launched } = setup({ ps: `  42 /home/x/.local/bin/claude -r ${SID}\n` });
+  assert.deepEqual(await resumeSession(state, SID, "hola", deps), { ok: false, reason: "la sesión sigue abierta en otro lado" });
+  assert.equal(launched.length, 0);
+});
+
+test("si el transcript cambió hace menos de 2 minutos, no retoma (puede estar abierta con -c o el selector)", async () => {
+  const { state, deps, launched } = setup({ mtimeAgoMs: 30_000 });
+  assert.deepEqual(await resumeSession(state, SID, "hola", deps), { ok: false, reason: "la sesión sigue abierta en otro lado" });
+  assert.equal(launched.length, 0);
+});
+
+test("si ps falla, no retoma", async () => {
+  const { state, deps, launched } = setup({ ps: null });
+  assert.deepEqual(await resumeSession(state, SID, "hola", deps), { ok: false, reason: "no se pudo ver si la sesión sigue abierta" });
+  assert.equal(launched.length, 0);
 });
