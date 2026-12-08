@@ -1,4 +1,4 @@
-import type { SentMessage } from "./state.ts";
+import type { SentMessage, QueuedMessage } from "./state.ts";
 import type { Agent, MachineMode, Pending } from "./types.ts";
 import type { HubSession, Manual } from "./hub/store.ts";
 import type { Machine } from "./hub/machines.ts";
@@ -9,6 +9,8 @@ export type Card = {
   sessionId: string; machine: string; machineConnected: boolean; agent: Agent; origin?: "terminal" | "app"; project: string;
   title: string; branch?: string; updatedAt: string; lastMessage?: string; error?: string; resume: string;
   cwd: string; canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; priority?: string; archived?: boolean; detected?: boolean; asks?: boolean; pinned?: boolean; unread?: boolean; workspace: string; account?: string; folder?: string; scheduled?: string; loop?: boolean;
+  /** Mensajes esperando para pegarse por tmux. */ queued?: QueuedMessage[];
+  /** Cerrada, pero lanzada por vk: un mensaje la retoma. */ resumable?: boolean;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -36,6 +38,7 @@ export function toCard(r: HubSession, connected: boolean): Card {
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
     manual: r.manual, coordinator: r.coordinator || undefined, priority: r.priority, archived: r.archived || undefined, detected: r.detected || undefined, asks: r.asks || undefined, pinned: r.pinned || undefined, unread: r.unread || undefined, workspace: r.workspace, account: r.account, folder: r.folder, scheduled: r.scheduled, loop: (r.loop && !r.ended) || undefined,
+    queued: r.queued, resumable: (r.ended && !!r.tmux) || undefined,
   };
 }
 
