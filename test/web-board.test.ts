@@ -371,3 +371,11 @@ test("homeFolders: no propone la carpeta de una sesión que no está en esa máq
     { machine: "mac", project: "pulso", cwd: "/Users/x/pulso", updatedAt: "2026-12-01T12:00:00Z" }];
   assert.deepEqual(homeFolders(cards, "mac", 5), [{ project: "pulso", cwd: "/Users/x/pulso" }]);
 });
+
+test("appLink: una sesión de Codex se abre en la app con codex://threads/<id>; las demás no tienen link", async () => {
+  const { appLink } = await import("../src/web/board.js");
+  const id = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+  assert.equal(appLink({ agent: "codex", sessionId: id }), `codex://threads/${id}`);
+  assert.equal(appLink({ agent: "claude", sessionId: id }), null);
+  assert.equal(appLink({ agent: "codex", sessionId: "../raro" }), null);
+});

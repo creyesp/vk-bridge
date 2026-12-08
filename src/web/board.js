@@ -464,3 +464,9 @@ export function pickCoordinator(ids, sel) {
   const i = Math.max(0, ids.indexOf(sel)), n = ids.length;
   return { i, sel: ids[i], prev: n > 1 ? ids[(i - 1 + n) % n] : null, next: n > 1 ? ids[(i + 1) % n] : null };
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** El link que abre la sesión en su app de escritorio: hoy solo Codex tiene uno para un hilo existente (`codex://threads/<id>`). */
+export function appLink(card) {
+  return card?.agent === "codex" && UUID.test(String(card.sessionId)) ? `codex://threads/${card.sessionId}` : null;
+}
