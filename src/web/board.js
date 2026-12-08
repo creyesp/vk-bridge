@@ -251,7 +251,7 @@ export function homeSections(cards, drafts, limit = 6) {
 /** Las carpetas para arrancar en una máquina: la más reciente de cada proyecto (el repo, no el worktree). */
 export function homeFolders(cards, machine, limit = 8) {
   const seen = new Map();
-  for (const c of [...cards].filter((x) => x.machine === machine && x.cwd).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) {
+  for (const c of [...cards].filter((x) => x.machine === machine && x.cwd && !x.remoteCwd).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) {
     if (!seen.has(c.project)) seen.set(c.project, c.cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, ""));
   }
   return [...seen].slice(0, limit).map(([project, cwd]) => ({ project, cwd }));

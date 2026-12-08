@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,10 +44,10 @@ const pending = new PendingRegistry();
 const queue = new MessageQueue({
   state, pending, run: realRun, now: () => new Date(),
   tmuxBin: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
-  onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
+  onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); },
 });
 const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));
-const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
+const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }, existsSync));
 
 const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
 const FILE_MAX = 10 * 1024 * 1024;
@@ -74,7 +74,7 @@ const resume = (sessionId: string, text: string) => {
     ps: () => new Promise((ok, fail) => execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (e, out) => e ? fail(e) : ok(String(out ?? "")))),
     launch: (file, args) => launchTmux(bins, file, args),
     alive: (t) => bins.tmux ? tmuxAlive(realRun, bins.tmux, t) : Promise.resolve(false),
-  }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) })); return r; });
+  }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) }, existsSync)); return r; });
 };
 
 const handle = async (c: HubCommand): Promise<CommandResult> => {
@@ -135,7 +135,7 @@ const link = config.hubUrl && token
 if (link) {
   feed = new TranscriptFeed({
     state, roots, log, secrets: () => (token ? [token] : []),
-    onMeta: (sid) => { const r = state.get(sid); if (r) link.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
+    onMeta: (sid) => { const r = state.get(sid); if (r) link.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); },
     cursors: async () => { const r = await link.request("GET", "/agent/transcript-cursors"); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
     post: async (b) => {
       const r = await link.request("POST", "/agent/transcript", b);
@@ -175,7 +175,7 @@ const scan = () => {
       }
       if (!changed.length) return;
       state.save();
-      for (const sid of changed) { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); }
+      for (const sid of changed) { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); }
       syncSoon();
     } catch (e) { log(`detección: ${(e as Error).message}`); }
   });

@@ -11,6 +11,7 @@ export type Card = {
   cwd: string; canMessage: boolean; messages: SentMessage[]; pending?: Pending; pendingCount?: number; parentSessionId?: string; manual?: Manual; coordinator?: boolean; priority?: string; archived?: boolean; detected?: boolean; asks?: boolean; pinned?: boolean; unread?: boolean; workspace: string; account?: string; folder?: string; scheduled?: string; loop?: boolean;
   /** Mensajes esperando para pegarse por tmux. */ queued?: QueuedMessage[];
   /** Cerrada, pero lanzada por vk: un mensaje la retoma. */ resumable?: boolean;
+  /** Su carpeta no está en esa máquina. */ remoteCwd?: true;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -38,7 +39,7 @@ export function toCard(r: HubSession, connected: boolean): Card {
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
     manual: r.manual, coordinator: r.coordinator || undefined, priority: r.priority, archived: r.archived || undefined, detected: r.detected || undefined, asks: r.asks || undefined, pinned: r.pinned || undefined, unread: r.unread || undefined, workspace: r.workspace, account: r.account, folder: r.folder, scheduled: r.scheduled, loop: (r.loop && !r.ended) || undefined,
-    queued: r.queued, resumable: (r.ended && !!r.tmux) || undefined,
+    queued: r.queued, resumable: (r.ended && !!r.tmux) || undefined, remoteCwd: (r as { remoteCwd?: true }).remoteCwd,
   };
 }
 
@@ -63,7 +64,7 @@ export function boardView(
     { key: "done", label: "Terminadas", cards: by("Done") },
   ];
   // Carpetas donde la máquina ya usó Claude (también de sesiones archivadas), de la más reciente a la más vieja.
-  const foldersOf = (name: string) => [...new Set(sessions.filter((r) => r.machine === name && r.agent === "claude" && r.cwd)
+  const foldersOf = (name: string) => [...new Set(sessions.filter((r) => r.machine === name && r.agent === "claude" && r.cwd && !(r as { remoteCwd?: true }).remoteCwd)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((r) => r.cwd))].slice(0, 50);
   const machineViews: MachineView[] = machines.filter((m) => !m.revoked).map((m) => ({ name: m.name, connected: connected(m.name), mode: m.mode, folders: foldersOf(m.name) }));
   const colors = Object.fromEntries(projects.map((p) => [p, PALETTE.includes(saved[p]) ? saved[p] : defaultColor(p)]));

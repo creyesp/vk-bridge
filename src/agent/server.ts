@@ -1,4 +1,5 @@
 import http from "node:http";
+import { existsSync } from "node:fs";
 import type { State } from "../state.ts";
 import { handleEvent, type HandlerDeps } from "../handler.ts";
 import { shouldTrack } from "../filter.ts";
@@ -81,7 +82,7 @@ export async function startAgentServer(o: AgentServerOpts) {
   };
   const notify = (sessionId: string) => {
     const rec = o.state.get(sessionId);
-    if (rec) o.onChange(publicOf({ ...rec, pending: o.pending.current(sessionId), pendingCount: o.pending.count(sessionId) }));
+    if (rec) o.onChange(publicOf({ ...rec, pending: o.pending.current(sessionId), pendingCount: o.pending.count(sessionId) }, existsSync));
   };
 
   const parseHook = async (req: http.IncomingMessage): Promise<HookEvent | null> => {

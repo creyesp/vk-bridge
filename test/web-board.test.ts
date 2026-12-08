@@ -364,3 +364,10 @@ test("pickCoordinator: la elegida si está a la vista (si no, la primera), con l
   assert.deepEqual(pickCoordinator(["a"], "a"), { i: 0, sel: "a", prev: null, next: null });
   assert.equal(pickCoordinator([], "a"), null);
 });
+
+test("homeFolders: no propone la carpeta de una sesión que no está en esa máquina", async () => {
+  const { homeFolders } = await import("../src/web/board.js");
+  const cards = [{ machine: "mac", project: "pulso", cwd: "/home/x/pulso", updatedAt: "2026-12-02T12:00:00Z", remoteCwd: true },
+    { machine: "mac", project: "pulso", cwd: "/Users/x/pulso", updatedAt: "2026-12-01T12:00:00Z" }];
+  assert.deepEqual(homeFolders(cards, "mac", 5), [{ project: "pulso", cwd: "/Users/x/pulso" }]);
+});
