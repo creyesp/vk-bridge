@@ -4,6 +4,8 @@ import type { Agent, Status } from "./types.ts";
 import { titleFor } from "./card.ts";
 
 export type SentMessage = { at: string; text: string; ok: boolean; reason?: string };
+/** Un mensaje del tablero que espera a que la sesión esté libre para pegarse por tmux. */
+export type QueuedMessage = { id: string; text: string; at: string };
 
 export type SessionRecord = {
   sessionId: string;
@@ -27,6 +29,8 @@ export type SessionRecord = {
   /** Tuvo al menos un prompt o una respuesta; las sesiones internas de la app no. */
   engaged: boolean;
   messages: SentMessage[];
+  /** Mensajes del tablero esperando para pegarse por tmux, en orden. */
+  queued?: QueuedMessage[];
   /** Ruta local del transcript de Claude Code; nunca viaja al centro. */
   transcriptPath?: string;
   /** La sesión que lanzó a esta (línea derived-from del transcript). */
@@ -65,6 +69,7 @@ function normalize(sessionId: string, raw: any, nowIso: string, resolveProjectNa
     archived: !!raw.archived,
     engaged: raw.engaged ?? (raw.titleGeneric === false || !!raw.lastMessage),
     messages: Array.isArray(raw.messages) ? raw.messages : [],
+    queued: Array.isArray(raw.queued) ? raw.queued.filter((m: any) => m && typeof m.id === "string" && typeof m.text === "string") : undefined,
   };
 }
 

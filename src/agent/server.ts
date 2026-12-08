@@ -8,6 +8,7 @@ import { publicOf, type PublicSession } from "../public-session.ts";
 import { pendingFromHook, hookOutput, type PendingRegistry } from "./pending.ts";
 import type { HookEvent, MachineMode } from "../types.ts";
 import { verdictContext, type VerifiedMessages } from "./verified.ts";
+import type { MessageQueue } from "./queue.ts";
 
 const MAX_TEXT = 20_000;
 
@@ -18,6 +19,8 @@ export type AgentServerOpts = {
   hubConnected?: () => boolean;
   /** Registro de lo entregado desde el tablero: con él, /verify contesta si un prompt lo escribió César. */
   verified?: VerifiedMessages;
+  /** Cola de mensajes por tmux: los eventos que pueden cerrar un diálogo la vacían. */
+  queue?: MessageQueue;
   now?: () => Date; log?: (m: string) => void;
 };
 
@@ -37,12 +40,14 @@ export function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<
  * Con registro, va con la marca [vk n=…] para que el hook de la sesión lo verifique; el tablero guarda el texto sin ella.
  */
 export async function deliverToSession(
-  state: State, sessionId: string, text: string, deliver: DeliverFn, now: () => Date, verified?: VerifiedMessages,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+  state: State, sessionId: string, text: string, deliver: DeliverFn, now: () => Date, verified?: VerifiedMessages, queue?: MessageQueue,
+): Promise<{ ok: true; queued?: true } | { ok: false; reason: string }> {
   const rec = state.get(sessionId);
   if (!rec) return { ok: false, reason: "sesión inexistente" };
   const t = text.trim();
   if (!t || t.length > MAX_TEXT) return { ok: false, reason: "mensaje vacío o demasiado largo" };
+  // Lanzada por vk y viva en su tmux: se pega como si César lo tipeara (llega como mensaje humano, sin marca).
+  if (queue && await queue.hasLiveTmux(sessionId)) return queue.enqueue(sessionId, t);
   if (!canMessage(rec)) return { ok: false, reason: "la sesión no acepta mensajes" };
   const r = await deliver(rec.socket!, rec.token ?? "", verified ? verified.issue(sessionId, t, now()) : t);
   if (!r.ok && r.reason === "sesión cerrada") { rec.ended = true; rec.endedAt = now().toISOString(); }
@@ -50,6 +55,9 @@ export async function deliverToSession(
   state.save();
   return r;
 }
+
+/** Eventos de la sesión principal después de los cuales un diálogo pudo haberse cerrado. */
+const DRAINS_QUEUE = new Set(["PostToolUse", "Stop", "StopFailure", "UserPromptSubmit"]);
 
 const ENDS_TURN = new Set(["Stop", "StopFailure", "UserPromptSubmit", "SessionEnd"]);
 
@@ -112,6 +120,7 @@ export async function startAgentServer(o: AgentServerOpts) {
           for (const p of o.pending.list(ev.session_id)) if (!p.actionable) o.pending.cancel(p.requestId);
         handleEvent(ev, o.deps);
         notify(ev.session_id);
+        if (!ev.agent_id && DRAINS_QUEUE.has(ev.hook_event_name)) void o.queue?.drain(ev.session_id);
         log(`${ev.agent} ${ev.hook_event_name}${(ev as any).tool_name ? ` ${String((ev as any).tool_name).slice(0, 60)}` : ""} ${ev.session_id.slice(0, 8)}`);
       } catch (err) { log(`evento con error (${ev.hook_event_name}): ${(err as Error).message}`); }
       return;
@@ -133,6 +142,7 @@ export async function startAgentServer(o: AgentServerOpts) {
     res.on("close", () => { if (!res.writableEnded) o.pending.cancel(p.requestId); });
     const d = await wait;
     notify(ev.session_id);
+    void o.queue?.drain(ev.session_id); // el pedido se resolvió, venció o se canceló
     if (res.destroyed || res.writableEnded) return;
     if (!d) return send(res, 204);
     log(`pedido ${p.requestId.slice(0, 8)} contestado desde el tablero`);

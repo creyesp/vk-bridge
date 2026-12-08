@@ -16,6 +16,8 @@ import { UsageFeed } from "./usage-feed.ts";
 import { readLocalSchedules } from "./schedules.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
+import { MessageQueue } from "./queue.ts";
+import { realRun } from "./tmux.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
 import { importPast, markScheduled, fixProjects } from "./import-past.ts";
@@ -37,6 +39,12 @@ const deps: HandlerDeps = {
   socketOk: socketOwnedByMe,
 };
 const pending = new PendingRegistry();
+// Mensajes a sesiones lanzadas por vk: se pegan en su tmux cuando la sesión está libre (spec 2026-12-07).
+const queue = new MessageQueue({
+  state, pending, run: realRun, now: () => new Date(),
+  tmuxBin: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
+  onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
+});
 const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));
 const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
 
@@ -54,7 +62,7 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
       paths.push(saveAttachment(inbox, c.sessionId, a.name, buf));
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
-    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified);
+    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified, queue);
   }
   if (c.type === "list-dirs") {
     const r = listDirs(String(c.path ?? ""), homedir());
@@ -123,12 +131,13 @@ let soon: NodeJS.Timeout | undefined;
 const syncSoon = () => { if (soon) clearTimeout(soon); soon = setTimeout(() => void feed?.sync(), 400); };
 
 const s = await startAgentServer({
-  port: agentPort(dir, process.env), state, deps, pending, verified,
+  port: agentPort(dir, process.env), state, deps, pending, verified, queue,
   getMode: () => config.mode, waitAwayMs: Number(process.env.VK_BRIDGE_WAIT_AWAY ?? 540) * 1000,
   onChange: (x) => { link?.push(x); syncSoon(); }, hubConnected: () => !!link?.isConnected(), log,
 });
 log(`agente «${config.machine}» escuchando en http://${s.address.address}:${s.address.port}${link ? ` · centro ${config.hubUrl}` : " · sin centro (falta agent join)"}`);
 link?.start();
+setInterval(() => void queue.drainAll(), 30_000).unref();
 // Sesiones de Claude que corren sin hooks (arrancaron antes de que se instalara el plugin): se ven igual en el tablero.
 const scan = () => {
   execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (err, out) => {
