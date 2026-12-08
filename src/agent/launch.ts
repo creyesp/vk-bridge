@@ -19,6 +19,16 @@ export const PROMPT_MAX = 20_000;
 export type LaunchRequest = { sessionId: string; cwd: string; prompt: string; permissionMode: string; model: string; name: string; forkFrom?: string };
 export type LaunchArgs = { ok: true; file: string; args: string[]; tmux: string } | { ok: false; reason: string };
 
+/** Por qué la carpeta no sirve para lanzar una sesión (tiene que existir y estar dentro del home); null si sirve. */
+function checkCwd(cwd: unknown, home: string): string | null {
+  if (typeof cwd !== "string" || !isAbsolute(cwd) || !existsSync(cwd)) return "la carpeta no existe";
+  let real: string; let realHome: string;
+  try { real = realpathSync(cwd); realHome = realpathSync(home); } catch { return "la carpeta no existe"; }
+  if (real !== realHome && !real.startsWith(realHome + sep)) return "la carpeta tiene que estar dentro del home";
+  if (!statSync(real).isDirectory()) return "no es una carpeta";
+  return null;
+}
+
 export const tmuxName = (sessionId: string) => `vkb-${sessionId.slice(0, 8)}`;
 
 /** Valida el pedido y arma el comando: tmux en segundo plano corriendo claude. Sin shell: cada valor es un argumento. */
@@ -32,11 +42,8 @@ export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string
   if (prompt.length > PROMPT_MAX) return { ok: false, reason: "el mensaje es demasiado largo" };
   const name = String(r.name ?? "").trim();
   if (name.length > 100) return { ok: false, reason: "el nombre es demasiado largo" };
-  if (typeof r.cwd !== "string" || !isAbsolute(r.cwd) || !existsSync(r.cwd)) return { ok: false, reason: "la carpeta no existe" };
-  let real: string; let realHome: string;
-  try { real = realpathSync(r.cwd); realHome = realpathSync(home); } catch { return { ok: false, reason: "la carpeta no existe" }; }
-  if (real !== realHome && !real.startsWith(realHome + sep)) return { ok: false, reason: "la carpeta tiene que estar dentro del home" };
-  if (!statSync(real).isDirectory()) return { ok: false, reason: "no es una carpeta" };
+  const bad = checkCwd(r.cwd, home);
+  if (bad) return { ok: false, reason: bad };
   if (!bins.tmux) return { ok: false, reason: "no está tmux en esta máquina" };
   if (!bins.claude) return { ok: false, reason: "no está claude en esta máquina" };
   const t = tmuxName(r.sessionId);
@@ -50,6 +57,43 @@ export function launchArgs(r: LaunchRequest, home: string, bins: { tmux?: string
   // systemd-run --scope lo pone en un scope propio, así la sesión sobrevive a una actualización.
   if (bins.scope) return { ok: true, file: bins.scope, args: ["--user", "--scope", "--quiet", "--collect", "--", bins.tmux, ...args], tmux: t };
   return { ok: true, file: bins.tmux, args, tmux: t };
+}
+
+/**
+ * Retoma una sesión cerrada en un tmux nuevo, con el mensaje como prompt inicial. Sin --fork-session: sigue el mismo id,
+ * así que es la misma tarjeta. Permisos en default: se contestan desde el tablero.
+ */
+export function resumeArgs(
+  r: { sessionId: string; cwd: string; prompt: string; model?: string; configDir?: string },
+  home: string, bins: { tmux?: string; claude?: string; agentUrl?: string; scope?: string },
+): LaunchArgs {
+  if (!UUID.test(String(r.sessionId))) return { ok: false, reason: "id inválido" };
+  const prompt = String(r.prompt ?? "").trim();
+  if (!prompt) return { ok: false, reason: "falta el primer mensaje" };
+  if (prompt.length > PROMPT_MAX) return { ok: false, reason: "el mensaje es demasiado largo" };
+  if (r.model && !MODELS.includes(r.model)) return { ok: false, reason: "modelo inválido" };
+  const bad = checkCwd(r.cwd, home);
+  if (bad) return { ok: false, reason: bad };
+  if (!bins.tmux) return { ok: false, reason: "no está tmux en esta máquina" };
+  if (!bins.claude) return { ok: false, reason: "no está claude en esta máquina" };
+  const t = tmuxName(r.sessionId);
+  const env = [...(bins.agentUrl ? ["-e", `VK_BRIDGE_AGENT_URL=${bins.agentUrl}`] : []), ...(r.configDir ? ["-e", `CLAUDE_CONFIG_DIR=${r.configDir}`] : [])];
+  const args = ["new-session", "-d", "-s", t, "-c", r.cwd, ...env, "--", bins.claude, "--resume", r.sessionId, "--permission-mode", "default",
+    ...(r.model ? ["--model", r.model] : []), prompt];
+  if (bins.scope) return { ok: true, file: bins.scope, args: ["--user", "--scope", "--quiet", "--collect", "--", bins.tmux, ...args], tmux: t };
+  return { ok: true, file: bins.tmux, args, tmux: t };
+}
+
+/** El modelo del último mensaje del asistente en el transcript, si es uno de la lista; si no, ninguno (el de defecto). */
+export function lastModel(lines: string[]): string | undefined {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let o: any;
+    try { o = JSON.parse(lines[i]); } catch { continue; }
+    if (o?.type !== "assistant") continue;
+    const m = o.message?.model;
+    return typeof m === "string" && m && MODELS.includes(m) ? m : undefined;
+  }
+  return undefined;
 }
 
 /** El primero que existe: el servicio no siempre tiene el PATH de la terminal. */

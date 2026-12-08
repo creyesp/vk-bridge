@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchArgs, tmuxName, cleanEnv } from "../../src/agent/launch.ts";
+import { launchArgs, tmuxName, cleanEnv, resumeArgs, lastModel } from "../../src/agent/launch.ts";
 
 const home = mkdtempSync(join(tmpdir(), "home-"));
 const repo = join(home, "Projects", "repo"); mkdirSync(repo, { recursive: true });
@@ -72,4 +72,37 @@ test("bifurcar: retoma la conversación original como copia con el id nuevo; un 
   assert.ok(r.ok);
   assert.deepEqual(r.args.slice(7), ["/home/x/.local/bin/claude", "--resume", FROM, "--fork-session", "--session-id", SID, "--permission-mode", "default", ok.prompt]);
   assert.deepEqual(launchArgs({ ...ok, forkFrom: "../x" }, home, bins), { ok: false, reason: "id inválido" });
+});
+
+test("resumeArgs: retoma la misma sesión en tmux, con el modelo y el agente", () => {
+  const r = resumeArgs({ sessionId: SID, cwd: repo, prompt: "seguí; rm -rf /", model: "claude-opus-5-5" }, home, { ...bins, agentUrl: "http://127.0.0.1:13302" });
+  assert.ok(r.ok);
+  assert.equal(r.tmux, "vkb-0b9f6c1e");
+  assert.deepEqual(r.args, ["new-session", "-d", "-s", "vkb-0b9f6c1e", "-c", repo, "-e", "VK_BRIDGE_AGENT_URL=http://127.0.0.1:13302", "--", "/home/x/.local/bin/claude",
+    "--resume", SID, "--permission-mode", "default", "--model", "claude-opus-5-5", "seguí; rm -rf /"]);
+});
+
+test("resumeArgs: con otra cuenta pasa CLAUDE_CONFIG_DIR; sin modelo no agrega --model; con scope envuelve", () => {
+  const r = resumeArgs({ sessionId: SID, cwd: repo, prompt: "hola", configDir: "/home/x/.claude-personal" }, home, bins);
+  assert.ok(r.ok);
+  assert.deepEqual(r.args.slice(6, 8), ["-e", "CLAUDE_CONFIG_DIR=/home/x/.claude-personal"]);
+  assert.ok(!r.args.includes("--model"));
+  const s = resumeArgs({ sessionId: SID, cwd: repo, prompt: "hola" }, home, { ...bins, scope: "/usr/bin/systemd-run" });
+  assert.ok(s.ok);
+  assert.equal(s.file, "/usr/bin/systemd-run");
+  assert.deepEqual(s.args.slice(0, 6), ["--user", "--scope", "--quiet", "--collect", "--", "/usr/bin/tmux"]);
+});
+
+test("resumeArgs rechaza id, carpeta y mensaje inválidos con los motivos de launchArgs", () => {
+  assert.deepEqual(resumeArgs({ sessionId: "x", cwd: repo, prompt: "hola" }, home, bins), { ok: false, reason: "id inválido" });
+  assert.equal(resumeArgs({ sessionId: SID, cwd: outside, prompt: "hola" }, home, bins).ok, false);
+  assert.deepEqual(resumeArgs({ sessionId: SID, cwd: repo, prompt: "  " }, home, bins), { ok: false, reason: "falta el primer mensaje" });
+  assert.deepEqual(resumeArgs({ sessionId: SID, cwd: repo, prompt: "hola" }, home, { claude: bins.claude }), { ok: false, reason: "no está tmux en esta máquina" });
+});
+
+test("lastModel: el modelo del último mensaje del asistente, solo si es uno de la lista", () => {
+  const a = (model: string) => JSON.stringify({ type: "assistant", message: { model } });
+  assert.equal(lastModel([a("claude-haiku-5-5"), a("claude-opus-5-5"), JSON.stringify({ type: "user", message: {} })]), "claude-opus-5-5");
+  assert.equal(lastModel([a("claude-opus-5-5"), a("<synthetic>")]), undefined);
+  assert.equal(lastModel(["no es json", ""]), undefined);
 });

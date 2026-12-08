@@ -41,6 +41,7 @@ export function readBody(req: http.IncomingMessage, limit = 1_000_000): Promise<
  */
 export async function deliverToSession(
   state: State, sessionId: string, text: string, deliver: DeliverFn, now: () => Date, verified?: VerifiedMessages, queue?: MessageQueue,
+  resume?: (sessionId: string, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>,
 ): Promise<{ ok: true; queued?: true } | { ok: false; reason: string }> {
   const rec = state.get(sessionId);
   if (!rec) return { ok: false, reason: "sesión inexistente" };
@@ -48,6 +49,8 @@ export async function deliverToSession(
   if (!t || t.length > MAX_TEXT) return { ok: false, reason: "mensaje vacío o demasiado largo" };
   // Lanzada por vk y viva en su tmux: se pega como si César lo tipeara (llega como mensaje humano, sin marca).
   if (queue && await queue.hasLiveTmux(sessionId)) return queue.enqueue(sessionId, t);
+  // Lanzada por vk y su tmux ya no existe: se retoma con el mensaje (solo las de vk; las de la app o de otra terminal, nunca).
+  if (resume && rec.agent === "claude" && rec.tmux) return resume(sessionId, t);
   if (!canMessage(rec)) return { ok: false, reason: "la sesión no acepta mensajes" };
   const r = await deliver(rec.socket!, rec.token ?? "", verified ? verified.issue(sessionId, t, now()) : t);
   if (!r.ok && r.reason === "sesión cerrada") { rec.ended = true; rec.endedAt = now().toISOString(); }

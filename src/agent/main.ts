@@ -18,6 +18,7 @@ import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { MessageQueue } from "./queue.ts";
 import { realRun } from "./tmux.ts";
+import { resumeSession } from "./resume.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
 import { importPast, markScheduled, fixProjects } from "./import-past.ts";
@@ -51,6 +52,30 @@ const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pendi
 const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
 const FILE_MAX = 10 * 1024 * 1024;
 
+/** Con qué se lanzan las sesiones en tmux: los binarios, el agente para los hooks y, bajo systemd, un scope propio. */
+const launchBins = () => {
+  const port = agentPort(dir, process.env);
+  return {
+    tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
+    claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
+    agentUrl: `http://127.0.0.1:${port}`,
+    // Solo bajo systemd (INVOCATION_ID lo pone systemd): fuera de un servicio no hace falta.
+    scope: process.platform === "linux" && process.env.INVOCATION_ID ? findBin(["/usr/bin/systemd-run", "/bin/systemd-run"]) : undefined,
+  };
+};
+const launchTmux = (bins: { claude?: string }, file: string, args: string[]) => {
+  const env = cleanEnv(process.env, [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin"]);
+  return new Promise<string | null>((ok) => execFile(file, args, { env, timeout: 10_000 }, (e, _o, se) => ok(e ? (String(se).trim() || e.message).slice(0, 300) : null)));
+};
+const resume = (sessionId: string, text: string) => {
+  const bins = launchBins();
+  return resumeSession(state, sessionId, text, {
+    home: homedir(), now: () => new Date(), bins,
+    ps: () => new Promise((ok) => execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (_e, out) => ok(String(out ?? "")))),
+    launch: (file, args) => launchTmux(bins, file, args),
+  }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) })); return r; });
+};
+
 const handle = async (c: HubCommand): Promise<CommandResult> => {
   if (c.type === "message") {
     const paths: string[] = [];
@@ -62,25 +87,17 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
       paths.push(saveAttachment(inbox, c.sessionId, a.name, buf));
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
-    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified, queue);
+    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified, queue, resume);
   }
   if (c.type === "list-dirs") {
     const r = listDirs(String(c.path ?? ""), homedir());
     return r.ok ? { ok: true, data: r } : r;
   }
   if (c.type === "create-session") {
-    const port = agentPort(dir, process.env);
-    const bins = {
-      tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
-      claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
-      agentUrl: `http://127.0.0.1:${port}`,
-      // Solo bajo systemd (INVOCATION_ID lo pone systemd): fuera de un servicio no hace falta.
-      scope: process.platform === "linux" && process.env.INVOCATION_ID ? findBin(["/usr/bin/systemd-run", "/bin/systemd-run"]) : undefined,
-    };
+    const bins = launchBins();
     const a = launchArgs(c, homedir(), bins);
     if (!a.ok) return a;
-    const env = cleanEnv(process.env, [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin"]);
-    const err = await new Promise<string | null>((ok) => execFile(a.file, a.args, { env, timeout: 10_000 }, (e, _o, se) => ok(e ? (String(se).trim() || e.message).slice(0, 300) : null)));
+    const err = await launchTmux(bins, a.file, a.args);
     if (err) { log(`no se pudo crear la sesión: ${err}`); return { ok: false, reason: `tmux: ${err}` }; }
     // Registro previo: queda oculto hasta el primer prompt y ya sabe cómo retomarse.
     handleEvent({ agent: "claude", hook_event_name: "SessionStart", session_id: c.sessionId, cwd: c.cwd, env: { entrypoint: "cli" } }, deps);

@@ -28,3 +28,8 @@ test("publicOf dice con qué cuenta de Claude corre (la carpeta de configuració
   assert.equal(publicOf(base).account, undefined);
   assert.ok(!JSON.stringify(publicOf({ ...base, transcriptPath: "/Users/x/.claude/projects/p/S.jsonl" })).includes("/Users/x"));
 });
+
+test("canMessage: una sesión de vk cerrada con su tmux se puede retomar; sin tmux, no", () => {
+  assert.equal(publicOf({ ...base, ended: true, status: "Done", socket: undefined, tmux: "vkb-0123abcd" }).canMessage, true);
+  assert.equal(publicOf({ ...base, ended: true, status: "Done" }).canMessage, false);
+});
