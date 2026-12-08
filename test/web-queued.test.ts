@@ -30,3 +30,10 @@ test("placeholder: una sesión que se retoma lo dice", async () => {
   assert.equal(composerPlaceholder({ resumable: true, agent: "claude" }), "Retoma la sesión con este mensaje");
   assert.equal(composerPlaceholder({ agent: "claude" }), null);
 });
+
+test("deliveryNote: con tmux de vk llega como escrito ahí; si no, como mensaje de otra sesión", async () => {
+  const { deliveryNote } = await Q();
+  assert.equal(deliveryNote({ machine: "mac", viaTmux: true }), "mac · le llega como si lo escribieras ahí");
+  assert.equal(deliveryNote({ machine: "mac", viaTmux: true, resumable: true }), "mac · la retoma con tu mensaje");
+  assert.equal(deliveryNote({ machine: "mac" }), "mac · le llega como de otra sesión");
+});

@@ -12,6 +12,7 @@ export type Card = {
   /** Mensajes esperando para pegarse por tmux. */ queued?: QueuedMessage[];
   /** Cerrada, pero lanzada por vk: un mensaje la retoma. */ resumable?: boolean;
   /** Su carpeta no está en esa máquina. */ remoteCwd?: true;
+  /** Lanzada por vk en tmux: los mensajes se pegan ahí (o la retoman). */ viaTmux?: true;
 };
 
 /** Colores de proyecto: nombres fijos; el tablero los traduce a tonos que se leen en claro y en oscuro. */
@@ -39,7 +40,7 @@ export function toCard(r: HubSession, connected: boolean): Card {
     project: r.project, title: r.appTitle ?? r.title, parentSessionId: r.parentSessionId, branch: r.branch, updatedAt: r.updatedAt, lastMessage: r.lastMessage, error: r.error,
     resume: resumeCommand(r), canMessage: r.canMessage && connected, messages: r.messages, pending: r.pending, pendingCount: r.pending ? r.pendingCount ?? 1 : 0,
     manual: r.manual, coordinator: r.coordinator || undefined, priority: r.priority, archived: r.archived || undefined, detected: r.detected || undefined, asks: r.asks || undefined, pinned: r.pinned || undefined, unread: r.unread || undefined, workspace: r.workspace, account: r.account, folder: r.folder, scheduled: r.scheduled, loop: (r.loop && !r.ended) || undefined,
-    queued: r.queued, resumable: (r.ended && !!r.tmux) || undefined, remoteCwd: (r as { remoteCwd?: true }).remoteCwd,
+    queued: r.queued, resumable: (r.ended && !!r.tmux) || undefined, remoteCwd: (r as { remoteCwd?: true }).remoteCwd, viaTmux: r.tmux ? true : undefined,
   };
 }
 

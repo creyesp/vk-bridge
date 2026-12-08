@@ -104,7 +104,7 @@ import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, axisLabels, fmtTokens, fmtUsd, shownProjects, assignSlots, rememberSlots, foldOthers, OTHERS } from "/web/activity-view.js";
 import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, pickCoordinator, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
 import { resolveKey, moveCursor, keyLabels, helpGroups, paletteItems, paletteFilter } from "/web/keys.js";
-import { queuedView, composerPlaceholder } from "/web/queued.js";
+import { queuedView, composerPlaceholder, deliveryNote } from "/web/queued.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -2108,7 +2108,7 @@ function drawDrawer(d, keepComposer) {
     btn.onclick = sendIt;
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendIt(); } };
     const row = el("div", "row");
-    const left = el("div", "row"); left.style.margin = "0"; left.append(clip, el("span", "sent", `${c.machine} · le llega como de otra sesión`));
+    const left = el("div", "row"); left.style.margin = "0"; left.append(clip, el("span", "sent", deliveryNote(c)));
     row.append(left, btn);
     box.append(chips, ta, row, input);
     comp.append(box);

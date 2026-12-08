@@ -145,3 +145,10 @@ test("las carpetas de una máquina no incluyen las de sesiones cuya carpeta no e
   assert.deepEqual(v.machines[0].folders, ["/u/aca"]);
   assert.equal(v.columns[0].cards.find((c) => c.sessionId === "B")!.remoteCwd, true);
 });
+
+test("la tarjeta dice si los mensajes van por el tmux de vk", () => {
+  const v = boardView([r("A", { tmux: "vkb-12345678" } as any), r("B", {})], [M("mac")], all, now, {});
+  const cards = v.columns.flatMap((c) => c.cards);
+  assert.equal(cards.find((c) => c.sessionId === "A")!.viaTmux, true);
+  assert.equal(cards.find((c) => c.sessionId === "B")!.viaTmux, undefined);
+});
