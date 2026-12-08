@@ -11,8 +11,11 @@ export function accountOf(transcriptPath: string | undefined): string | undefine
 }
 
 /** Sesión viva de Claude con socket: se le puede escribir. */
-export function canMessage(r: Pick<SessionRecord, "agent" | "ended" | "status" | "socket">): boolean {
-  return r.agent === "claude" && !r.ended && r.status !== "Done" && !!r.socket;
+export function canMessage(r: Pick<SessionRecord, "agent" | "ended" | "status" | "socket" | "tmux">): boolean {
+  if (r.agent !== "claude") return false;
+  // Una sesión que lanzó vk y se cerró se retoma con el mensaje (spec 2026-12-07).
+  if (r.ended && r.tmux) return true;
+  return !r.ended && r.status !== "Done" && !!r.socket;
 }
 
 export function publicOf(rec: SessionRecord & { pending?: Pending; pendingCount?: number }): PublicSession {

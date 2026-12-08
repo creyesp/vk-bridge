@@ -286,3 +286,36 @@ test("/verify sin registro → 204", async () => {
   const a = await boot();
   try { assert.equal((await a.post("/verify", { session_id: "S1", prompt: "[vk n=0123456789abcdef]\nx" })).status, 204); } finally { await a.s.close(); }
 });
+
+test("deliverToSession: con tmux de vk vivo, va a la cola y no al socket", async () => {
+  const { MessageQueue } = await import("../../src/agent/queue.ts");
+  const dir = mkdtempSync(join(tmpdir(), "vkd-"));
+  const state = State.load(join(dir, "state.json"));
+  const now = () => new Date("2026-12-07T12:00:00Z");
+  const base = { agent: "claude" as const, cwd: "/x", project: "x", title: "t", titleGeneric: false, status: "In review" as const,
+    socket: "/tmp/s.sock", token: "tok", ended: false, updatedAt: "2026-12-07T11:00:00Z", createdAt: "2026-12-07T11:00:00Z", archived: false, engaged: true, messages: [] };
+  state.set("T1", { ...base, sessionId: "T1", tmux: "vkb-T1" });
+  state.set("S1", { ...base, sessionId: "S1" });
+  const run = async (_f: string, args: string[]) => ({ code: args[0] === "has-session" ? 0 : 0, stdout: "" });
+  const q = new MessageQueue({ state, pending: { count: () => 1 }, run, tmuxBin: "tmux", now, onChange: () => {} });
+  const sent: string[] = [];
+  const sock = async (_s: string, _t: string, text: string) => { sent.push(text); return { ok: true as const }; };
+  const verified = VerifiedMessages.load(join(dir, "verified-messages.json"));
+  assert.deepEqual(await deliverToSession(state, "T1", "hola", sock, now, verified, q), { ok: true, queued: true });
+  assert.deepEqual(sent, []);
+  assert.equal(state.get("T1")!.queued!.length, 1);
+  assert.deepEqual(await deliverToSession(state, "S1", "hola", sock, now, verified, q), { ok: true });
+  assert.match(sent[0], /^\[vk n=[0-9a-f]{16}\]\nhola$/);
+});
+
+test("deliverToSession por el socket: una sesión cerrada sin socket no lo intenta, aunque se pueda retomar", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vkd-"));
+  const state = State.load(join(dir, "state.json"));
+  const now = () => new Date("2026-12-07T12:00:00Z");
+  state.set("S1", { sessionId: "S1", agent: "claude", cwd: "/x", project: "x", title: "t", titleGeneric: false, status: "Done", tmux: "vkb-x",
+    ended: true, updatedAt: "2026-12-07T11:00:00Z", createdAt: "2026-12-07T11:00:00Z", archived: false, engaged: true, messages: [] });
+  let called = false;
+  const sock = async () => { called = true; return { ok: true as const }; };
+  assert.deepEqual(await deliverToSession(state, "S1", "hola", sock, now), { ok: false, reason: "la sesión no acepta mensajes" });
+  assert.equal(called, false);
+});

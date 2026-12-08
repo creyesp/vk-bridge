@@ -127,3 +127,12 @@ test("con allDone se ven todas las terminadas, no solo las de las últimas 24 h"
   assert.deepEqual(ids({}), ["A"]);
   assert.deepEqual(ids({ allDone: true }).sort(), ["A", "V"]);
 });
+
+test("toCard pasa la cola de mensajes y si la sesión se retoma con un mensaje", async () => {
+  const { toCard } = await import("../src/board-view.ts");
+  const q = [{ id: "a", text: "hola", at: "2026-12-07T12:00:00Z" }];
+  const base: any = { sessionId: "S", machine: "m", agent: "claude", cwd: "/x", project: "x", title: "t", updatedAt: "2026-12-07T12:00:00Z", messages: [], canMessage: true, workspace: "main" };
+  assert.deepEqual(toCard({ ...base, queued: q }, true).queued, q);
+  assert.equal(toCard({ ...base, ended: true, tmux: "vkb-x" }, true).resumable, true);
+  assert.equal(toCard({ ...base, ended: false, tmux: "vkb-x" }, true).resumable, undefined);
+});

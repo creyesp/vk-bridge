@@ -461,6 +461,12 @@ body[data-shell="monitor"] .board .col:not(.folded) { flex-basis: 300px; }
 .conv { display: flex; flex-direction: column; gap: 14px; }
 .tail { display: flex; flex-direction: column; gap: 12px; }
 .msg .mt { white-space: pre-wrap; }
+/* Mensaje en cola para pegarse por tmux: todavía no llegó a la sesión. */
+.msg.queued { background: transparent; border-style: dashed; border-color: var(--ink3); color: var(--ink2); }
+.msg.queued .qfoot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.msg.queued .qfoot small { margin: 0; flex: 1; }
+.msg.queued .qx { border: 0; background: none; color: var(--ink2); font-size: var(--fs-md); line-height: 1; padding: 2px 4px; border-radius: var(--r-xs); cursor: pointer; }
+.msg.queued .qx:hover { color: var(--ink); background: var(--line); }
 .md { line-height: 1.65; word-break: break-word; font-size: var(--fs-base); color: var(--ink); }
 .md strong { color: var(--ink); font-weight: 650; } .md em { color: var(--ink); }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }

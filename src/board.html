@@ -104,6 +104,7 @@ import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, axisLabels, fmtTokens, fmtUsd, shownProjects, assignSlots, rememberSlots, foldOthers, OTHERS } from "/web/activity-view.js";
 import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, pickCoordinator, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
 import { resolveKey, moveCursor, keyLabels, helpGroups, paletteItems, paletteFilter } from "/web/keys.js";
+import { queuedView, composerPlaceholder } from "/web/queued.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -2038,6 +2039,23 @@ function drawDrawer(d, keepComposer) {
   }
   const lastSent = (c.messages ?? []).slice(-1)[0];
   if (lastSent && !lastSent.ok) tail.push(el("div", "st-error", `Tu último mensaje no llegó: ${lastSent.reason ?? "error"} (${ago(lastSent.at)})`));
+  // Mensajes que esperan para pegarse por tmux (spec 2026-12-07): se ven como tuyos, en gris, con su estado.
+  for (const q of queuedView(c, new Date())) {
+    const b = el("div", "msg queued");
+    b.append(el("div", "mt", q.text));
+    const foot = el("div", "qfoot");
+    foot.append(el("small", null, q.note));
+    const act = async (action, label) => {
+      try { const r = await post(`/api/sessions/${sid}/${action}`, { id: q.id }); if (!r.data.ok) throw new Error(r.data.reason ?? String(r.status)); }
+      catch (err) { alert(`No se pudo ${label}: ${err.message}`); }
+      refresh(true);
+    };
+    if (q.stuck) { const s = el("button", "btn ghost", "Mandar por el socket"); s.title = "Llega como mensaje de otra sesión, como antes"; s.onclick = () => act("message-socket", "mandar"); foot.append(s); }
+    const x = el("button", "qx", "×"); x.title = "Sacar este mensaje"; x.setAttribute("aria-label", "Sacar este mensaje"); x.onclick = () => act("cancel-queued", "sacar");
+    foot.append(x);
+    b.append(foot);
+    tail.push(b);
+  }
   if (c.error) tail.push(el("div", "st-error", `Error: ${c.error}`));
   v.tail.replaceChildren(...tail);
   updateDock(v);
@@ -2047,7 +2065,7 @@ function drawDrawer(d, keepComposer) {
     const comp = el("div", "composer");
     const box = el("div", "box");
     const ta = el("textarea");
-    ta.placeholder = `Escribile a ${agentName(c.agent)}… (⌘↩ envía; pegá o arrastrá archivos)`;
+    ta.placeholder = composerPlaceholder(c) ?? `Escribile a ${agentName(c.agent)}… (⌘↩ envía; pegá o arrastrá archivos)`;
     ta.value = drafts.get(sid) ?? "";
     ta.oninput = () => drafts.set(sid, ta.value);
     ta.onfocus = () => (typing = true);

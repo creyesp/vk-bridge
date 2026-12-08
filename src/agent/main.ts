@@ -16,6 +16,9 @@ import { UsageFeed } from "./usage-feed.ts";
 import { readLocalSchedules } from "./schedules.ts";
 import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
+import { MessageQueue, queueCommand } from "./queue.ts";
+import { realRun, tmuxAlive } from "./tmux.ts";
+import { resumeSession } from "./resume.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
 import { importPast, markScheduled, fixProjects } from "./import-past.ts";
@@ -37,11 +40,42 @@ const deps: HandlerDeps = {
   socketOk: socketOwnedByMe,
 };
 const pending = new PendingRegistry();
+// Mensajes a sesiones lanzadas por vk: se pegan en su tmux cuando la sesión está libre (spec 2026-12-07).
+const queue = new MessageQueue({
+  state, pending, run: realRun, now: () => new Date(),
+  tmuxBin: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
+  onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
+});
 const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));
 const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
 
 const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
 const FILE_MAX = 10 * 1024 * 1024;
+
+/** Con qué se lanzan las sesiones en tmux: los binarios, el agente para los hooks y, bajo systemd, un scope propio. */
+const launchBins = () => {
+  const port = agentPort(dir, process.env);
+  return {
+    tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
+    claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
+    agentUrl: `http://127.0.0.1:${port}`,
+    // Solo bajo systemd (INVOCATION_ID lo pone systemd): fuera de un servicio no hace falta.
+    scope: process.platform === "linux" && process.env.INVOCATION_ID ? findBin(["/usr/bin/systemd-run", "/bin/systemd-run"]) : undefined,
+  };
+};
+const launchTmux = (bins: { claude?: string }, file: string, args: string[]) => {
+  const env = cleanEnv(process.env, [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin"]);
+  return new Promise<string | null>((ok) => execFile(file, args, { env, timeout: 10_000 }, (e, _o, se) => ok(e ? (String(se).trim() || e.message).slice(0, 300) : null)));
+};
+const resume = (sessionId: string, text: string) => {
+  const bins = launchBins();
+  return resumeSession(state, sessionId, text, {
+    home: homedir(), now: () => new Date(), bins,
+    ps: () => new Promise((ok, fail) => execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (e, out) => e ? fail(e) : ok(String(out ?? "")))),
+    launch: (file, args) => launchTmux(bins, file, args),
+    alive: (t) => bins.tmux ? tmuxAlive(realRun, bins.tmux, t) : Promise.resolve(false),
+  }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) })); return r; });
+};
 
 const handle = async (c: HubCommand): Promise<CommandResult> => {
   if (c.type === "message") {
@@ -54,25 +88,19 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
       paths.push(saveAttachment(inbox, c.sessionId, a.name, buf));
     }
     if (paths.length) log(`${paths.length} adjunto(s) para ${c.sessionId.slice(0, 8)}`);
-    return deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified);
+    const r = await deliverToSession(state, c.sessionId, withAttachments(c.text, paths), deliverMessage, () => new Date(), verified, queue, resume);
+    // En cola cuenta como entregado; el centro lo ve como data, para no tocar el tipo de resultado del bus.
+    return r.ok && r.queued ? { ok: true, data: { queued: true } } : r.ok ? { ok: true } : r;
   }
   if (c.type === "list-dirs") {
     const r = listDirs(String(c.path ?? ""), homedir());
     return r.ok ? { ok: true, data: r } : r;
   }
   if (c.type === "create-session") {
-    const port = agentPort(dir, process.env);
-    const bins = {
-      tmux: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
-      claude: findBin([join(homedir(), ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude"]),
-      agentUrl: `http://127.0.0.1:${port}`,
-      // Solo bajo systemd (INVOCATION_ID lo pone systemd): fuera de un servicio no hace falta.
-      scope: process.platform === "linux" && process.env.INVOCATION_ID ? findBin(["/usr/bin/systemd-run", "/bin/systemd-run"]) : undefined,
-    };
+    const bins = launchBins();
     const a = launchArgs(c, homedir(), bins);
     if (!a.ok) return a;
-    const env = cleanEnv(process.env, [dirname(bins.claude!), "/opt/homebrew/bin", "/usr/local/bin"]);
-    const err = await new Promise<string | null>((ok) => execFile(a.file, a.args, { env, timeout: 10_000 }, (e, _o, se) => ok(e ? (String(se).trim() || e.message).slice(0, 300) : null)));
+    const err = await launchTmux(bins, a.file, a.args);
     if (err) { log(`no se pudo crear la sesión: ${err}`); return { ok: false, reason: `tmux: ${err}` }; }
     // Registro previo: queda oculto hasta el primer prompt y ya sabe cómo retomarse.
     handleEvent({ agent: "claude", hook_event_name: "SessionStart", session_id: c.sessionId, cwd: c.cwd, env: { entrypoint: "cli" } }, deps);
@@ -82,6 +110,9 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
     return { ok: true };
   }
+  if (c.type === "cancel-queued" || c.type === "message-socket")
+    return queueCommand({ type: c.type, sessionId: c.sessionId, id: c.queuedId }, queue,
+      (sid, text) => deliverToSession(state, sid, text, deliverMessage, () => new Date(), verified));
   if (c.type === "decision") return pending.resolve(c.requestId, c.decision) === "ok" ? { ok: true } : { ok: false, reason: "el pedido ya no está" };
   if (c.type === "set-mode") { config = { ...config, mode: c.mode }; saveAgentConfig(dir, config); log(`modo: ${c.mode}`); return { ok: true }; }
   return { ok: false, reason: "pedido desconocido" };
@@ -123,12 +154,13 @@ let soon: NodeJS.Timeout | undefined;
 const syncSoon = () => { if (soon) clearTimeout(soon); soon = setTimeout(() => void feed?.sync(), 400); };
 
 const s = await startAgentServer({
-  port: agentPort(dir, process.env), state, deps, pending, verified,
+  port: agentPort(dir, process.env), state, deps, pending, verified, queue,
   getMode: () => config.mode, waitAwayMs: Number(process.env.VK_BRIDGE_WAIT_AWAY ?? 540) * 1000,
   onChange: (x) => { link?.push(x); syncSoon(); }, hubConnected: () => !!link?.isConnected(), log,
 });
 log(`agente «${config.machine}» escuchando en http://${s.address.address}:${s.address.port}${link ? ` · centro ${config.hubUrl}` : " · sin centro (falta agent join)"}`);
 link?.start();
+setInterval(() => void queue.drainAll(), 30_000).unref();
 // Sesiones de Claude que corren sin hooks (arrancaron antes de que se instalara el plugin): se ven igual en el tablero.
 const scan = () => {
   execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (err, out) => {
