@@ -33,3 +33,10 @@ test("canMessage: una sesión de vk cerrada con su tmux se puede retomar; sin tm
   assert.equal(publicOf({ ...base, ended: true, status: "Done", socket: undefined, tmux: "vkb-0123abcd" }).canMessage, true);
   assert.equal(publicOf({ ...base, ended: true, status: "Done" }).canMessage, false);
 });
+
+test("publicOf marca remoteCwd cuando la carpeta no existe en esta máquina (sesión de otra máquina vista desde la app)", () => {
+  assert.equal(publicOf({ ...base, cwd: "/home/otro/repo" }, () => false).remoteCwd, true);
+  assert.equal(publicOf({ ...base, cwd: "/x" }, () => true).remoteCwd, undefined);
+  assert.equal(publicOf({ ...base, cwd: "" }, () => false).remoteCwd, undefined);
+  assert.equal(publicOf({ ...base, cwd: "/home/otro/repo" }).remoteCwd, undefined);
+});

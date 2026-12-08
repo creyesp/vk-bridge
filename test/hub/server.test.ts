@@ -328,6 +328,8 @@ test("sirve los módulos del tablero solo de la lista y con usuario", async () =
     const phone = await h.board("/web/phone.js"); // el celular (UX etapa 6)
     assert.equal(phone.status, 200);
     assert.match(await phone.text(), /export function navOpen/);
+    const term = await h.board("/web/terminal.js"); // la terminal de la sesión
+    assert.match(await term.text(), /export function ansiLines/);
     assert.equal((await h.board("/web/otro.js")).status, 404);
     assert.equal((await h.board("/web/markdown.js", {}, null)).status, 403);
   } finally { await h.s.close(); }
@@ -710,6 +712,25 @@ test("cancel-queued y message-socket: sin id dan 400; con id viajan al agente", 
       assert.deepEqual(await r.json(), { ok: true });
     }
     assert.deepEqual(a.got.map((c: any) => [c.type, c.sessionId, c.queuedId]).slice(-2), [["cancel-queued", "S1", "q-1"], ["message-socket", "S1", "q-1"]]);
+    a.stop();
+  } finally { await h.s.close(); }
+});
+
+test("term-screen y term-input viajan al agente; term-input solo con una tecla o un texto", async () => {
+  const h = await boot();
+  const tok = h.store.addMachine("mac");
+  await h.agentPost(tok, "/agent/snapshot", { machine: "mac", mode: "present", sessions: [SES("S1")] });
+  try {
+    const a = fakeAgent(h.base, tok);
+    await until(() => h.bus.connected("mac"));
+    const scr = await h.board("/api/sessions/mac/S1/term-screen", { method: "POST", body: "{}" });
+    assert.deepEqual(await scr.json(), { ok: true });
+    const bad = await h.board("/api/sessions/mac/S1/term-input", { method: "POST", body: JSON.stringify({ key: 5 }) });
+    assert.equal(bad.status, 400);
+    await h.board("/api/sessions/mac/S1/term-input", { method: "POST", body: JSON.stringify({ key: "Enter" }) });
+    await h.board("/api/sessions/mac/S1/term-input", { method: "POST", body: JSON.stringify({ text: "hola" }) });
+    assert.deepEqual(a.got.slice(-3).map((c: any) => [c.type, c.sessionId, c.key, c.text]),
+      [["term-screen", "S1", undefined, undefined], ["term-input", "S1", "Enter", undefined], ["term-input", "S1", undefined, "hola"]]);
     a.stop();
   } finally { await h.s.close(); }
 });

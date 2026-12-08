@@ -251,7 +251,7 @@ export function homeSections(cards, drafts, limit = 6) {
 /** Las carpetas para arrancar en una máquina: la más reciente de cada proyecto (el repo, no el worktree). */
 export function homeFolders(cards, machine, limit = 8) {
   const seen = new Map();
-  for (const c of [...cards].filter((x) => x.machine === machine && x.cwd).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) {
+  for (const c of [...cards].filter((x) => x.machine === machine && x.cwd && !x.remoteCwd).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))) {
     if (!seen.has(c.project)) seen.set(c.project, c.cwd.replace(/\/\.claude\/worktrees\/[^/]+.*$/, ""));
   }
   return [...seen].slice(0, limit).map(([project, cwd]) => ({ project, cwd }));
@@ -463,4 +463,23 @@ export function pickCoordinator(ids, sel) {
   if (!ids.length) return null;
   const i = Math.max(0, ids.indexOf(sel)), n = ids.length;
   return { i, sel: ids[i], prev: n > 1 ? ids[(i - 1 + n) % n] : null, next: n > 1 ? ids[(i + 1) % n] : null };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** El link que abre la sesión en su app de escritorio: hoy solo Codex tiene uno para un hilo existente (`codex://threads/<id>`). */
+export function appLink(card) {
+  return card?.agent === "codex" && UUID.test(String(card.sessionId)) ? `codex://threads/${card.sessionId}` : null;
+}
+
+/** Tope del pedido de una idea: el mismo que valida el centro. */
+const IDEA_MAX = 20_000;
+/**
+ * Lo que la app instalada recibe al compartir en Android (share_target del manifest, por GET): título, texto y link.
+ * Devuelve la idea a anotar, o null si no llegó nada que sirva de pedido. El link no se repite si ya viene en el texto.
+ */
+export function sharedIdea(search) {
+  const q = new URLSearchParams(search ?? "");
+  const title = (q.get("title") ?? "").trim(), text = (q.get("text") ?? "").trim(), url = (q.get("url") ?? "").trim();
+  const prompt = (url && !text.includes(url) ? [text, url].filter(Boolean).join("\n\n") : text).slice(0, IDEA_MAX);
+  return prompt ? { title: title.slice(0, 100), prompt } : null;
 }

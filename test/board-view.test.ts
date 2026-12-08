@@ -136,3 +136,19 @@ test("toCard pasa la cola de mensajes y si la sesión se retoma con un mensaje",
   assert.equal(toCard({ ...base, ended: true, tmux: "vkb-x" }, true).resumable, true);
   assert.equal(toCard({ ...base, ended: false, tmux: "vkb-x" }, true).resumable, undefined);
 });
+
+test("las carpetas de una máquina no incluyen las de sesiones cuya carpeta no está en esa máquina", () => {
+  const v = boardView([
+    r("A", { cwd: "/u/aca", updatedAt: "2026-11-30T08:00:00Z" }),
+    r("B", { cwd: "/home/otro/repo", updatedAt: "2026-11-30T11:00:00Z", remoteCwd: true } as any),
+  ], [M("mac")], all, now, {});
+  assert.deepEqual(v.machines[0].folders, ["/u/aca"]);
+  assert.equal(v.columns[0].cards.find((c) => c.sessionId === "B")!.remoteCwd, true);
+});
+
+test("la tarjeta dice si los mensajes van por el tmux de vk", () => {
+  const v = boardView([r("A", { tmux: "vkb-12345678" } as any), r("B", {})], [M("mac")], all, now, {});
+  const cards = v.columns.flatMap((c) => c.cards);
+  assert.equal(cards.find((c) => c.sessionId === "A")!.viaTmux, true);
+  assert.equal(cards.find((c) => c.sessionId === "B")!.viaTmux, undefined);
+});

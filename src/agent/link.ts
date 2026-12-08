@@ -2,13 +2,15 @@ import { parseSse } from "../sse.ts";
 import type { PublicSession } from "../public-session.ts";
 import type { Decision, MachineMode } from "../types.ts";
 
+import type { TermCommand } from "./terminal.ts";
 export type HubCommand =
   | { id: string; type: "message"; sessionId: string; text: string; attachments?: { id: string; name: string }[] }
   | { id: string; type: "decision"; sessionId: string; requestId: string; decision: Decision }
   | { id: string; type: "set-mode"; mode: MachineMode }
   | { id: string; type: "create-session"; sessionId: string; cwd: string; prompt: string; permissionMode: string; model: string; name: string; forkFrom?: string; parent?: string }
   | { id: string; type: "list-dirs"; path: string }
-  | { id: string; type: "cancel-queued" | "message-socket"; sessionId: string; queuedId: string };
+  | { id: string; type: "cancel-queued" | "message-socket"; sessionId: string; queuedId: string }
+  | TermCommand;
 export type CommandResult = { ok: true; data?: unknown } | { ok: false; reason: string };
 
 export type HubLinkOpts = {

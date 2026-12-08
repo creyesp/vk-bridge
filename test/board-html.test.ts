@@ -583,3 +583,8 @@ test("etapa 8: el roadmap no usa <select> nativo", () => {
     assert.equal(r.status, 0, `${f}: ${r.stderr}`);
   }
 });
+
+test("manifest: la app instalada aparece al compartir en Android, y lo compartido llega al tablero por GET", () => {
+  const man = JSON.parse(read("../src/web/manifest.webmanifest"));
+  assert.deepEqual(man.share_target, { action: "/", method: "GET", params: { title: "title", text: "text", url: "url" } });
+});

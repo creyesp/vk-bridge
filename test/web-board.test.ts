@@ -364,3 +364,30 @@ test("pickCoordinator: la elegida si está a la vista (si no, la primera), con l
   assert.deepEqual(pickCoordinator(["a"], "a"), { i: 0, sel: "a", prev: null, next: null });
   assert.equal(pickCoordinator([], "a"), null);
 });
+
+test("homeFolders: no propone la carpeta de una sesión que no está en esa máquina", async () => {
+  const { homeFolders } = await import("../src/web/board.js");
+  const cards = [{ machine: "mac", project: "pulso", cwd: "/home/x/pulso", updatedAt: "2026-12-02T12:00:00Z", remoteCwd: true },
+    { machine: "mac", project: "pulso", cwd: "/Users/x/pulso", updatedAt: "2026-12-01T12:00:00Z" }];
+  assert.deepEqual(homeFolders(cards, "mac", 5), [{ project: "pulso", cwd: "/Users/x/pulso" }]);
+});
+
+test("appLink: una sesión de Codex se abre en la app con codex://threads/<id>; las demás no tienen link", async () => {
+  const { appLink } = await import("../src/web/board.js");
+  const id = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+  assert.equal(appLink({ agent: "codex", sessionId: id }), `codex://threads/${id}`);
+  assert.equal(appLink({ agent: "claude", sessionId: id }), null);
+  assert.equal(appLink({ agent: "codex", sessionId: "../raro" }), null);
+});
+
+test("sharedIdea: lo que llega por compartir se vuelve título y pedido de una idea", async () => {
+  const { sharedIdea } = await import("../src/web/board.js");
+  assert.equal(sharedIdea(""), null);
+  assert.equal(sharedIdea("?view=ideas"), null);
+  assert.deepEqual(sharedIdea("?title=Nota&text=Mirar%20esto&url=https%3A%2F%2Fej.com%2Fa"), { title: "Nota", prompt: "Mirar esto\n\nhttps://ej.com/a" });
+  // Android suele mandar el link dentro de text: no se repite.
+  assert.deepEqual(sharedIdea("?text=Mirar%20https%3A%2F%2Fej.com%2Fa&url=https%3A%2F%2Fej.com%2Fa"), { title: "", prompt: "Mirar https://ej.com/a" });
+  assert.deepEqual(sharedIdea("?url=https%3A%2F%2Fej.com"), { title: "", prompt: "https://ej.com" });
+  assert.equal(sharedIdea("?title=Solo%20t%C3%ADtulo"), null);
+  assert.equal(sharedIdea("?text=" + "x".repeat(25000)).prompt.length, 20000);
+});

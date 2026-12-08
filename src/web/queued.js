@@ -18,3 +18,9 @@ export function queuedView(card, now) {
 export function composerPlaceholder(card) {
   return card?.resumable ? "Retoma la sesión con este mensaje" : null;
 }
+
+/** La línea debajo del cuadro: cómo le llega el mensaje a la sesión. */
+export function deliveryNote(card) {
+  if (card?.viaTmux) return `${card.machine} · ${card.resumable ? "la retoma con tu mensaje" : "le llega como si lo escribieras ahí"}`;
+  return `${card?.machine} · le llega como de otra sesión`;
+}

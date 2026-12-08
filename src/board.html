@@ -83,6 +83,24 @@
     <div class="row end"><button type="button" class="btn ghost grow" id="nDiscard" hidden>Descartar borrador</button><button type="button" class="btn" id="nCancel">Cancelar</button><button type="button" class="btn" id="nSaveDraft">Guardar borrador</button><button type="button" class="btn" id="nToCoord" hidden>Mandar a la coordinadora</button><button type="submit" class="btn primary" id="nGo">Crear</button></div>
   </form>
 </dialog>
+<!-- Compartir desde el celular (Android): lo compartido llega por share_target y se anota como idea en un workspace. -->
+<dialog id="shareDlg" aria-label="Guardar como idea">
+  <form method="dialog" id="shareForm">
+    <h2>Guardar como idea</h2>
+    <label>Workspace<select id="sWs"></select></label>
+    <label>Nombre <small>(opcional)</small><input id="sName" maxlength="100" autocomplete="off"></label>
+    <label>Idea<textarea id="sPrompt" required rows="6"></textarea></label>
+    <p class="note">Queda en Ideas; desde ahí elegís máquina y carpeta para crear la sesión.</p>
+    <div class="row end"><button type="button" class="btn" id="sCancel">Cancelar</button><button type="submit" class="btn primary" id="sGo">Guardar idea</button></div>
+  </form>
+</dialog>
+<!-- La terminal de una sesión lanzada por vk: su tmux visto desde el tablero (web/terminal.js decide qué dibujar). -->
+<dialog id="termDlg" class="term-dlg" aria-label="Terminal de la sesión">
+  <div class="term-head"><strong id="termTitle">Terminal</strong><span class="note" id="termNote"></span><button type="button" class="btn ghost" id="termClose">Cerrar</button></div>
+  <pre id="termScreen" class="term" tabindex="0" aria-label="Pantalla de la sesión; las teclas que apretás acá van a la sesión"></pre>
+  <div class="term-keys" id="termKeys"></div>
+  <form class="term-in" id="termForm"><input id="termText" maxlength="2000" autocomplete="off" placeholder="Escribir y mandar con Enter…"><button type="submit" class="btn primary">Mandar</button></form>
+</dialog>
 <!-- El teclado (UX etapa 7): la paleta ⌘K y la hoja de atajos (?). Lo que ofrecen sale de web/keys.js. -->
 <dialog id="palette" aria-label="Paleta de comandos">
   <div class="pal-head"><input id="palInput" type="text" role="combobox" aria-expanded="true" aria-controls="palList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Buscar una sesión, una vista o una acción…"><span class="pal-target" id="palTarget" hidden></span></div>
@@ -102,9 +120,10 @@ import { mountRoadmap } from "/web/roadmap-ui.js";
 import { makeEditor } from "/web/roadmap-edit.js";
 import { initiativesForSession, holdRedraw } from "/web/roadmap.js";
 import { fmtDuration, projectTotals, axisLabels, fmtTokens, fmtUsd, shownProjects, assignSlots, rememberSlots, foldOthers, OTHERS } from "/web/activity-view.js";
-import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, pickCoordinator, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState } from "/web/board.js";
+import { foldedColumns, cardLines, shortAgo, filterPills, filterOptions, listGroups, BOARD_COLUMNS, inBoardColumn, FILTER_LABELS, homeSections, homeFolders, filterMachines, splitChips, dropAction, themeBarColors, boardScroll, restoreBoardScroll, yoursKind, sortCards, coordinatorGroups, pickCoordinator, SORTS, PRIORITY_LABELS, newSessionDefaults, draftTitle, visibleDrafts, draftsOf, pendingGroups, parentCandidates, matchesFilters, toggleFilter, filtersActive, onlyValue, inWorkspace, accountsToAsk, sideGroups, shellMode, sidebarLayout, sessionPanel, navKey, navCounts, filterProjects, cronText, withoutScheduled, findCard, scheduledAttention, workspacesNeedingYou, cardState, appLink, sharedIdea } from "/web/board.js";
 import { resolveKey, moveCursor, keyLabels, helpGroups, paletteItems, paletteFilter } from "/web/keys.js";
-import { queuedView, composerPlaceholder } from "/web/queued.js";
+import { queuedView, composerPlaceholder, deliveryNote } from "/web/queued.js";
+import { ansiLines, keyToTmux } from "/web/terminal.js";
 // Esta página solo dibuja: las columnas y qué se puede hacer con cada sesión los decide el centro (boardView).
 // Todo texto que viene de una sesión se escribe con textContent, nunca como HTML.
 const $ = (s) => document.querySelector(s);
@@ -133,6 +152,7 @@ const ICON = {
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   moon: '<path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8z"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
+  terminal: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4.5 6.5 6.5 8.5l-2 2M8.5 10.5h3"/>',
   reply: '<path d="M8 13V3.5M4 7.5l4-4 4 4"/>',
   keyboard: '<rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4.2 6.8h.01M6.7 6.8h.01M9.3 6.8h.01M11.8 6.8h.01M5 9.8h6"/>',
   expand: '<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>',
@@ -708,6 +728,7 @@ async function setManual(sid, state, note = "") {
 /** Las acciones de la cabecera del panel (íconos y ⋯): prioridad, esperando, terminada, coordinadora e idea. */
 function headerAct(c, id, anchor) {
   const sid = sidOf(c);
+  if (id === "terminal") return openTerm(c);
   if (id === "priority") return openPrio(c, anchor);
   if (id === "waiting") return c.manual?.state === "waiting" ? setManual(sid, null) : menuForm(c, "waiting", anchor);
   if (id === "done") return setManual(sid, c.manual?.state === "done" ? null : "done");
@@ -1217,6 +1238,7 @@ function openCtx(c, anchor, { panel = false } = {}) {
     sub.append(mi("Panel de la sesión", "", () => select(sidOf(c))));
     if (c.coordinator) sub.append(mi("Vista Coordinadoras", "", () => { state.view = "coord"; localStorage.setItem("vkb:view", "coord"); render(false); }));
     sub.append(mi("Terminal: copiar el comando para retomarla", "", () => { copyResume(c); }));
+    const link = appLink(c); if (link) sub.append(mi("App de Codex", "", () => { location.href = link; }));
   }));
   m.append(el("hr"));
   m.append(mi(c.pinned ? "Desfijar" : "Fijar", "p", a.p), mi(c.unread ? "Marcar como leído" : "Marcar como no leído", "u", a.u), mi("Cambiar nombre", "r", () => (a.r(), false)));
@@ -1996,7 +2018,7 @@ function drawDrawer(d, keepComposer) {
   const chip = el("span", `dstate s-${h.state}`); const si = stateIcon(h.state); si.setAttribute("aria-hidden", "true"); chip.append(si, el("span", null, h.stateLabel));
   if (c.manual?.note) chip.title = c.manual.note;
   l1.append(t, chip);
-  const ICONS = { priority: () => prioIcon(c.priority), waiting: () => svg("waiting"), done: () => svg("done") };
+  const ICONS = { terminal: () => svg("terminal"), priority: () => prioIcon(c.priority), waiting: () => svg("waiting"), done: () => svg("done") };
   for (const it of h.icons) {
     const b = ib(ICONS[it.id](), it.label, (anchor) => headerAct(c, it.id, anchor), "dicon");
     b.setAttribute("aria-pressed", String(it.pressed)); if (it.pressed) b.classList.add("on");
@@ -2108,7 +2130,7 @@ function drawDrawer(d, keepComposer) {
     btn.onclick = sendIt;
     ta.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendIt(); } };
     const row = el("div", "row");
-    const left = el("div", "row"); left.style.margin = "0"; left.append(clip, el("span", "sent", `${c.machine} · le llega como de otra sesión`));
+    const left = el("div", "row"); left.style.margin = "0"; left.append(clip, el("span", "sent", deliveryNote(c)));
     row.append(left, btn);
     box.append(chips, ta, row, input);
     comp.append(box);
@@ -2363,7 +2385,7 @@ function openNew(o = {}) {
   $("#nMode").value = d?.permissionMode || "default";
   $("#nName").value = d?.title ?? "";
   $("#nPrompt").value = d?.prompt ?? (o.asDraft || o.parent ? "" : $("#nPrompt").value);
-  $("#nCwd").value = d ? d.cwd : m0 && m0 === $("#nMachine").value ? (o.cwd ?? "") : "";
+  $("#nCwd").value = d ? (d.cwd === "/" ? "" : d.cwd) : m0 && m0 === $("#nMachine").value ? (o.cwd ?? "") : "";
   $("#nBrowse").hidden = true;
   const mom = dlg.parent && allCards().find((x) => x.machine === dlg.parent.machine && x.sessionId === dlg.parent.sessionId);
   $("#newDlg h2").textContent = d ? "Borrador" : dlg.parent || o.asDraft ? "Anotar una idea" : "Nueva sesión de Claude";
@@ -2768,13 +2790,97 @@ $("#keysClose").append(svg("close"));
 $("#keysClose").onclick = () => $("#keysDlg").close();
 $("#keysDlg").addEventListener("click", (e) => { if (e.target === $("#keysDlg")) $("#keysDlg").close(); });
 
+/* ---------- Terminal de la sesión ---------- */
+// Mientras está abierta, la pantalla se pide cada segundo; cada tecla va al tmux de la sesión por el agente.
+const term = { c: null, timer: 0, busy: false };
+const TERM_BUTTONS = [["Esc", "Escape"], ["Tab", "Tab"], ["⇧Tab", "BTab"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Ctrl-C", "C-c"], ["Enter", "Enter"]];
+function drawTerm(screen) {
+  const pre = $("#termScreen");
+  const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+  pre.replaceChildren(...ansiLines(screen).flatMap((segs, i) => {
+    const out = segs.map((g) => {
+      const sp = el("span", null, g.text);
+      const fg = g.inverse ? g.bg : g.fg, bg = g.inverse ? (g.fg ?? "ansi-7") : g.bg;
+      if (fg) fg.startsWith("ansi-") ? sp.classList.add(`f-${fg}`) : (sp.style.color = fg);
+      if (bg) bg.startsWith("ansi-") ? sp.classList.add(`b-${bg}`) : (sp.style.background = bg);
+      if (g.inverse && !g.fg && !g.bg) sp.classList.add("inv");
+      if (g.bold) sp.classList.add("tb"); if (g.dim) sp.classList.add("td"); if (g.italic) sp.classList.add("ti"); if (g.underline) sp.classList.add("tu");
+      return sp;
+    });
+    return i ? [document.createTextNode("\n"), ...out] : out;
+  }));
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
+}
+async function pollTerm() {
+  if (!term.c || term.busy) return;
+  term.busy = true;
+  try {
+    const r = await post(`/api/sessions/${sidOf(term.c)}/term-screen`, {});
+    if (r.data.ok) { drawTerm(r.data.data?.screen ?? ""); $("#termNote").textContent = ""; }
+    else $("#termNote").textContent = r.data.reason ?? "Sin respuesta de la máquina";
+  } catch { $("#termNote").textContent = "Sin conexión con el centro"; }
+  finally { term.busy = false; }
+}
+async function termSend(input) {
+  if (!term.c) return;
+  const r = await post(`/api/sessions/${sidOf(term.c)}/term-input`, input);
+  if (!r.data.ok) $("#termNote").textContent = r.data.reason ?? "No se pudo mandar";
+  setTimeout(pollTerm, 150);
+}
+function openTerm(c) {
+  term.c = c;
+  $("#termTitle").textContent = `Terminal · ${cleanTitle(c.title)}`; $("#termNote").textContent = "Conectando…";
+  $("#termScreen").replaceChildren();
+  $("#termKeys").replaceChildren(...TERM_BUTTONS.map(([label, key]) => { const b = el("button", "btn", label); b.type = "button"; b.onclick = () => termSend({ key }); return b; }));
+  $("#termDlg").showModal();
+  $("#termScreen").focus();
+  clearInterval(term.timer); term.timer = setInterval(pollTerm, 1000); pollTerm();
+}
+$("#termDlg").addEventListener("close", () => { clearInterval(term.timer); term.c = null; });
+$("#termClose").onclick = () => $("#termDlg").close();
+$("#termScreen").addEventListener("keydown", (e) => {
+  const k = keyToTmux(e);
+  if (!k) return;
+  e.preventDefault(); e.stopPropagation();
+  termSend(k);
+});
+$("#termForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("#termText").value;
+  if (text) await termSend({ text });
+  await termSend({ key: "Enter" });
+  $("#termText").value = "";
+};
+/* ---------- Compartir desde el celular ---------- */
+// La idea compartida espera a la primera carga: el diálogo necesita los workspaces y las máquinas.
+let shared = sharedIdea(location.search);
+if (shared) history.replaceState(history.state, "", location.pathname + location.hash);
+function openShare() {
+  const s = shared; shared = null;
+  $("#sWs").replaceChildren(...(data?.workspaces ?? [{ id: "main", name: "Principal" }]).map((w) => { const o = el("option", null, w.name); o.value = w.id; if (w.id === state.ws) o.selected = true; return o; }));
+  $("#sName").value = s.title; $("#sPrompt").value = s.prompt;
+  $("#shareDlg").showModal();
+}
+$("#sCancel").onclick = () => $("#shareDlg").close();
+$("#shareForm").onsubmit = async (e) => {
+  e.preventDefault();
+  // Una idea no tiene carpeta todavía: se anota con la última máquina usada y «/», como «Guardar como idea» de Inicio.
+  const ms = data?.machines ?? [], last = localStorage.getItem("vkb:newMachine");
+  const machine = ms.some((m) => m.name === last) ? last : (ms.find((m) => m.connected) ?? ms[0])?.name ?? "";
+  const ws = $("#sWs").value;
+  const r = await post("/api/drafts", { title: $("#sName").value, prompt: $("#sPrompt").value, machine, cwd: "/", model: "", permissionMode: "", workspace: ws });
+  if (!r.data.ok) return alert(`No se pudo guardar la idea: ${r.data.reason ?? r.status}`);
+  $("#shareDlg").close();
+  if (ws !== state.ws) switchWs(ws);
+  goView("ideas"); refresh(true);
+};
 applyShell();
 // Cargar en el celular con una sesión en la dirección: la base debajo, así atrás vuelve al tablero (navBoot).
 for (const step of navBoot(shell.mode, state.sel, history.state)) applyNav(step);
 addEventListener("resize", applyShell);
 // El evento resize puede llegar con un ancho intermedio (rotar el celular, emular un tamaño): el observador ve el final.
 new ResizeObserver(() => applyShell()).observe(document.documentElement);
-refresh(true);
+refresh(true).then(() => { if (shared && data) openShare(); });
 setInterval(refresh, 2000);
 </script>
 </body>

@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,7 @@ import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { MessageQueue, queueCommand } from "./queue.ts";
 import { realRun, tmuxAlive } from "./tmux.ts";
+import { termCommand } from "./terminal.ts";
 import { resumeSession } from "./resume.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
@@ -41,13 +42,13 @@ const deps: HandlerDeps = {
 };
 const pending = new PendingRegistry();
 // Mensajes a sesiones lanzadas por vk: se pegan en su tmux cuando la sesión está libre (spec 2026-12-07).
+const tmuxBin = findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]);
 const queue = new MessageQueue({
-  state, pending, run: realRun, now: () => new Date(),
-  tmuxBin: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
-  onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
+  state, pending, run: realRun, now: () => new Date(), tmuxBin,
+  onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); },
 });
 const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));
-const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }));
+const sessionsNow = () => state.all().map((r) => publicOf({ ...r, pending: pending.current(r.sessionId), pendingCount: pending.count(r.sessionId) }, existsSync));
 
 const inbox = process.env.VK_BRIDGE_INBOX ?? join(homedir(), ".vk-bridge", "inbox");
 const FILE_MAX = 10 * 1024 * 1024;
@@ -74,7 +75,7 @@ const resume = (sessionId: string, text: string) => {
     ps: () => new Promise((ok, fail) => execFile("ps", ["-A", "-ww", "-o", "pid=", "-o", "args="], { maxBuffer: 16 * 1024 * 1024 }, (e, out) => e ? fail(e) : ok(String(out ?? "")))),
     launch: (file, args) => launchTmux(bins, file, args),
     alive: (t) => bins.tmux ? tmuxAlive(realRun, bins.tmux, t) : Promise.resolve(false),
-  }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) })); return r; });
+  }).then((r) => { const rec = state.get(sessionId); if (rec) link?.push(publicOf({ ...rec, pending: pending.current(sessionId), pendingCount: pending.count(sessionId) }, existsSync)); return r; });
 };
 
 const handle = async (c: HubCommand): Promise<CommandResult> => {
@@ -110,6 +111,7 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
     return { ok: true };
   }
+  if (c.type === "term-screen" || c.type === "term-input") return termCommand(c, { state, run: realRun, tmuxBin: tmuxBin ?? "tmux" });
   if (c.type === "cancel-queued" || c.type === "message-socket")
     return queueCommand({ type: c.type, sessionId: c.sessionId, id: c.queuedId }, queue,
       (sid, text) => deliverToSession(state, sid, text, deliverMessage, () => new Date(), verified));
@@ -135,7 +137,7 @@ const link = config.hubUrl && token
 if (link) {
   feed = new TranscriptFeed({
     state, roots, log, secrets: () => (token ? [token] : []),
-    onMeta: (sid) => { const r = state.get(sid); if (r) link.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); },
+    onMeta: (sid) => { const r = state.get(sid); if (r) link.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); },
     cursors: async () => { const r = await link.request("GET", "/agent/transcript-cursors"); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
     post: async (b) => {
       const r = await link.request("POST", "/agent/transcript", b);
@@ -175,7 +177,7 @@ const scan = () => {
       }
       if (!changed.length) return;
       state.save();
-      for (const sid of changed) { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) })); }
+      for (const sid of changed) { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); }
       syncSoon();
     } catch (e) { log(`detección: ${(e as Error).message}`); }
   });
