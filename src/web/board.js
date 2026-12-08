@@ -470,3 +470,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function appLink(card) {
   return card?.agent === "codex" && UUID.test(String(card.sessionId)) ? `codex://threads/${card.sessionId}` : null;
 }
+
+/** Tope del pedido de una idea: el mismo que valida el centro. */
+const IDEA_MAX = 20_000;
+/**
+ * Lo que la app instalada recibe al compartir en Android (share_target del manifest, por GET): título, texto y link.
+ * Devuelve la idea a anotar, o null si no llegó nada que sirva de pedido. El link no se repite si ya viene en el texto.
+ */
+export function sharedIdea(search) {
+  const q = new URLSearchParams(search ?? "");
+  const title = (q.get("title") ?? "").trim(), text = (q.get("text") ?? "").trim(), url = (q.get("url") ?? "").trim();
+  const prompt = (url && !text.includes(url) ? [text, url].filter(Boolean).join("\n\n") : text).slice(0, IDEA_MAX);
+  return prompt ? { title: title.slice(0, 100), prompt } : null;
+}

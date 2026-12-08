@@ -379,3 +379,15 @@ test("appLink: una sesión de Codex se abre en la app con codex://threads/<id>; 
   assert.equal(appLink({ agent: "claude", sessionId: id }), null);
   assert.equal(appLink({ agent: "codex", sessionId: "../raro" }), null);
 });
+
+test("sharedIdea: lo que llega por compartir se vuelve título y pedido de una idea", async () => {
+  const { sharedIdea } = await import("../src/web/board.js");
+  assert.equal(sharedIdea(""), null);
+  assert.equal(sharedIdea("?view=ideas"), null);
+  assert.deepEqual(sharedIdea("?title=Nota&text=Mirar%20esto&url=https%3A%2F%2Fej.com%2Fa"), { title: "Nota", prompt: "Mirar esto\n\nhttps://ej.com/a" });
+  // Android suele mandar el link dentro de text: no se repite.
+  assert.deepEqual(sharedIdea("?text=Mirar%20https%3A%2F%2Fej.com%2Fa&url=https%3A%2F%2Fej.com%2Fa"), { title: "", prompt: "Mirar https://ej.com/a" });
+  assert.deepEqual(sharedIdea("?url=https%3A%2F%2Fej.com"), { title: "", prompt: "https://ej.com" });
+  assert.equal(sharedIdea("?title=Solo%20t%C3%ADtulo"), null);
+  assert.equal(sharedIdea("?text=" + "x".repeat(25000)).prompt.length, 20000);
+});
