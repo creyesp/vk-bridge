@@ -233,7 +233,10 @@ export function sessionHeader(c, { archived = false } = {}) {
   if (c.branch) meta.push({ k: "branch", text: c.branch });
   if (c.manual?.state === "waiting" && c.manual.note) meta.push({ k: "note", text: `Espera: ${c.manual.note}` });
   const waiting = c.manual?.state === "waiting", done = c.manual?.state === "done";
+  // La terminal: solo sesiones vivas en el tmux de vk, con su máquina conectada.
+  const term = c.viaTmux && !c.resumable && c.machineConnected !== false && !archived;
   const icons = [
+    ...(term ? [{ id: "terminal", label: "Terminal de la sesión", pressed: false }] : []),
     ...(archived ? [] : [{ id: "priority", label: `Prioridad: ${PRIORITY_LABELS[c.priority] ?? "Sin"}`, pressed: !!c.priority }]),
     { id: "waiting", label: waiting ? "Quitar «Esperando a otros»" : "Esperando a otros…", pressed: waiting },
     { id: "done", label: done ? "Quitar «Terminada»" : "Marcar terminada", pressed: done },

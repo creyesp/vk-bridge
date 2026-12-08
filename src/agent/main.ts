@@ -18,6 +18,7 @@ import { saveAttachment, withAttachments } from "./attachments.ts";
 import { launchArgs, findBin, cleanEnv } from "./launch.ts";
 import { MessageQueue, queueCommand } from "./queue.ts";
 import { realRun, tmuxAlive } from "./tmux.ts";
+import { termCommand } from "./terminal.ts";
 import { resumeSession } from "./resume.ts";
 import { listDirs } from "./dirs.ts";
 import { detectSessions } from "./detect.ts";
@@ -41,9 +42,9 @@ const deps: HandlerDeps = {
 };
 const pending = new PendingRegistry();
 // Mensajes a sesiones lanzadas por vk: se pegan en su tmux cuando la sesión está libre (spec 2026-12-07).
+const tmuxBin = findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]);
 const queue = new MessageQueue({
-  state, pending, run: realRun, now: () => new Date(),
-  tmuxBin: findBin(["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"]),
+  state, pending, run: realRun, now: () => new Date(), tmuxBin,
   onChange: (sid) => { const r = state.get(sid); if (r) link?.push(publicOf({ ...r, pending: pending.current(sid), pendingCount: pending.count(sid) }, existsSync)); },
 });
 const verified = VerifiedMessages.load(join(dir, "verified-messages.json"), ttlFromEnv(process.env));
@@ -110,6 +111,7 @@ const handle = async (c: HubCommand): Promise<CommandResult> => {
     log(`sesión nueva ${c.sessionId.slice(0, 8)} en tmux ${a.tmux}`);
     return { ok: true };
   }
+  if (c.type === "term-screen" || c.type === "term-input") return termCommand(c, { state, run: realRun, tmuxBin: tmuxBin ?? "tmux" });
   if (c.type === "cancel-queued" || c.type === "message-socket")
     return queueCommand({ type: c.type, sessionId: c.sessionId, id: c.queuedId }, queue,
       (sid, text) => deliverToSession(state, sid, text, deliverMessage, () => new Date(), verified));

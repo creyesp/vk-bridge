@@ -211,3 +211,14 @@ test("sessionHeader: lo marcado a mano se ve prendido; la nota de espera y las e
   // La máquina desconectada se dice en los datos, al lado de la máquina.
   assert.deepEqual(sessionHeader({ ...base, col: "working", machineConnected: false }, {}).meta.slice(1, 3), [{ k: "machine", text: "m" }, { k: "offline", text: "desconectada" }]);
 });
+
+test("sessionHeader: una sesión viva en el tmux de vk tiene el ícono Terminal; cerrada, desconectada o sin tmux, no", async () => {
+  const { sessionHeader } = await import("../src/web/conversation.js");
+  const base = { col: "yours", machineConnected: true, title: "T", project: "p", machine: "m", agent: "claude", updatedAt: "2026-12-07T10:00:00Z" };
+  const ids = (c: any) => sessionHeader(c, { archived: false }).icons.map((x: any) => x.id);
+  assert.deepEqual(ids({ ...base, viaTmux: true }), ["terminal", "priority", "waiting", "done"]);
+  assert.ok(sessionHeader({ ...base, viaTmux: true }, { archived: false }).menu.some((m: any) => m.id === "terminal"));
+  assert.ok(!ids({ ...base, viaTmux: true, resumable: true }).includes("terminal"));
+  assert.ok(!ids({ ...base, viaTmux: true, machineConnected: false }).includes("terminal"));
+  assert.ok(!ids(base).includes("terminal"));
+});

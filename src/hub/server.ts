@@ -159,7 +159,7 @@ export async function startHubServer(o: HubServerOpts) {
       }
       const im = url.pathname.match(/^\/icons\/(icon-192|icon-512|apple-touch-icon)\.png$/);
       if (req.method === "GET" && im) return send(res, 200, readFileSync(join(HERE, "..", "web", "icons", `${im[1]}.png`)), "image/png");
-      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board|phone|keys|queued|roadmap|roadmap-ui|roadmap-edit)\.js$/);
+      const wm = url.pathname.match(/^\/web\/(markdown|conversation|tree|activity-view|board|phone|keys|queued|terminal|roadmap|roadmap-ui|roadmap-edit)\.js$/);
       if (req.method === "GET" && wm) return send(res, 200, readFileSync(join(HERE, "..", "web", `${wm[1]}.js`), "utf8"), "text/javascript; charset=utf-8");
       // Las dos hojas de estilo del tablero: los tokens (claro y oscuro) y los componentes.
       const cm = url.pathname.match(/^\/web\/(tokens|board)\.css$/);
@@ -346,7 +346,7 @@ export async function startHubServer(o: HubServerOpts) {
         return send(res, 200, r);
       }
 
-      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files|meta|delete|fork|child|cancel-queued|message-socket)$/);
+      const sm = url.pathname.match(/^\/api\/sessions\/([^/]+)\/([^/]+)\/(message|archive|unarchive|decide|answer|files|meta|delete|fork|child|cancel-queued|message-socket|term-screen|term-input)$/);
       if (!sm) return send(res, 404);
       const [machine, sessionId, action] = [decodeURIComponent(sm[1]), decodeURIComponent(sm[2]), sm[3]];
       const s = o.store.get(machine, sessionId);
@@ -391,6 +391,14 @@ export async function startHubServer(o: HubServerOpts) {
         const r = await o.bus.send(machine, { type: "create-session", sessionId: newId, forkFrom: sessionId, cwd: s.cwd, prompt, model, permissionMode, name }, 20_000);
         log(`bifurcación de ${machine}/${sessionId.slice(0, 8)} como ${newId.slice(0, 8)}: ${r.ok ? "ok" : (r as any).reason}`);
         return send(res, 200, r.ok ? { ok: true, sessionId: newId } : r);
+      }
+      if (action === "term-screen") return send(res, 200, await o.bus.send(machine, { type: "term-screen", sessionId }, 5_000));
+      if (action === "term-input") {
+        // La terminal del tablero: una tecla de la lista o un texto; el agente valida los dos.
+        const key = typeof body.key === "string" && body.key.length <= 20 ? body.key : undefined;
+        const text = typeof body.text === "string" && body.text.length <= 2000 ? body.text : undefined;
+        if (!key && !text) return send(res, 400, { ok: false, reason: "falta qué tipear" });
+        return send(res, 200, await o.bus.send(machine, { type: "term-input", sessionId, ...(key ? { key } : { text }) }, 5_000));
       }
       if (action === "cancel-queued" || action === "message-socket") {
         // Un mensaje que espera en la cola del agente para pegarse por tmux: sacarlo, o mandarlo por el socket.
