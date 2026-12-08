@@ -28,7 +28,7 @@ Las pantallas de cada caso están en `test/fixtures/claude-screens/` (`idle`, `b
 ## No objetivos
 
 - Cambiar la entrega a sesiones que vk no lanzó (app de escritorio, otra terminal): siguen por el socket y con la verificación del 2026-12-04, que no se toca.
-- Escapar `/` o `!` al principio del mensaje. Los mensajes son de César y se comportan como si los tipeara: `/compact` desde el celular sirve. **Decisión de Claude**, para que César la confirme.
+- Escapar `/` o `!` al principio del mensaje. Los mensajes son de César y se comportan como si los tipeara: `/` corre un comando de Claude Code (`/compact` desde el celular sirve, `/clear` borra la conversación) y `!` corre un comando de shell sin pasar por el permiso. Vale también para los borradores «vía coordinadora». **Decisión de César** (2026-12-07).
 
 ## Anti-objetivos
 
